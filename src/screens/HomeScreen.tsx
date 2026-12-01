@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Modal,
+  AppState,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -111,6 +112,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   useEffect(() => {
     fetchDashboardData();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchDashboardData();
+    });
+    return () => sub.remove();
   }, []);
 
   const onRefresh = () => {

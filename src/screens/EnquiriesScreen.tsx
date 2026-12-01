@@ -13,6 +13,7 @@ import {
   Linking,
   KeyboardAvoidingView,
   Platform,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -313,6 +314,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
   useEffect(() => {
     fetchDirectory();
+  }, [activeChip]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchDirectory();
+    });
+    return () => sub.remove();
   }, [activeChip]);
 
   const onRefresh = () => {

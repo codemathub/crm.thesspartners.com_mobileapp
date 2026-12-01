@@ -13,6 +13,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -222,6 +223,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     fetchProperties();
     fetchDropdowns();
   }, [statusFilter, filterBhk, filterPriceRange, sortBy]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchProperties();
+    });
+    return () => sub.remove();
+  }, []);
 
   const onRefresh = () => {
     setRefreshing(true);
