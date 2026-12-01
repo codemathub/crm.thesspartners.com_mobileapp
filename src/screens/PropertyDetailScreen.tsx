@@ -201,7 +201,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       <SafeAreaView style={styles.errorContainer}>
         <Ionicons name="alert-circle-outline" size={48} color="#DC2626" />
         <Text style={styles.errorTitle}>Property Not Found</Text>
-        <Text style={styles.errorDesc}>Record #{propertyId} could not be retrieved from database.</Text>
+        <Text style={styles.errorDesc}>Record #{propertyId} could not be loaded.</Text>
         <TouchableOpacity style={styles.backBtnError} onPress={onClose}>
           <Text style={styles.backBtnErrorText}>Back to Inventory</Text>
         </TouchableOpacity>

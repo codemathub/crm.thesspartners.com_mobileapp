@@ -260,7 +260,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           {loading ? (
             <View style={{ padding: 40, alignItems: 'center' }}>
               <ActivityIndicator size="small" color="#1D4ED8" />
-              <Text style={{ fontSize: 13, color: '#6B7280', marginTop: 10 }}>Searching MongoDB Atlas...</Text>
+              <Text style={{ fontSize: 13, color: '#6B7280', marginTop: 10 }}>Searching records...</Text>
             </View>
           ) : results.length > 0 ? (
             <View style={{ marginTop: 8 }}>
@@ -269,7 +269,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   <Ionicons name="search" size={15} color="#1F2937" />
                   <Text style={styles.sectionHeading}>Search Results ({results.length})</Text>
                 </View>
-                <Text style={styles.sectionSubBadge}>Live Database Records</Text>
+                <Text style={styles.sectionSubBadge}>Matching Records</Text>
               </View>
 
               {results.map((item, idx) => {

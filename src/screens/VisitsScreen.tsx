@@ -1592,7 +1592,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     />
                   </View>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
-                    Authoritative Follow-up Touchpoint Details
+                    Follow-up Touchpoint Details
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setSelectedFollowupDetail(null)}>

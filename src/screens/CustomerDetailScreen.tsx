@@ -403,7 +403,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       setReqBudgetMax('');
       setReqMoveInDate('');
       setReqNotes('');
-      Alert.alert('Success', 'Customer requirement registered successfully in live database.');
+      Alert.alert('Success', 'Customer requirement registered successfully.');
       fetchDossier();
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to add requirement');
@@ -1214,7 +1214,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               />
 
               {/* Preferred Society Selector */}
-              <Text style={styles.formLabel}>Preferred Society (From Live Database)</Text>
+              <Text style={styles.formLabel}>Preferred Society</Text>
               <TouchableOpacity
                 style={styles.dropdownSelectorBtn}
                 onPress={() => setSocietyModalVisible(true)}
