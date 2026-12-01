@@ -11,6 +11,8 @@ import {
   TextInput,
   Alert,
   Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -1150,6 +1152,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Schedule Visit Modal */}
       <Modal visible={scheduleModalVisible} animationType="slide" transparent>
+        <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -1216,11 +1219,13 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             </View>
           </View>
         </View>
+      </KeyboardAvoidingView>
       </Modal>
 
       {/* Complete Visit Modal */}
       {completeModalItem && (
         <Modal visible={true} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '88%', width: '92%' }]}>
               <View style={styles.modalHeader}>
@@ -1334,12 +1339,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Reschedule Visit Modal */}
       {rescheduleModalItem && (
         <Modal visible={true} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '88%', width: '92%' }]}>
               <View style={styles.modalHeader}>
@@ -1419,12 +1426,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Complete Follow-up Modal */}
       {completeFollowupModalItem && (
         <Modal visible={true} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -1507,12 +1516,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Reschedule Follow-up Modal */}
       {rescheduleFollowupModalItem && (
         <Modal visible={true} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -1560,12 +1571,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Full Follow-up Details & Customer Touch History */}
       {selectedFollowupDetail && (
         <Modal visible={true} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '90%', width: '94%' }]}>
               {/* Header */}
@@ -1789,12 +1802,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Schedule Additional Customer Touchpoint */}
       {showAddNextTouchModal && selectedFollowupDetail && (
         <Modal visible={true} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -1844,6 +1859,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
       {/* Calendar Filter Modal */}

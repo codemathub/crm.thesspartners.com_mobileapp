@@ -12,6 +12,7 @@ import {
   RefreshControl,
   Platform,
   StatusBar as RNStatusBar,
+  KeyboardAvoidingView,
 } from 'react-native';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'android' ? Math.max(RNStatusBar.currentHeight || 0, 38) : 0;
@@ -444,6 +445,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       {/* MODAL: Complete Task */}
       {completingTask && (
         <Modal visible={Boolean(completingTask)} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalBox}>
               <View style={styles.modalHeader}>
@@ -487,12 +489,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* MODAL: View Lead / Task Details */}
       {viewingTask && (
         <Modal visible={Boolean(viewingTask)} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalBox}>
               <View style={styles.modalHeader}>
@@ -560,6 +564,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
     </View>

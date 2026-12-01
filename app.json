@@ -31,6 +31,7 @@
     "android": {
       "package": "com.g2brothers.crm",
       "versionCode": 1,
+      "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#020912"

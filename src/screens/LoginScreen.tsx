@@ -321,7 +321,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, initia
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.container}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
             contentContainerStyle={styles.scrollContent}
@@ -596,6 +596,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, initia
             transparent={true}
             onRequestClose={() => setResetModalOpen(false)}
           >
+            <KeyboardAvoidingView
+              style={{ flex: 1 }}
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            >
             <View style={styles.modalOverlay}>
               <View style={styles.modalBox}>
                 <View style={styles.modalHeader}>
@@ -708,6 +712,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, initia
                 </View>
               </View>
             </View>
+            </KeyboardAvoidingView>
           </RNModal>
         </ScrollView>
       </KeyboardAvoidingView>

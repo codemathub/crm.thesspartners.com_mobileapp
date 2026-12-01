@@ -11,6 +11,8 @@ import {
   Modal,
   Alert,
   Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -815,6 +817,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       {/* Modal 1: Add Customer & Enquiry with 100% Options Parity matching Web Super Admin Console */}
       {addModalVisible && (
         <Modal visible={addModalVisible} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '90%' }]}>
               <View style={styles.modalHeader}>
@@ -1156,12 +1159,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal 2: Society Selector Modal */}
       {societyModalVisible && (
         <Modal visible={societyModalVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 400 }]}>
               <View style={styles.modalHeader}>
@@ -1225,12 +1230,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               </ScrollView>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal 3: Deterministic Matching Bottom Sheet (Stitch Image 4) */}
       {matchesModalVisible && (
         <Modal visible={matchesModalVisible} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -1390,6 +1397,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
@@ -1434,6 +1442,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       {/* Modal 5: Overhauled Full Enquiry Detail & Timeline Modal */}
       {selectedEnquiry && (
         <Modal visible={Boolean(selectedEnquiry)} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '88%' }]}>
               {/* Header */}
@@ -1674,12 +1683,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Close Deal Prompt */}
       {closeDealVisible && (
         <Modal visible={closeDealVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 380 }]}>
               <View style={styles.modalHeader}>
@@ -1726,12 +1737,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Abort Enquiry Prompt */}
       {abortVisible && (
         <Modal visible={abortVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 300 }]}>
               <View style={styles.modalHeader}>
@@ -1763,6 +1776,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 

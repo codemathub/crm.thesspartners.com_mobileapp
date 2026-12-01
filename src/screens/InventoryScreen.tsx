@@ -11,6 +11,8 @@ import {
   Modal,
   Linking,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -99,6 +101,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   // Detail Modal State
   const [detailProperty, setDetailProperty] = useState<MobileProperty | null>(null);
+
+  useEffect(() => {
+    if (initialAction === 'new' || initialAction === 'ADD_PROPERTY') {
+      setAddModalVisible(true);
+      if (onActionHandled) onActionHandled();
+    }
+  }, [initialAction]);
 
   useEffect(() => {
     if (targetPropertyId) {
@@ -688,6 +697,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       {/* Modal 2: Add Property Modal matching Web Super Admin Console (Image media_1795160289257_d0eb551f.png) */}
       {addModalVisible && (
         <Modal visible={addModalVisible} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -1014,12 +1024,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal 3: Society Selector Modal */}
       {societyModalVisible && (
         <Modal visible={societyModalVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 400 }]}>
               <View style={styles.modalHeader}>
@@ -1055,12 +1067,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </ScrollView>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal 4: Add Additional Charge Mini-Modal */}
       {showAddChargeModal && (
         <Modal visible={showAddChargeModal} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalBox, { width: '85%' }]}>
               <View style={styles.modalHeader}>
@@ -1125,12 +1139,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Real Filter Modal */}
       {filterModalVisible && (
         <Modal visible={filterModalVisible} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalBox, { width: '90%', maxHeight: '80%' }]}>
               <View style={styles.modalHeader}>
@@ -1249,12 +1265,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Real Sort Modal */}
       {sortModalVisible && (
         <Modal visible={sortModalVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalBox, { width: '85%' }]}>
               <View style={styles.modalHeader}>
@@ -1290,6 +1308,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
     </View>

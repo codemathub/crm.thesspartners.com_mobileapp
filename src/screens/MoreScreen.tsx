@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Platform,
   Switch,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -549,6 +550,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       ========================================================================= */}
       {activeModal && (
         <Modal visible={Boolean(activeModal)} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               {/* Modal Header */}
@@ -939,6 +941,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
       </ScrollView>

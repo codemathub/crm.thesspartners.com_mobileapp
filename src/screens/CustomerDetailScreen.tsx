@@ -12,6 +12,7 @@ import {
   Modal,
   Platform,
   StatusBar as RNStatusBar,
+  KeyboardAvoidingView,
 } from 'react-native';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0;
@@ -1149,6 +1150,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
       {/* MODAL 1: ADD REQUIREMENT / WHAT THEY NEED (Full Real Enquiry Form) */}
       <Modal visible={addReqModalVisible} animationType="slide" transparent>
+        <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { maxHeight: '90%' }]}>
             <View style={styles.modalHeader}>
@@ -1359,10 +1361,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </TouchableOpacity>
           </View>
         </View>
+      </KeyboardAvoidingView>
       </Modal>
 
       {/* Society Selection Modal (Direct Live MongoDB Lookup) */}
       <Modal visible={societyModalVisible} animationType="slide" transparent>
+        <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { maxHeight: 500 }]}>
             <View style={styles.modalHeader}>
@@ -1456,10 +1460,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </ScrollView>
           </View>
         </View>
+      </KeyboardAvoidingView>
       </Modal>
 
       {/* MODAL 2: EDIT CUSTOMER PROFILE */}
       <Modal visible={editProfileVisible} animationType="slide" transparent>
+        <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -1543,10 +1549,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </TouchableOpacity>
           </View>
         </View>
+      </KeyboardAvoidingView>
       </Modal>
 
       {/* MODAL 3: SCHEDULE SITE SHOWING VISIT */}
       <Modal visible={scheduleModalVisible} animationType="slide" transparent>
+        <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -1683,11 +1691,13 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </View>
           </View>
         </View>
+      </KeyboardAvoidingView>
       </Modal>
 
       {/* MODAL 4: FULL ENQUIRY DETAIL & TIMELINE MODAL (100% Identical to Enquiries Screen) */}
       {selectedEnquiry && (
         <Modal visible={Boolean(selectedEnquiry)} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '88%' }]}>
               {/* Header */}
@@ -1952,12 +1962,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Smart Matches Dialog (Identical to Enquiries Screen) */}
       {matchesModalVisible && (
         <Modal visible={matchesModalVisible} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -2111,12 +2123,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Close Deal Prompt */}
       {closeDealVisible && (
         <Modal visible={closeDealVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 380 }]}>
               <View style={styles.modalHeader}>
@@ -2163,12 +2177,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Abort Enquiry Prompt */}
       {abortVisible && (
         <Modal visible={abortVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 300 }]}>
               <View style={styles.modalHeader}>
@@ -2200,6 +2216,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
     </View>

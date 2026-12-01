@@ -14,6 +14,7 @@ import {
   TextInput,
   Platform,
   StatusBar as RNStatusBar,
+  KeyboardAvoidingView,
 } from 'react-native';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0;
@@ -558,6 +559,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       {/* Interactive Status Changer Modal */}
       {statusModalVisible && (
         <Modal visible={statusModalVisible} animationType="fade" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -608,11 +610,13 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               )}
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
       {/* Modal: Log Owner Conversation & Follow-up */}
       {ownerNoteModalVisible && (
         <Modal visible={ownerNoteModalVisible} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -706,6 +710,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               </View>
             </View>
           </View>
+        </KeyboardAvoidingView>
         </Modal>
       )}
     </SafeAreaView>
