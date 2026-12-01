@@ -369,6 +369,7 @@ export default function App() {
             currentUser={currentUser}
             onNavigateTab={handleNavigateTab}
             onOpenQuickAction={handleQuickAction}
+            onOpenTasks={() => setTasksModalVisible(true)}
           />
         );
       case 'Inventory':

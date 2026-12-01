@@ -15,7 +15,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
-import { mobileApi, MobileVisit, MobileFollowUp } from '../services/api';
+import { mobileApi, MobileVisit, MobileFollowUp, MobileTask } from '../services/api';
 import { CustomerDetailScreen } from './CustomerDetailScreen';
 import { parseUtcDate, formatTime, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder } from '../services/notifications';
@@ -25,12 +25,14 @@ interface HomeScreenProps {
   currentUser?: any;
   onNavigateTab: (tab: 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More', subTab?: string) => void;
   onOpenQuickAction: (action: string) => void;
+  onOpenTasks?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   currentUser,
   onNavigateTab,
   onOpenQuickAction,
+  onOpenTasks,
 }) => {
   const userName = currentUser?.full_name || 'Agent';
   const userRole = (currentUser?.role || 'executive').toLowerCase();
@@ -58,17 +60,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [todayVisits, setTodayVisits] = useState<MobileVisit[]>([]);
   const [followups, setFollowups] = useState<MobileFollowUp[]>([]);
   const [overdueFollowupsCount, setOverdueFollowupsCount] = useState(0);
+  const [todayTasks, setTodayTasks] = useState<MobileTask[]>([]);
+  const [previousPendingTasks, setPreviousPendingTasks] = useState<MobileTask[]>([]);
   const [customer360Id, setCustomer360Id] = useState<string | null>(null);
   const hasScheduledInitialRemindersRef = React.useRef(false);
 
   const fetchDashboardData = async () => {
     try {
       const todayStr = new Date().toISOString().split('T')[0];
-      const [propsRes, enqRes, visitsRes, followupsRes] = await Promise.all([
+      const [propsRes, enqRes, visitsRes, followupsRes, tasksRes] = await Promise.all([
         mobileApi.getProperties(),
         mobileApi.getEnquiries(),
         mobileApi.getVisits({ date: todayStr }),
         mobileApi.getFollowUps({ range: 'all' }),
+        mobileApi.getTasks({}),
       ]);
 
       const props = propsRes.items || [];
@@ -79,18 +84,45 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       setTotalEnquiries(enqRes.total || (enqRes.items || []).length);
 
-      // ONLY pending/scheduled visits that have to be done! (Exclude completed and cancelled)
+      // Keep counts for KPI summary tiles
       const activeVisits = (visitsRes.items || []).filter(
         (v) => v.status !== 'completed' && v.status !== 'cancelled'
       );
       setTodayVisits(activeVisits);
 
-      // ONLY pending/scheduled callbacks that have to be done! (Exclude completed and cancelled)
       const activeFollowups = (followupsRes.items || []).filter(
         (f) => f.status !== 'completed' && f.status !== 'cancelled'
       );
       setFollowups(activeFollowups);
       setOverdueFollowupsCount(activeFollowups.filter((f) => new Date(f.scheduled_at) < new Date()).length);
+
+      // Split pending tasks into Today's Tasks and Previous Pending Tasks
+      const pendingTasks = (tasksRes.items || []).filter(
+        (t) => t.status !== 'completed' && t.status !== 'cancelled'
+      );
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+
+      const todays: MobileTask[] = [];
+      const previous: MobileTask[] = [];
+      pendingTasks.forEach((t) => {
+        const refDate = parseUtcDate(t.due_at || t.created_at);
+        if (refDate < startOfToday) {
+          previous.push(t);
+        } else if (refDate <= endOfToday) {
+          todays.push(t);
+        } else {
+          // Future due date but created today -> include in today's tasks
+          const created = parseUtcDate(t.created_at);
+          if (created >= startOfToday && created <= endOfToday) {
+            todays.push(t);
+          }
+        }
+      });
+      setTodayTasks(todays);
+      setPreviousPendingTasks(previous);
 
       // Schedule local notification reminders once per session (deduplicated by notifications.ts)
       if (!hasScheduledInitialRemindersRef.current) {
@@ -276,81 +308,80 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Today's Pending Site Visits Preview */}
+        {/* Today's Tasks Section */}
         <View style={styles.sectionHeaderRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="calendar-outline" size={16} color={themeTokens.colors.primaryDark} />
-            <Text style={styles.sectionTitle}>Today's Pending Visits ({todayVisits.length})</Text>
+            <Ionicons name="checkbox-outline" size={16} color={themeTokens.colors.primaryDark} />
+            <Text style={styles.sectionTitle}>Today&apos;s Tasks ({todayTasks.length})</Text>
           </View>
-          <TouchableOpacity onPress={() => onNavigateTab('Schedule')}>
-            <Text style={styles.viewScheduleLink}>Full Schedule →</Text>
+          <TouchableOpacity onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}>
+            <Text style={styles.viewScheduleLink}>All Tasks →</Text>
           </TouchableOpacity>
         </View>
 
-        {todayVisits.length === 0 ? (
+        {todayTasks.length === 0 ? (
           <View style={styles.completedCard}>
             <View style={styles.completedCardContent}>
               <View style={styles.completedIconCircle}>
                 <Ionicons name="checkmark-done" size={20} color="#057A55" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.completedCardTitle}>All site visits completed</Text>
-                <Text style={styles.completedCardSub}>No pending showings remaining for today. Great job!</Text>
+                <Text style={styles.completedCardTitle}>No pending tasks for today</Text>
+                <Text style={styles.completedCardSub}>All tasks scheduled for today are completed!</Text>
               </View>
             </View>
           </View>
         ) : (
-          todayVisits.slice(0, 3).map((v) => {
-            const timeStr = formatTime(v.scheduled_at);
+          todayTasks.map((task) => {
+            const priColor =
+              task.priority === 'urgent'
+                ? '#DC2626'
+                : task.priority === 'high'
+                ? '#D97706'
+                : task.priority === 'medium'
+                ? '#1D4ED8'
+                : '#64748B';
             return (
               <TouchableOpacity
-                key={v.visit_id}
+                key={task.task_id || task.id}
                 style={styles.visitItemCard}
-                onPress={() => onNavigateTab('Schedule', 'today')}
+                onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
                 activeOpacity={0.88}
               >
                 <View style={styles.visitItemTop}>
-                  <View style={styles.timeTag}>
-                    <Text style={styles.timeTagText}>{timeStr}</Text>
+                  <View style={[styles.timeTag, { backgroundColor: `${priColor}18` }]}>
+                    <Text style={[styles.timeTagText, { color: priColor }]}>
+                      {(task.priority || 'MEDIUM').toUpperCase()}
+                    </Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.visitItemClient}>{v.customer_name}</Text>
+                    <Text style={styles.visitItemClient} numberOfLines={1}>{task.title}</Text>
                     <Text style={styles.visitItemSub} numberOfLines={1}>
-                      #{v.property_id} • {v.property_society}
+                      {task.target_client_name
+                        ? `Client: ${task.target_client_name}`
+                        : task.property_id
+                        ? `Property #${task.property_id}`
+                        : task.task_type?.replace(/_/g, ' ').toUpperCase() || 'TASK'}
                     </Text>
                   </View>
                   <Badge
-                    label={v.status.toUpperCase()}
-                    variant={v.status === 'completed' ? 'success' : 'primary'}
+                    label={task.status.replace(/_/g, ' ').toUpperCase()}
+                    variant={task.status === 'in_progress' ? 'primary' : 'warning'}
                   />
                 </View>
 
-                <View style={styles.visitItemBottom}>
-                  <Text style={styles.phoneText} selectable={false}>
-                    {v.customer_phone}
+                {task.instructions ? (
+                  <Text style={styles.followupNotes} numberOfLines={2}>
+                    {task.instructions}
                   </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TouchableOpacity
-                      style={styles.iconActionBtn}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        Linking.openURL(`tel:${v.customer_phone}`).catch(() => { });
-                      }}
-                    >
-                      <Ionicons name="call" size={13} color={themeTokens.colors.primaryDark} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.iconActionBtn}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        Linking.openURL(`https://wa.me/${v.customer_phone.replace(/\D/g, '')}`).catch(() => { });
-                      }}
-                    >
-                      <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
-                    </TouchableOpacity>
-                    <View style={styles.tapToViewPill}>
-                      <Text style={styles.tapToViewPillText}>View in Schedule →</Text>
-                    </View>
+                ) : null}
+
+                <View style={styles.visitItemBottom}>
+                  <Text style={styles.phoneText}>
+                    {task.due_at ? `Due ${formatDateTime(task.due_at)}` : `Assigned ${formatTime(task.created_at)}`}
+                  </Text>
+                  <View style={styles.tapToViewPill}>
+                    <Text style={styles.tapToViewPillText}>Open Tasks →</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -358,134 +389,65 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           })
         )}
 
-        {/* Client Callbacks Section */}
-        <View style={[styles.sectionHeaderRow, { marginTop: 18 }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="call-outline" size={16} color={themeTokens.colors.primaryDark} />
-            <Text style={styles.sectionTitle}>Pending Callbacks Due ({followups.length})</Text>
-          </View>
-          <TouchableOpacity
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-            onPress={() => onNavigateTab('Schedule', 'followups')}
-          >
-            <Text style={styles.viewScheduleLink}>View All ({followups.length})</Text>
-            <Ionicons name="chevron-forward" size={13} color={themeTokens.colors.primaryDark} />
-          </TouchableOpacity>
-        </View>
-
-        {followups.length === 0 ? (
-          <View style={styles.completedCard}>
-            <View style={styles.completedCardContent}>
-              <View style={styles.completedIconCircle}>
-                <Ionicons name="checkmark-done" size={20} color="#057A55" />
+        {/* Previous Pending Tasks Section (Carried-over / Overdue) */}
+        {previousPendingTasks.length > 0 && (
+          <>
+            <View style={[styles.sectionHeaderRow, { marginTop: 18 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
+                <Text style={[styles.sectionTitle, { color: '#991B1B' }]}>
+                  Previous Pending Tasks ({previousPendingTasks.length})
+                </Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.completedCardTitle}>All callbacks completed</Text>
-                <Text style={styles.completedCardSub}>All client follow-up calls are done and up to date.</Text>
-              </View>
+              <TouchableOpacity onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}>
+                <Text style={[styles.viewScheduleLink, { color: '#DC2626' }]}>Resolve →</Text>
+              </TouchableOpacity>
             </View>
-          </View>
-        ) : (
-          followups.slice(0, 4).map((f) => {
-            const sched = parseUtcDate(f.scheduled_at);
-            const isOverdue = sched < new Date();
-            const isPostVisit = Boolean(
-              (f.notes && /visit|showing|seen|flat|site|inspection/i.test(f.notes)) ||
-              (f.outcome && /visit/i.test(f.outcome))
-            );
-            const callReason = isPostVisit
-              ? `Post-Visit Feedback • ${f.enquiry_requirement || 'Property Showing'}`
-              : `Requirement Follow-up • ${f.enquiry_requirement || 'General Enquiry'}`;
 
-            const dateStr = sched.toLocaleDateString('en-IN', {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-              hour12: true,
-            });
-
-            return (
+            {previousPendingTasks.map((task) => (
               <TouchableOpacity
-                key={f.id || f.followup_id}
-                style={styles.followupItemCard}
-                onPress={() => {
-                  if (f.customer_id) {
-                    setCustomer360Id(f.customer_id);
-                  } else {
-                    onNavigateTab('Schedule', 'followups');
-                  }
-                }}
+                key={task.task_id || task.id}
+                style={[styles.followupItemCard, { borderColor: '#FECACA', backgroundColor: '#FFFDFD' }]}
+                onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
                 activeOpacity={0.88}
               >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                    <Text style={styles.followupName}>{f.customer_name}</Text>
-                    {isOverdue ? (
-                      <View style={styles.overdueMiniPill}>
-                        <Text style={styles.overdueMiniPillText}>Overdue</Text>
-                      </View>
-                    ) : (
-                      <View style={[styles.overdueMiniPill, { backgroundColor: '#E0E7FF' }]}>
-                        <Text style={[styles.overdueMiniPillText, { color: '#3730A3' }]}>Scheduled</Text>
-                      </View>
-                    )}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.followupName} numberOfLines={1}>{task.title}</Text>
                   </View>
-
-                  {/* Direct Action Call / WhatsApp */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TouchableOpacity
-                      style={styles.iconActionBtn}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        Linking.openURL(`tel:${f.customer_phone}`).catch(() => { });
-                      }}
-                    >
-                      <Ionicons name="call" size={13} color={themeTokens.colors.primaryDark} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.iconActionBtn}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        Linking.openURL(`https://wa.me/${f.customer_phone.replace(/\D/g, '')}`).catch(() => { });
-                      }}
-                    >
-                      <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
-                    </TouchableOpacity>
-                    <Ionicons name="chevron-forward" size={16} color={themeTokens.colors.textSecondary} />
+                  <View style={styles.overdueMiniPill}>
+                    <Text style={styles.overdueMiniPillText}>PREVIOUS PENDING</Text>
                   </View>
                 </View>
 
-                {/* Call Purpose / Reason Box */}
-                <View style={styles.homeReasonPill}>
-                  <Ionicons name="information-circle" size={11} color="#92400E" />
-                  <Text style={styles.homeReasonPillText} numberOfLines={1}>{callReason}</Text>
-                </View>
-
-                <Text style={styles.followupEnquiry}>
-                  Enquiry #{f.enquiry_id} {f.enquiry_requirement ? `• ${f.enquiry_requirement}` : ''}
-                </Text>
-                {f.notes ? (
-                  <Text style={styles.followupNotes} numberOfLines={2}>
-                    &quot;{f.notes}&quot;
+                {task.target_client_name || task.property_id ? (
+                  <Text style={styles.followupEnquiry} numberOfLines={1}>
+                    {task.target_client_name ? `Client: ${task.target_client_name}` : ''}
+                    {task.target_client_name && task.property_id ? ' • ' : ''}
+                    {task.property_id ? `Property #${task.property_id}` : ''}
                   </Text>
                 ) : null}
 
-                {/* Action Prompt Pill at Bottom of Card */}
+                {task.instructions ? (
+                  <Text style={styles.followupNotes} numberOfLines={2}>
+                    {task.instructions}
+                  </Text>
+                ) : null}
+
                 <View style={styles.followupCardFooterRow}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Ionicons name="time-outline" size={11} color={themeTokens.colors.textSecondary} />
-                    <Text style={styles.followupFooterDate}>
-                      {dateStr}
+                    <Ionicons name="time-outline" size={11} color="#DC2626" />
+                    <Text style={[styles.followupFooterDate, { color: '#991B1B' }]}>
+                      {task.due_at ? `Due ${formatDateTime(task.due_at)}` : `Created ${formatDateTime(task.created_at)}`}
                     </Text>
                   </View>
-                  <View style={styles.tapToViewPill}>
-                    <Text style={styles.tapToViewPillText}>Tap for 360° Dossier & Notes →</Text>
+                  <View style={[styles.tapToViewPill, { backgroundColor: '#FEE2E2' }]}>
+                    <Text style={[styles.tapToViewPillText, { color: '#991B1B' }]}>Complete Task →</Text>
                   </View>
                 </View>
               </TouchableOpacity>
-            );
-          })
+            ))}
+          </>
         )}
       </ScrollView>
 
