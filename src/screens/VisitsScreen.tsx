@@ -13,7 +13,6 @@ import {
   Linking,
   KeyboardAvoidingView,
   Platform,
-  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -320,13 +319,6 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   useEffect(() => {
     fetchVisits();
-  }, [activeTab, filterDate]);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') fetchVisits();
-    });
-    return () => sub.remove();
   }, [activeTab, filterDate]);
 
   const onRefresh = () => {

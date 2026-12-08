@@ -34,7 +34,6 @@ interface MoreScreenProps {
   onNavigateTab: (tab: 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More', subTab?: string) => void;
   onLogout: () => void;
   onOpenTasks?: () => void;
-  onOpenAssignTask?: () => void;
   onOpenNotifications?: () => void;
   onOpenQuickAction?: (action: string) => void;
 }
@@ -44,7 +43,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   onNavigateTab,
   onLogout,
   onOpenTasks,
-  onOpenAssignTask,
   onOpenNotifications,
   onOpenQuickAction,
 }) => {
@@ -293,123 +291,259 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     );
   };
 
-  const roleBasedCards = [
-    ...(isSuperOrAdmin
-      ? [
-          {
-            id: 'assign_task',
-            title: 'Assign Task',
-            subtitle: 'Assign work to executives',
-            icon: 'send' as const,
-            iconBg: '#DBEAFE',
-            iconColor: '#1D4ED8',
-            badge: 'Admin',
-            onPress: () => {
-              if (onOpenAssignTask) onOpenAssignTask();
-            },
-          },
-        ]
-      : []),
-    {
-      id: 'my_tasks',
-      title: 'My Tasks',
-      subtitle: 'View & complete your tasks',
-      icon: 'checkbox' as const,
-      iconBg: '#EEF2FF',
-      iconColor: '#4338CA',
-      badge: 'Tasks',
-      onPress: () => {
-        if (onOpenTasks) onOpenTasks();
-        else setActiveModal('TASKS');
-      },
-    },
-    {
-      id: 'notifications',
-      title: 'Notifications',
-      subtitle: 'Alerts, visits & updates',
-      icon: 'notifications' as const,
-      iconBg: '#FEF3C7',
-      iconColor: '#D97706',
-      badge: 'Live',
-      onPress: () => {
-        if (onOpenNotifications) onOpenNotifications();
-        else setActiveModal('NOTIFICATIONS');
-      },
-    },
-    {
-      id: 'callbacks',
-      title: 'Client Callbacks',
-      subtitle: 'Follow-ups & call agenda',
-      icon: 'call' as const,
-      iconBg: '#DEF7EC',
-      iconColor: '#057A55',
-      badge: 'Calls',
-      onPress: () => onNavigateTab('Schedule', 'followups'),
-    },
-    ...(isSuperOrAdmin
-      ? [
-          {
-            id: 'user_mgmt',
-            title: 'User Management',
-            subtitle: 'Manage staff & access',
-            icon: 'shield-checkmark' as const,
-            iconBg: '#FEE2E2',
-            iconColor: '#B91C1C',
-            badge: 'Admin',
-            onPress: () => setActiveModal('USER_MGMT'),
-          },
-        ]
-      : []),
-  ];
-
   return (
     <View style={styles.rootWrapper}>
       <ScrollView contentContainerStyle={styles.container}>
-        <View style={{ marginBottom: 14 }}>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: themeTokens.colors.textPrimary }}>
-            Workspace Menu
-          </Text>
-          <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
-            {isSuperOrAdmin ? 'Admin & Team Operations' : 'Executive Field Operations'}
-          </Text>
+      {/* Identity Card */}
+      <View style={styles.identityCard}>
+        <View style={styles.avatarContainer}>
+          <View style={styles.avatarCircle}>
+            <Ionicons name="person" size={24} color="#1D4ED8" />
+          </View>
+          <View style={styles.onlineBadge} />
         </View>
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
-          {roleBasedCards.map((card) => (
-            <TouchableOpacity
-              key={card.id}
-              style={{
-                width: '48%',
-                backgroundColor: '#FFFFFF',
-                borderRadius: 14,
-                padding: 14,
-                borderWidth: 1,
-                borderColor: '#E2E8F0',
-                justifyContent: 'space-between',
-                minHeight: 118,
-              }}
-              onPress={card.onPress}
-              activeOpacity={0.82}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: card.iconBg, alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name={card.icon} size={20} color={card.iconColor} />
-                </View>
-                <View style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }}>
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569' }}>{card.badge}</Text>
-                </View>
-              </View>
-              <View>
-                <Text style={{ fontSize: 14, fontWeight: '800', color: themeTokens.colors.textPrimary }} numberOfLines={1}>
-                  {card.title}
-                </Text>
-                <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }} numberOfLines={2}>
-                  {card.subtitle}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          ))}
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={styles.profileName}>{userName}</Text>
+            <View style={styles.adminBadge}>
+              <Text style={styles.adminBadgeText}>{userRole.toUpperCase()}</Text>
+            </View>
+          </View>
+          <View style={styles.branchRow}>
+            <Ionicons name="business-outline" size={12} color={themeTokens.colors.textSecondary} />
+            <Text style={styles.branchText}>Authorized Operations Workspace</Text>
+          </View>
         </View>
+
+        <TouchableOpacity style={styles.idBadgeBtn} onPress={() => setActiveModal('ID_CARD')}>
+          <Ionicons name="id-card-outline" size={20} color={themeTokens.colors.primaryDark} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Session Status Banner */}
+      <View style={styles.sessionStatusBanner}>
+        <Ionicons name="shield-checkmark" size={15} color={themeTokens.colors.primaryDark} />
+        <Text style={styles.sessionStatusText}>
+          Session Status: <Text style={{ fontWeight: '800' }}>Active</Text>
+        </Text>
+        <Text style={styles.sessionExpiryText}>Authenticated</Text>
+      </View>
+
+      {/* FIELD BIOMETRICS & ACCESS Group */}
+      <View style={[styles.sectionHeaderRow, { marginTop: 14 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={styles.sectionTitle}>FIELD BIOMETRICS</Text>
+          <View style={styles.bioPolicyBadge}>
+            <Text style={styles.bioPolicyBadgeText}>7-Day Policy</Text>
+          </View>
+        </View>
+        <Text style={styles.sectionSubtitle}>Quick Site Access</Text>
+      </View>
+
+      <View style={styles.menuGroupCard}>
+        {/* Biometrics Toggle Row */}
+        <TouchableOpacity
+          style={styles.menuItemRow}
+          onPress={() => handleToggleBiometrics(!bioEnabled)}
+          activeOpacity={0.7}
+        >
+          <View style={[styles.menuIconBox, { backgroundColor: '#DEF7EC' }]}>
+            <Ionicons
+              name={biometrics.biometricType === 'FaceID' ? 'scan-outline' : 'finger-print-outline'}
+              size={18}
+              color="#03543F"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.menuTitle}>{biometrics.biometricLabel} Unlock</Text>
+              <View style={[styles.activePill, !bioEnabled && { backgroundColor: '#F3F4F6' }]}>
+                <Text style={[styles.activePillText, !bioEnabled && { color: '#6B7280' }]}>
+                  {bioEnabled ? 'Active' : 'Disabled'}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.menuSubtitle}>
+              {bioEnabled
+                ? 'Active for instant Face/Fingerprint unlock on site visits'
+                : 'Turn on to unlock G² Brothers CRM with Face ID without typing password'}
+            </Text>
+          </View>
+          <Switch
+            value={bioEnabled}
+            onValueChange={handleToggleBiometrics}
+            trackColor={{ false: '#D1D5DB', true: '#1D4ED8' }}
+            thumbColor="#FFFFFF"
+          />
+        </TouchableOpacity>
+
+        {/* Test Biometrics Scanner Row */}
+        <TouchableOpacity
+          style={styles.menuItemRow}
+          onPress={handleTestBiometrics}
+          activeOpacity={0.7}
+        >
+          <View style={[styles.menuIconBox, { backgroundColor: '#EEF2FF' }]}>
+            <Ionicons name="hardware-chip-outline" size={16} color="#1D4ED8" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuTitle}>Test {biometrics.biometricLabel} Scanner</Text>
+            <Text style={styles.menuSubtitle}>Tap to prompt device Face ID / Fingerprint / Passcode now</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+        </TouchableOpacity>
+
+        {/* Clear / Reset Biometrics Row */}
+        {bioEnabled && (
+          <TouchableOpacity
+            style={[styles.menuItemRow, { borderBottomWidth: 0 }]}
+            onPress={handleResetBiometrics}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#FEE2E2' }]}>
+              <Ionicons name="refresh-outline" size={16} color="#B91C1C" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.menuTitle, { color: '#B91C1C' }]}>Reset Biometric Session</Text>
+              <Text style={styles.menuSubtitle}>Clears device-stored keys and prompts fresh password sign-in</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* CORE OPERATIONS Group */}
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitle}>CORE OPERATIONS</Text>
+        <Text style={styles.sectionSubtitle}>Daily Cadence</Text>
+      </View>
+
+      <View style={styles.menuGroupCard}>
+        {/* Item 1: Follow-ups */}
+        <TouchableOpacity
+          style={styles.menuItemRow}
+          onPress={() => onNavigateTab('Schedule', 'followups')}
+          activeOpacity={0.7}
+        >
+          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+            <Ionicons name="call" size={18} color="#1D4ED8" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.menuTitle}>Client Callbacks & Agenda</Text>
+              <View style={styles.pendingPill}>
+                <Text style={styles.pendingPillText}>Active Calls</Text>
+              </View>
+            </View>
+            <Text style={styles.menuSubtitle}>Buyer touches, post-visit calls, scheduled agenda</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+        </TouchableOpacity>
+
+        {/* Item 2: Assigned Tasks & Directives */}
+        <TouchableOpacity
+          style={styles.menuItemRow}
+          onPress={() => {
+            if (onOpenTasks) onOpenTasks();
+            else setActiveModal('TASKS');
+          }}
+          activeOpacity={0.7}
+        >
+          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+            <Ionicons name="megaphone" size={18} color="#1D4ED8" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.menuTitle}>Assigned Tasks & Notices</Text>
+              <View style={styles.newPill}>
+                <Text style={styles.newPillText}>Action Items</Text>
+              </View>
+            </View>
+            <Text style={styles.menuSubtitle}>Office announcements, tasks & team notices</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+        </TouchableOpacity>
+
+        {/* Item 3: Notification Center */}
+        <TouchableOpacity
+          style={[styles.menuItemRow, { borderBottomWidth: 0 }]}
+          onPress={() => {
+            if (onOpenNotifications) onOpenNotifications();
+            else setActiveModal('NOTIFICATIONS');
+          }}
+          activeOpacity={0.7}
+        >
+          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+            <Ionicons name="notifications" size={18} color="#1D4ED8" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuTitle}>Notification Center</Text>
+            <Text style={styles.menuSubtitle}>Lead assignments, client visits & urgent reminders</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+        </TouchableOpacity>
+      </View>
+
+      {/* ADMINISTRATION Group - Strictly for Admins */}
+      {isSuperOrAdmin && (
+        <>
+          <View style={[styles.sectionHeaderRow, { marginTop: 18 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.sectionTitle}>ADMINISTRATION</Text>
+              <View style={styles.adminOnlyBadge}>
+                <Text style={styles.adminOnlyBadgeText}>Admin Only</Text>
+              </View>
+            </View>
+            <Text style={styles.sectionSubtitle}>Control Center</Text>
+          </View>
+
+          <View style={styles.menuGroupCard}>
+            {/* Item 1: User Management */}
+            <TouchableOpacity
+              style={[styles.menuItemRow, { borderBottomWidth: 0 }]}
+              onPress={() => setActiveModal('USER_MGMT')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+                <Ionicons name="people" size={18} color="#1D4ED8" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={styles.menuTitle}>User Management</Text>
+                  <View style={styles.managePill}>
+                    <Text style={styles.managePillText}>Field Staff</Text>
+                  </View>
+                </View>
+                <Text style={styles.menuSubtitle}>Provision field executives and manage access</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
+
+      {/* Sign Out Button */}
+      <TouchableOpacity
+        style={styles.signOutBtn}
+        onPress={() => {
+          Alert.alert('Sign Out', 'Are you sure you want to log out of this workspace?', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Sign Out',
+              style: 'destructive',
+              onPress: () => {
+                mobileApi.logout();
+                onLogout();
+              },
+            },
+          ]);
+        }}
+        activeOpacity={0.8}
+      >
+        <Ionicons name="log-out-outline" size={18} color="#B91C1C" style={{ marginRight: 6 }} />
+        <Text style={styles.signOutBtnText}>Sign Out of Workspace</Text>
+      </TouchableOpacity>
 
       {/* =========================================================================
           OPERATIONAL SUBMODULE MODALS (REAL WORKING DATA & LIVE ACTIONS)

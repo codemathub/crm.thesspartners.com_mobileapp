@@ -26,7 +26,6 @@ interface HomeScreenProps {
   onNavigateTab: (tab: 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More', subTab?: string) => void;
   onOpenQuickAction: (action: string) => void;
   onOpenTasks?: () => void;
-  refreshKey?: number;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -34,9 +33,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateTab,
   onOpenQuickAction,
   onOpenTasks,
-  refreshKey,
 }) => {
-  const currentUserId = String(currentUser?.id || currentUser?._id || '');
   const userName = currentUser?.full_name || 'Agent';
   const userRole = (currentUser?.role || 'executive').toLowerCase();
   const initials = userName
@@ -76,7 +73,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         mobileApi.getEnquiries(),
         mobileApi.getVisits({ date: todayStr }),
         mobileApi.getFollowUps({ range: 'all' }),
-        mobileApi.getTasks({ my_tasks: true }),
+        mobileApi.getTasks({}),
       ]);
 
       const props = propsRes.items || [];
@@ -99,12 +96,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setFollowups(activeFollowups);
       setOverdueFollowupsCount(activeFollowups.filter((f) => new Date(f.scheduled_at) < new Date()).length);
 
-      // Split MY pending tasks into Today's Tasks and Previous Pending Tasks
+      // Split pending tasks into Today's Tasks and Previous Pending Tasks
       const pendingTasks = (tasksRes.items || []).filter(
-        (t) =>
-          t.status !== 'completed' &&
-          t.status !== 'cancelled' &&
-          (!currentUserId || String(t.assigned_to) === currentUserId)
+        (t) => t.status !== 'completed' && t.status !== 'cancelled'
       );
       const startOfToday = new Date();
       startOfToday.setHours(0, 0, 0, 0);
@@ -153,16 +147,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') fetchDashboardData();
     });
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'active') {
-        fetchDashboardData();
-      }
-    }, 20000);
-    return () => {
-      sub.remove();
-      clearInterval(timer);
-    };
-  }, [refreshKey]);
+    return () => sub.remove();
+  }, []);
 
   const onRefresh = () => {
     setRefreshing(true);
