@@ -9,6 +9,9 @@ import {
   Platform,
   Image,
   StatusBar as RNStatusBar,
+  Switch,
+  Alert,
+  ScrollView,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
@@ -25,6 +28,7 @@ import { InventoryScreen } from './src/screens/InventoryScreen';
 import { EnquiriesScreen } from './src/screens/EnquiriesScreen';
 import { VisitsScreen } from './src/screens/VisitsScreen';
 import { TasksScreen } from './src/screens/TasksScreen';
+import { AssignTaskScreen } from './src/screens/AssignTaskScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
 import { SearchModal } from './src/components/SearchModal';
 import { NotificationModal } from './src/components/NotificationModal';
@@ -36,6 +40,14 @@ import {
   cleanUpLegacyRemindersAsync,
 } from './src/services/notifications';
 import { mobileApi } from './src/services/api';
+import {
+  getBiometricCapabilities,
+  isBiometricsEnabled,
+  setBiometricsEnabled,
+  clearBiometricSession,
+  authenticateWithBiometrics,
+  BiometricCapabilities,
+} from './src/services/biometrics';
 
 export type TabType = 'Home' | 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More';
 
@@ -51,6 +63,16 @@ export default function App() {
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [tasksModalVisible, setTasksModalVisible] = useState(false);
+  const [assignTaskModalVisible, setAssignTaskModalVisible] = useState(false);
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [homeRefreshKey, setHomeRefreshKey] = useState(0);
+  const [biometrics, setBiometrics] = useState<BiometricCapabilities>({
+    isAvailable: false,
+    isEnrolled: false,
+    biometricType: 'None',
+    biometricLabel: 'Biometric Unlock',
+  });
+  const [bioEnabled, setBioEnabled] = useState(true);
   const [inventoryAction, setInventoryAction] = useState<string | null>(null);
   const [enquiryAction, setEnquiryAction] = useState<string | null>(null);
   const [visitAction, setVisitAction] = useState<string | null>(null);
@@ -349,6 +371,19 @@ export default function App() {
 
   const [isInitialLaunch, setIsInitialLaunch] = useState(true);
 
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const [caps, enabled] = await Promise.all([
+          getBiometricCapabilities(),
+          isBiometricsEnabled(),
+        ]);
+        setBiometrics(caps);
+        setBioEnabled(enabled);
+      } catch {}
+    })();
+  }, []);
+
   if (!isLoggedIn) {
     return (
       <LoginScreen
@@ -361,6 +396,50 @@ export default function App() {
     );
   }
 
+  const openTasksModal = () => {
+    setTasksModalVisible(true);
+  };
+
+  const handleToggleBiometrics = async (val: boolean) => {
+    setBioEnabled(val);
+    await setBiometricsEnabled(val);
+    Alert.alert(
+      val ? 'Quick Unlock Enabled' : 'Quick Unlock Disabled',
+      val
+        ? `${biometrics.biometricLabel} is now active for quick sign-in.`
+        : 'Face ID / Fingerprint quick unlock has been turned off.'
+    );
+  };
+
+  const handleTestBiometrics = async () => {
+    const res = await authenticateWithBiometrics(`Verify ${biometrics.biometricLabel}`);
+    if (res.success) {
+      Alert.alert('Verified', `${biometrics.biometricLabel} is working properly.`);
+    } else if (res.error && res.error !== 'Authentication cancelled') {
+      Alert.alert('Verification Failed', res.error);
+    }
+  };
+
+  const handleResetBiometrics = () => {
+    Alert.alert(
+      'Reset Quick Unlock',
+      'Clear saved biometric session and sign in with password next time?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: async () => {
+            await clearBiometricSession();
+            await setBiometricsEnabled(false);
+            setBioEnabled(false);
+            Alert.alert('Reset Complete', 'Saved biometric session cleared.');
+          },
+        },
+      ]
+    );
+  };
+
   const renderActiveScreen = () => {
     switch (activeTab) {
       case 'Home':
@@ -369,7 +448,8 @@ export default function App() {
             currentUser={currentUser}
             onNavigateTab={handleNavigateTab}
             onOpenQuickAction={handleQuickAction}
-            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenTasks={openTasksModal}
+            refreshKey={homeRefreshKey}
           />
         );
       case 'Inventory':
@@ -428,7 +508,8 @@ export default function App() {
             currentUser={currentUser}
             onNavigateTab={handleNavigateTab}
             onLogout={handleLogout}
-            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenTasks={openTasksModal}
+            onOpenAssignTask={() => setAssignTaskModalVisible(true)}
             onOpenNotifications={() => setNotifModalVisible(true)}
             onOpenQuickAction={handleQuickAction}
           />
@@ -516,15 +597,17 @@ export default function App() {
             <Ionicons name="notifications-outline" size={17} color={themeTokens.colors.primaryDark} />
           </TouchableOpacity>
 
-          {/* Profile Circle triggering More tab */}
+          {/* Profile Circle triggering Account Profile & Sign Out Modal */}
           <TouchableOpacity
             style={styles.profileCircleBtn}
-            onPress={() => setActiveTab('More')}
+            onPress={() => setProfileModalVisible(true)}
             activeOpacity={0.88}
             accessibilityLabel="User profile"
             accessibilityRole="button"
           >
-            <Ionicons name="person" size={15} color={themeTokens.colors.primaryDark} />
+            <Text style={{ fontSize: 12, fontWeight: '800', color: themeTokens.colors.primaryDark }}>
+              {initials}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -666,22 +749,181 @@ export default function App() {
         }}
       />
 
-      {/* Operational Directives & Assigned Tasks Screen matching Stitch Image 8 */}
+      {/* My Tasks & Notifications Screen */}
       <Modal visible={tasksModalVisible} animationType="slide">
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
           <TasksScreen
+            currentUser={currentUser}
             initialTaskId={targetTaskId || undefined}
             onClearInitialTaskId={() => setTargetTaskId(null)}
             onClose={() => {
               setTargetTaskId(null);
               setTasksModalVisible(false);
+              setHomeRefreshKey((k) => k + 1);
             }}
             onNavigateTab={(tab) => {
               setTasksModalVisible(false);
+              setHomeRefreshKey((k) => k + 1);
               setActiveTab(tab as TabType);
             }}
           />
         </SafeAreaView>
+      </Modal>
+
+      {/* Dedicated Assign Task Screen (Admin & Super Admin Only) */}
+      <Modal visible={assignTaskModalVisible} animationType="slide">
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+          <AssignTaskScreen
+            currentUser={currentUser}
+            onClose={() => {
+              setAssignTaskModalVisible(false);
+              setHomeRefreshKey((k) => k + 1);
+            }}
+          />
+        </SafeAreaView>
+      </Modal>
+
+      {/* Dedicated Assign Task Screen (Admin & Super Admin Only) */}
+      <Modal visible={assignTaskModalVisible} animationType="slide">
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+          <AssignTaskScreen
+            currentUser={currentUser}
+            onClose={() => setAssignTaskModalVisible(false)}
+          />
+        </SafeAreaView>
+      </Modal>
+
+      {/* Account Profile, Quick Unlock & Sign Out Modal */}
+      <Modal
+        visible={profileModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setProfileModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '85%' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: themeTokens.colors.textPrimary }}>Account Profile</Text>
+              <TouchableOpacity onPress={() => setProfileModalVisible(false)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* User Info Card */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#F8FAFC', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 14 }}>
+                <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#DBEAFE', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#1D4ED8' }}>{initials}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: themeTokens.colors.textPrimary }}>
+                      {currentUser?.full_name || 'Staff User'}
+                    </Text>
+                    <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>
+                        {(currentUser?.role || 'executive').replace('_', ' ').toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
+                    {currentUser?.email || ''}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Quick Biometric Unlock */}
+              <Text style={{ fontSize: 11, fontWeight: '800', color: '#64748B', letterSpacing: 0.6, marginBottom: 8 }}>
+                QUICK UNLOCK & SECURITY
+              </Text>
+              <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', gap: 10 }}>
+                  <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#DEF7EC', alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons
+                      name={biometrics.biometricType === 'FaceID' ? 'scan-outline' : 'finger-print-outline'}
+                      size={18}
+                      color="#03543F"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: themeTokens.colors.textPrimary }}>
+                      {biometrics.biometricLabel} Unlock
+                    </Text>
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
+                      {bioEnabled ? 'Enabled for quick sign-in' : 'Disabled'}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={bioEnabled}
+                    onValueChange={handleToggleBiometrics}
+                    trackColor={{ false: '#D1D5DB', true: '#1D4ED8' }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: bioEnabled ? 1 : 0, borderBottomColor: '#F1F5F9', gap: 10 }}
+                  onPress={handleTestBiometrics}
+                >
+                  <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="hardware-chip-outline" size={16} color="#1D4ED8" />
+                  </View>
+                  <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: themeTokens.colors.textPrimary }}>
+                    Test {biometrics.biometricLabel} Scanner
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+                </TouchableOpacity>
+
+                {bioEnabled && (
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 }}
+                    onPress={handleResetBiometrics}
+                  >
+                    <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="refresh-outline" size={16} color="#B91C1C" />
+                    </View>
+                    <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: '#B91C1C' }}>
+                      Reset Saved Biometric Session
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Sign Out Button */}
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: '#FEF2F2',
+                  borderWidth: 1,
+                  borderColor: '#FECACA',
+                  borderRadius: 12,
+                  paddingVertical: 13,
+                  marginBottom: 10,
+                }}
+                onPress={() => {
+                  Alert.alert('Sign Out', 'Are you sure you want to log out?', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Sign Out',
+                      style: 'destructive',
+                      onPress: () => {
+                        setProfileModalVisible(false);
+                        mobileApi.logout();
+                        handleLogout();
+                      },
+                    },
+                  ]);
+                }}
+              >
+                <Ionicons name="log-out-outline" size={18} color="#B91C1C" style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: 14, fontWeight: '800', color: '#B91C1C' }}>Sign Out</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );

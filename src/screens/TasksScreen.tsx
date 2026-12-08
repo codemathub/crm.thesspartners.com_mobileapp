@@ -13,6 +13,7 @@ import {
   Platform,
   StatusBar as RNStatusBar,
   KeyboardAvoidingView,
+  AppState,
 } from 'react-native';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'android' ? Math.max(RNStatusBar.currentHeight || 0, 38) : 0;
@@ -26,6 +27,7 @@ import {
 } from '../services/api';
 
 interface TasksScreenProps {
+  currentUser?: any;
   onClose?: () => void;
   onNavigateTab?: (tab: string) => void;
   initialTaskId?: string;
@@ -33,11 +35,14 @@ interface TasksScreenProps {
 }
 
 export const TasksScreen: React.FC<TasksScreenProps> = ({
+  currentUser,
   onClose,
   onNavigateTab,
   initialTaskId,
   onClearInitialTaskId,
 }) => {
+  const isAdminRole = ['super_admin', 'admin'].includes((currentUser?.role || '').toLowerCase());
+  const currentUserId = String(currentUser?.id || currentUser?._id || '');
   const [activeTab, setActiveTab] = useState<'NOTIFICATIONS' | 'TASKS' | 'ANNOUNCEMENTS'>('TASKS');
   const [tasks, setTasks] = useState<MobileTask[]>([]);
   const [announcements, setAnnouncements] = useState<MobileAnnouncement[]>([]);
@@ -57,7 +62,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     setLoading(true);
     try {
       const [tasksRes, noticesRes, notifsRes] = await Promise.all([
-        mobileApi.getTasks(),
+        mobileApi.getTasks({ my_tasks: true }),
         mobileApi.getAnnouncements(),
         mobileApi.getNotifications(),
       ]);
@@ -65,8 +70,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       setAnnouncements(noticesRes || []);
       setNotifications(notifsRes.items || []);
     } catch (err: any) {
-      // In case of error, show friendly warning
-      console.warn('Failed to load tasks and directives:', err.message);
+      console.warn('Failed to load tasks:', err.message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -75,6 +79,10 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 
   useEffect(() => {
     loadData();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') loadData();
+    });
+    return () => sub.remove();
   }, []);
 
   useEffect(() => {
@@ -99,7 +107,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const handleAcknowledge = async (task: MobileTask) => {
     try {
       const updated = await mobileApi.acknowledgeTask(task.task_id);
-      Alert.alert('Acknowledged', `Task #${task.task_id} marked as acknowledged. Response SLA met!`);
+      Alert.alert('Acknowledged', `Task #${task.task_id} marked as acknowledged.`);
       setTasks((prev) => prev.map((t) => (t.task_id === task.task_id ? updated : t)));
     } catch (err: any) {
       Alert.alert('Acknowledgment Error', err.message);
@@ -111,7 +119,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     setSubmittingComplete(true);
     try {
       const updated = await mobileApi.completeTask(completingTask.task_id, completionRemarks.trim() || undefined);
-      Alert.alert('Task Completed', `Directive #${completingTask.task_id} successfully marked as resolved.`);
+      Alert.alert('Task Completed', `Task #${completingTask.task_id} marked as completed.`);
       setTasks((prev) => prev.map((t) => (t.task_id === completingTask.task_id ? updated : t)));
       setCompletingTask(null);
       setCompletionRemarks('');
@@ -133,7 +141,10 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     }
   };
 
-  const pendingTasksCount = tasks.filter((t) => t.status === 'pending' || t.status === 'acknowledged').length;
+  const myTasks = isAdminRole && currentUserId
+    ? tasks.filter((t) => String(t.assigned_to) === currentUserId)
+    : tasks;
+  const pendingTasksCount = myTasks.filter((t) => t.status === 'pending' || t.status === 'acknowledged').length;
   const unreadNotifsCount = notifications.filter((n) => !n.is_read).length;
 
   return (
@@ -144,39 +155,39 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           <TouchableOpacity onPress={onClose} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={20} color={themeTokens.colors.primaryDark} />
           </TouchableOpacity>
-          <Text style={styles.topBarTitle}>Tasks & Notifications</Text>
+          <Text style={styles.topBarTitle}>My Tasks</Text>
           <View style={{ width: 32 }} />
         </View>
       )}
 
-      {/* Tabs Row matching Stitch Image 8 */}
+      {/* Tabs Row */}
       <View style={styles.tabsRow}>
-        <TouchableOpacity
-          style={[styles.tabPill, activeTab === 'NOTIFICATIONS' && styles.tabPillActive]}
-          onPress={() => setActiveTab('NOTIFICATIONS')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.tabPillText, activeTab === 'NOTIFICATIONS' && styles.tabPillTextActive]}>
-            All Notifications
-          </Text>
-          <View style={[styles.tabCountBadge, activeTab === 'NOTIFICATIONS' && styles.tabCountBadgeActive]}>
-            <Text style={[styles.tabCountText, activeTab === 'NOTIFICATIONS' && styles.tabCountTextActive]}>
-              {notifications.length}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
         <TouchableOpacity
           style={[styles.tabPill, activeTab === 'TASKS' && styles.tabPillActive]}
           onPress={() => setActiveTab('TASKS')}
           activeOpacity={0.7}
         >
           <Text style={[styles.tabPillText, activeTab === 'TASKS' && styles.tabPillTextActive]}>
-            Assigned Tasks
+            My Tasks
           </Text>
           <View style={[styles.tabCountBadge, activeTab === 'TASKS' && styles.tabCountBadgeActive]}>
             <Text style={[styles.tabCountText, activeTab === 'TASKS' && styles.tabCountTextActive]}>
               {pendingTasksCount}
+            </Text>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.tabPill, activeTab === 'NOTIFICATIONS' && styles.tabPillActive]}
+          onPress={() => setActiveTab('NOTIFICATIONS')}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.tabPillText, activeTab === 'NOTIFICATIONS' && styles.tabPillTextActive]}>
+            Notifications
+          </Text>
+          <View style={[styles.tabCountBadge, activeTab === 'NOTIFICATIONS' && styles.tabCountBadgeActive]}>
+            <Text style={[styles.tabCountText, activeTab === 'NOTIFICATIONS' && styles.tabCountTextActive]}>
+              {unreadNotifsCount}
             </Text>
           </View>
         </TouchableOpacity>
@@ -187,7 +198,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           activeOpacity={0.7}
         >
           <Text style={[styles.tabPillText, activeTab === 'ANNOUNCEMENTS' && styles.tabPillTextActive]}>
-            Announcements
+            Notices
           </Text>
         </TouchableOpacity>
       </View>
@@ -224,26 +235,26 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           </View>
         )}
 
-        {/* TAB CONTENT: TASKS */}
+        {/* TAB CONTENT: MY TASKS */}
         {activeTab === 'TASKS' && (
           <View style={{ gap: 14 }}>
             {/* Section Header */}
             <View style={styles.sectionHeaderRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.sectionTitle}>ASSIGNED TASKS</Text>
+                <Text style={styles.sectionTitle}>MY TASKS</Text>
                 <View style={styles.liveDot} />
               </View>
-              <Text style={styles.slaWatchText}>Priority Tasks</Text>
+              <Text style={styles.slaWatchText}>Active Tasks</Text>
             </View>
 
-            {tasks.length === 0 ? (
+            {myTasks.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Ionicons name="checkbox-outline" size={32} color="#9CA3AF" />
-                <Text style={styles.emptyTitle}>No Operational Tasks Assigned</Text>
-                <Text style={styles.emptySubtitle}>You are all caught up with your assigned tasks.</Text>
+                <Text style={styles.emptyTitle}>No Pending Tasks</Text>
+                <Text style={styles.emptySubtitle}>You are all caught up with your tasks.</Text>
               </View>
             ) : (
-              tasks.map((task) => {
+              myTasks.map((task) => {
                 const isPending = task.status === 'pending';
                 const isAck = task.status === 'acknowledged';
                 const isDone = task.status === 'completed';
@@ -254,7 +265,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                     <View style={styles.directiveTopRow}>
                       <Ionicons name="checkbox" size={16} color="#1D4ED8" />
                       <Text style={styles.assignedByText}>
-                        Assigned by {task.assigned_by_name || 'Admin'}
+                        {task.assigned_name ? `To ${task.assigned_name} • ` : ''}By {task.assigned_by_name || 'Admin'}
                       </Text>
                       <Text style={styles.timestampText}>
                         {new Date(task.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -300,7 +311,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                       </View>
 
                       <Text style={styles.slaLabelText}>
-                        Standard {task.sla_minutes}m response SLA
+                        Due within {task.sla_minutes} mins
                       </Text>
                     </View>
 
