@@ -810,21 +810,42 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             </View>
           )}
 
-          {/* Scheduled & Completed Visits Section */}
-          {(filterDate || activeTab === 'all' || activeTab === 'today' || activeTab === 'completed') && (
+          {/* Scheduled, Completed & Total History Visits Section */}
+          {(filterDate || activeTab === 'all' || activeTab === 'today' || activeTab === 'completed' || activeTab === 'history') && (
             <View style={styles.sectionBlock}>
               <View style={styles.sectionHeaderRow}>
                 <Text style={styles.sectionTitle}>
                   {filterDate
                     ? `📅 Visits on ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
                     : activeTab === 'all'
-                    ? 'All Upcoming Scheduled Visits'
+                    ? 'Active Scheduled Visits'
                     : activeTab === 'today'
                     ? "Today's Scheduled Visits"
+                    : activeTab === 'history'
+                    ? 'Total Visit History (Up to Date)'
                     : 'Completed Visits & Booked Deals'}
                 </Text>
                 <Text style={styles.sectionMeta}>{visits.length} showings</Text>
               </View>
+
+              {activeTab === 'history' && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 10, marginBottom: 10 }}>
+                  <Ionicons name="search" size={16} color="#94A3B8" />
+                  <TextInput
+                    style={{ flex: 1, paddingVertical: 8, paddingLeft: 8, fontSize: 13 }}
+                    placeholder="Search old visits by customer, property, ID..."
+                    value={historySearch}
+                    onChangeText={setHistorySearch}
+                    onSubmitEditing={fetchVisits}
+                    returnKeyType="search"
+                  />
+                  {historySearch.length > 0 && (
+                    <TouchableOpacity onPress={() => { setHistorySearch(''); setTimeout(fetchVisits, 50); }}>
+                      <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
 
               {visits.length === 0 ? (
                 <EmptyState
@@ -967,24 +988,6 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       <View style={styles.actionBtnRow}>
                         {item.status !== 'completed' && item.status !== 'cancelled' ? (
                           <>
-                            {(item.status === 'scheduled' || item.status === 'rescheduled') && (
-                              <TouchableOpacity
-                                style={[styles.secondaryActionBtn, { borderColor: '#16A34A', backgroundColor: '#F0FDF4' }]}
-                                onPress={async () => {
-                                  try {
-                                    await mobileApi.confirmVisit(item.visit_id);
-                                    fetchVisits();
-                                  } catch (err: any) {
-                                    Alert.alert('Error', err.message || 'Could not confirm visit.');
-                                  }
-                                }}
-                                activeOpacity={0.85}
-                              >
-                                <Ionicons name="checkmark" size={14} color="#16A34A" style={{ marginRight: 4 }} />
-                                <Text style={[styles.secondaryActionBtnText, { color: '#16A34A' }]}>Confirm</Text>
-                              </TouchableOpacity>
-                            )}
-
                             <TouchableOpacity
                               style={styles.primaryActionBtn}
                               onPress={() => {
