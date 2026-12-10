@@ -93,6 +93,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [formAgentPhone, setFormAgentPhone] = useState('');
   const [formNotes, setFormNotes] = useState('');
   const [formAvailableDate, setFormAvailableDate] = useState('');
+  const [formAreaSqft, setFormAreaSqft] = useState('');
+  const [formFurnishing, setFormFurnishing] = useState<'Semi' | 'Fully' | 'Raw'>('Semi');
+  const [formGeneratedVia, setFormGeneratedVia] = useState('Phone Call');
+  const [formGeneratedViaOtherName, setFormGeneratedViaOtherName] = useState('');
+  const [formGeneratedViaOtherPhone, setFormGeneratedViaOtherPhone] = useState('');
+  const [formGeneratedViaOtherDetails, setFormGeneratedViaOtherDetails] = useState('');
+  const [formOwnerBrokerage, setFormOwnerBrokerage] = useState(true);
+  const [form15DayPolicy, setForm15DayPolicy] = useState(false);
+  const [formPolicySigned, setFormPolicySigned] = useState(false);
   const [formAdditionalCharges, setFormAdditionalCharges] = useState<
     Array<{ name: string; amount: string; frequency: 'one_time' | 'monthly' }>
   >([]);
@@ -331,6 +340,18 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         owner_name: cleanOwnerName,
         owner_phone: cleanOwnerPhone,
         tenant_type: formTenantType,
+        area_sqft: formAreaSqft ? parseFloat(formAreaSqft) : undefined,
+        furnishing: formFurnishing,
+        generated_via: formGeneratedVia,
+        generated_via_other: formGeneratedVia === 'Other' ? {
+          name: formGeneratedViaOtherName.trim() || undefined,
+          phone: formGeneratedViaOtherPhone.trim() || undefined,
+          details: formGeneratedViaOtherDetails.trim() || undefined,
+        } : undefined,
+        owner_giving_brokerage: formOwnerBrokerage,
+        policy_plan: form15DayPolicy ? '15_days' : 'none',
+        policy_agreement_signed: form15DayPolicy ? formPolicySigned : false,
+        priority_status: form15DayPolicy && formPolicySigned ? 'top_priority' : 'normal',
         notes: finalNotes || undefined,
       };
 
@@ -752,10 +773,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 </View>
 
                 {/* Configuration / BHK Chips */}
-                <Text style={styles.formLabel}>Property Type (BHK) *</Text>
+                <Text style={styles.formLabel}>Property Type / Configuration *</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
                   <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {['1 RK', '1 BHK', '2 BHK', '3 BHK', '4 BHK', '5 BHK', 'Villa', 'Studio', 'Penthouse', 'Office Space'].map((bhk) => (
+                    {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => (
                       <TouchableOpacity
                         key={bhk}
                         style={[
@@ -1010,6 +1031,82 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   multiline
                   placeholderTextColor="#9CA3AF"
                 />
+
+                <Text style={styles.formLabel}>Built-up Area (Sq.ft)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  placeholder="e.g. 1450"
+                  keyboardType="numeric"
+                  value={formAreaSqft}
+                  onChangeText={setFormAreaSqft}
+                  placeholderTextColor="#9CA3AF"
+                />
+
+                <Text style={styles.formLabel}>Furnishing *</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                  {(['Semi', 'Fully', 'Raw'] as const).map((f) => (
+                    <TouchableOpacity
+                      key={f}
+                      style={[styles.chipOption, formFurnishing === f && styles.chipOptionActive]}
+                      onPress={() => setFormFurnishing(f)}
+                    >
+                      <Text style={[styles.chipOptionText, formFurnishing === f && styles.chipOptionTextActive]}>{f}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={styles.formLabel}>Generated Via (Lead Source)</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
+                      <TouchableOpacity
+                        key={src}
+                        style={[styles.chipOption, formGeneratedVia === src && styles.chipOptionActive]}
+                        onPress={() => setFormGeneratedVia(src)}
+                      >
+                        <Text style={[styles.chipOptionText, formGeneratedVia === src && styles.chipOptionTextActive]}>{src}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </ScrollView>
+
+                {formGeneratedVia === 'Other' && (
+                  <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6, marginBottom: 10 }}>
+                    <TextInput style={styles.formInput} placeholder="Source / Person Name *" value={formGeneratedViaOtherName} onChangeText={setFormGeneratedViaOtherName} />
+                    <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={formGeneratedViaOtherPhone} onChangeText={setFormGeneratedViaOtherPhone} />
+                    <TextInput style={styles.formInput} placeholder="Full Details" value={formGeneratedViaOtherDetails} onChangeText={setFormGeneratedViaOtherDetails} />
+                  </View>
+                )}
+
+                <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 8, marginBottom: 14 }}>
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                    onPress={() => {
+                      const next = !form15DayPolicy;
+                      setForm15DayPolicy(next);
+                      if (!next) setFormPolicySigned(false);
+                    }}
+                  >
+                    <Ionicons name={form15DayPolicy ? 'checkbox' : 'square-outline'} size={18} color="#1D4ED8" />
+                    <Text style={{ fontSize: 13, fontWeight: '600' }}>15-Day Guarantee Policy</Text>
+                  </TouchableOpacity>
+                  {form15DayPolicy && (
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 18 }}
+                      onPress={() => setFormPolicySigned(!formPolicySigned)}
+                    >
+                      <Ionicons name={formPolicySigned ? 'checkbox' : 'square-outline'} size={18} color="#1D4ED8" />
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#1D4ED8' }}>Agreement Signed (Top Priority)</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                    onPress={() => setFormOwnerBrokerage(!formOwnerBrokerage)}
+                  >
+                    <Ionicons name={formOwnerBrokerage ? 'checkbox' : 'square-outline'} size={18} color="#16A34A" />
+                    <Text style={{ fontSize: 13, fontWeight: '600' }}>Owner Giving Brokerage</Text>
+                  </TouchableOpacity>
+                </View>
               </ScrollView>
 
               <View style={styles.modalFooter}>

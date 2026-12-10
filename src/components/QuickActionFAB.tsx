@@ -25,8 +25,8 @@ export const QuickActionFAB: React.FC<QuickActionFABProps> = ({
   const role = (userRole || '').toLowerCase();
   const canAddProperty = role === 'super_admin' || role === 'admin';
   const canAddEnquiry = role === 'super_admin' || role === 'admin';
-  const canScheduleVisit = role === 'super_admin' || role === 'admin' || role === 'executive';
-  if (role === 'field_executive') return null;
+  const canScheduleVisit = role === 'super_admin' || role === 'admin';
+  if (role !== 'super_admin' && role !== 'admin') return null;
   const [isOpen, setIsOpen] = useState(false);
 
   const handleAction = (actionKey: string) => {

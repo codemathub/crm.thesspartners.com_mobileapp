@@ -152,9 +152,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [custAltPhone, setCustAltPhone] = useState('');
   const [custWaPhone, setCustWaPhone] = useState('');
   const [customerType, setCustomerType] = useState<'tenant' | 'buyer' | 'agent' | 'owner'>('tenant');
-  const [custPriority, setCustPriority] = useState<'hot' | 'warm' | 'cold'>('hot');
-  const [leadSource, setLeadSource] = useState('Walk-in');
+  const [custPriority, setCustPriority] = useState<'immediate' | 'urgent' | 'flexible'>('urgent');
+  const [leadSource, setLeadSource] = useState('Phone Call');
   const [referralSource, setReferralSource] = useState('');
+  const [leadSourceOtherName, setLeadSourceOtherName] = useState('');
+  const [leadSourceOtherPhone, setLeadSourceOtherPhone] = useState('');
+  const [leadSourceOtherDetails, setLeadSourceOtherDetails] = useState('');
+  const [furnishing, setFurnishing] = useState<'Semi' | 'Fully' | 'Raw'>('Semi');
 
   // Enquiry Fields (Zero hardcoded values, real live user input)
   const [transactionType, setTransactionType] = useState<'rent' | 'sale'>('rent');
@@ -440,8 +444,15 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         preferred_locations: preferredLoc.trim() ? [preferredLoc.trim()] : undefined,
         preferred_societies: preferredSocietyName ? [preferredSocietyName] : undefined,
         tenant_type: tenantPreference,
+        furnishing,
+        move_in_date: expectedMoveInDate || undefined,
         priority: custPriority,
         lead_source: finalLeadSource,
+        lead_source_other: leadSource === 'Other' ? {
+          name: leadSourceOtherName.trim() || undefined,
+          phone: leadSourceOtherPhone.trim() || undefined,
+          details: leadSourceOtherDetails.trim() || undefined,
+        } : undefined,
         notes: finalEnqNotes || undefined,
       });
 
@@ -816,6 +827,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       </Text>
                     </TouchableOpacity>
 
+                    {/* Matches disabled per request
                     {cust.enquiriesList.length > 0 && (
                       <TouchableOpacity
                         style={[styles.actionPillBtn, { backgroundColor: '#EFF6FF' }]}
@@ -827,6 +839,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                         </Text>
                       </TouchableOpacity>
                     )}
+                    */}
                   </View>
                 </TouchableOpacity>
               );
@@ -973,45 +986,45 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   ))}
                 </View>
 
-                {/* Priority Selector */}
-                <Text style={styles.formLabel}>Lead Priority</Text>
+                {/* Urgency Selector */}
+                <Text style={styles.formLabel}>Urgency to Onboard</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                   <TouchableOpacity
-                    style={[styles.priorityPill, custPriority === 'hot' && styles.priorityPillHotActive]}
-                    onPress={() => setCustPriority('hot')}
+                    style={[styles.priorityPill, custPriority === 'immediate' && styles.priorityPillHotActive]}
+                    onPress={() => setCustPriority('immediate')}
                   >
-                    <Text style={[styles.priorityPillText, custPriority === 'hot' && styles.priorityPillTextActive]}>
-                      🔥 Hot Lead
+                    <Text style={[styles.priorityPillText, custPriority === 'immediate' && styles.priorityPillTextActive]}>
+                      Immediate
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.priorityPill, custPriority === 'warm' && styles.priorityPillWarmActive]}
-                    onPress={() => setCustPriority('warm')}
+                    style={[styles.priorityPill, custPriority === 'urgent' && styles.priorityPillWarmActive]}
+                    onPress={() => setCustPriority('urgent')}
                   >
-                    <Text style={[styles.priorityPillText, custPriority === 'warm' && styles.priorityPillTextActive]}>
-                      ⚡ Warm
+                    <Text style={[styles.priorityPillText, custPriority === 'urgent' && styles.priorityPillTextActive]}>
+                      Urgent
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.priorityPill, custPriority === 'cold' && styles.priorityPillColdActive]}
-                    onPress={() => setCustPriority('cold')}
+                    style={[styles.priorityPill, custPriority === 'flexible' && styles.priorityPillColdActive]}
+                    onPress={() => setCustPriority('flexible')}
                   >
-                    <Text style={[styles.priorityPillText, custPriority === 'cold' && styles.priorityPillTextActive]}>
-                      ❄️ Cold
+                    <Text style={[styles.priorityPillText, custPriority === 'flexible' && styles.priorityPillTextActive]}>
+                      Flexible
                     </Text>
                   </TouchableOpacity>
                 </View>
 
                 {/* Lead Source */}
-                <Text style={styles.formLabel}>Lead Source</Text>
+                <Text style={styles.formLabel}>Lead Source *</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                  {['Walk-in', 'Phone Call', 'Portal / Web', 'Referral'].map((src) => (
+                  {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
                     <TouchableOpacity
                       key={src}
                       style={[styles.chipOption, leadSource === src && styles.chipOptionActive]}
                       onPress={() => {
                         setLeadSource(src);
-                        if (src !== 'Referral') {
+                        if (src !== 'Reference') {
                           setReferralSource('');
                         }
                       }}
@@ -1023,16 +1036,25 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   ))}
                 </View>
 
-                {leadSource === 'Referral' && (
+                {leadSource === 'Reference' && (
                   <View style={{ marginBottom: 12 }}>
-                    <Text style={styles.formLabel}>Referred By / Referral Source Details *</Text>
+                    <Text style={styles.formLabel}>Referred By / Reference Details *</Text>
                     <TextInput
                       style={styles.formInput}
-                      placeholder="e.g. Existing Client Rohit, Agent Amit, Sharmaji"
+                      placeholder="e.g. Existing Client Rohit, Agent Amit"
                       value={referralSource}
                       onChangeText={setReferralSource}
                       placeholderTextColor="#9CA3AF"
                     />
+                  </View>
+                )}
+
+                {leadSource === 'Other' && (
+                  <View style={{ marginBottom: 12, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6 }}>
+                    <Text style={styles.formLabel}>Other Source Details *</Text>
+                    <TextInput style={styles.formInput} placeholder="Name *" value={leadSourceOtherName} onChangeText={setLeadSourceOtherName} placeholderTextColor="#9CA3AF" />
+                    <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={leadSourceOtherPhone} onChangeText={setLeadSourceOtherPhone} placeholderTextColor="#9CA3AF" />
+                    <TextInput style={styles.formInput} placeholder="Full Details" value={leadSourceOtherDetails} onChangeText={setLeadSourceOtherDetails} placeholderTextColor="#9CA3AF" />
                   </View>
                 )}
 
@@ -1060,10 +1082,10 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                 </View>
 
                 {/* BHK / Looking For Chips */}
-                <Text style={styles.formLabel}>Looking For (BHK) *</Text>
+                <Text style={styles.formLabel}>Looking For (Configuration) *</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
                   <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '4 BHK', 'Villa', 'Studio', 'Office Space'].map((bhk) => (
+                    {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => (
                       <TouchableOpacity
                         key={bhk}
                         style={[styles.chipOption, lookingFor === bhk && styles.chipOptionActive]}
@@ -1076,6 +1098,19 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     ))}
                   </View>
                 </ScrollView>
+
+                <Text style={styles.formLabel}>Furnishing Preference *</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                  {(['Semi', 'Fully', 'Raw'] as const).map((f) => (
+                    <TouchableOpacity
+                      key={f}
+                      style={[styles.chipOption, furnishing === f && styles.chipOptionActive]}
+                      onPress={() => setFurnishing(f)}
+                    >
+                      <Text style={[styles.chipOptionText, furnishing === f && styles.chipOptionTextActive]}>{f}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
 
                 {/* Preferred Society Selector */}
                 <Text style={styles.formLabel}>Preferred Society (Optional)</Text>
@@ -1700,6 +1735,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
                 {/* Action Suite Buttons */}
                 <View style={{ gap: 6, marginTop: 4 }}>
+                  {/* Matches disabled per request
                   <TouchableOpacity
                     style={[styles.modalSubmitBtn, { backgroundColor: '#4338CA' }]}
                     onPress={() => {
@@ -1710,6 +1746,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   >
                     <Text style={styles.modalSubmitBtnText}>✨ View Smart Property Matches</Text>
                   </TouchableOpacity>
+                  */}
 
                   {!(selectedEnquiry as any).claimed_by && (
                     <TouchableOpacity
