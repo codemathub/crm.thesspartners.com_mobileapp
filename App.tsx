@@ -26,6 +26,7 @@ import { EnquiriesScreen } from './src/screens/EnquiriesScreen';
 import { VisitsScreen } from './src/screens/VisitsScreen';
 import { TasksScreen } from './src/screens/TasksScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
+import { MeetingsScreen } from './src/screens/MeetingsScreen';
 import { SearchModal } from './src/components/SearchModal';
 import { NotificationModal } from './src/components/NotificationModal';
 import {
@@ -51,6 +52,7 @@ export default function App() {
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [tasksModalVisible, setTasksModalVisible] = useState(false);
+  const [meetingsModalVisible, setMeetingsModalVisible] = useState(false);
   const [inventoryAction, setInventoryAction] = useState<string | null>(null);
   const [enquiryAction, setEnquiryAction] = useState<string | null>(null);
   const [visitAction, setVisitAction] = useState<string | null>(null);
@@ -370,6 +372,7 @@ export default function App() {
             onNavigateTab={handleNavigateTab}
             onOpenQuickAction={handleQuickAction}
             onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenMeetings={() => setMeetingsModalVisible(true)}
           />
         );
       case 'Inventory':
@@ -393,6 +396,7 @@ export default function App() {
           <EnquiriesScreen
             initialAction={enquiryAction || undefined}
             onActionHandled={() => setEnquiryAction(null)}
+            userRole={currentUser?.role}
             targetCustomerId={targetCustomerId || undefined}
             onClearTargetCustomerId={() => setTargetCustomerId(null)}
             targetEnquiryId={targetEnquiryId || undefined}
@@ -684,6 +688,12 @@ export default function App() {
               setActiveTab(tab as TabType);
             }}
           />
+        </SafeAreaView>
+      </Modal>
+
+      <Modal visible={meetingsModalVisible} animationType="slide">
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+          <MeetingsScreen onClose={() => setMeetingsModalVisible(false)} />
         </SafeAreaView>
       </Modal>
     </SafeAreaView>

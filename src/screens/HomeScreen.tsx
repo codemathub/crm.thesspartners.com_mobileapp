@@ -26,6 +26,7 @@ interface HomeScreenProps {
   onNavigateTab: (tab: 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More', subTab?: string) => void;
   onOpenQuickAction: (action: string) => void;
   onOpenTasks?: () => void;
+  onOpenMeetings?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -33,6 +34,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateTab,
   onOpenQuickAction,
   onOpenTasks,
+  onOpenMeetings,
 }) => {
   const userName = currentUser?.full_name || 'Agent';
   const userRole = (currentUser?.role || 'executive').toLowerCase();
@@ -190,18 +192,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Quick Action Pill Buttons matching Stitch Image 3 */}
         <View style={styles.quickActionPillsRow}>
           {isSuperOrAdmin && (
-            <TouchableOpacity
-              style={styles.quickActionPill}
-              onPress={() => onOpenQuickAction('ADD_PROPERTY')}
-              activeOpacity={0.9}
-            >
-              <Ionicons name="home-outline" size={16} color={themeTokens.colors.primaryDark} />
-              <Text style={styles.quickActionPillText} numberOfLines={1}>+ Property</Text>
-            </TouchableOpacity>
-          )}
-
-          {!isFieldSales && (
             <>
+              <TouchableOpacity
+                style={styles.quickActionPill}
+                onPress={() => onOpenQuickAction('ADD_PROPERTY')}
+                activeOpacity={0.9}
+              >
+                <Ionicons name="home-outline" size={16} color={themeTokens.colors.primaryDark} />
+                <Text style={styles.quickActionPillText} numberOfLines={1}>+ Property</Text>
+              </TouchableOpacity>
+
               <TouchableOpacity
                 style={styles.quickActionPill}
                 onPress={() => onOpenQuickAction('ADD_ENQUIRY')}
@@ -210,7 +210,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Ionicons name="person-add-outline" size={16} color={themeTokens.colors.primaryDark} />
                 <Text style={styles.quickActionPillText} numberOfLines={1}>+ Enquiry</Text>
               </TouchableOpacity>
+            </>
+          )}
 
+          {!isFieldSales && (
+            <>
               <TouchableOpacity
                 style={styles.quickActionPill}
                 onPress={() => onOpenQuickAction('SCHEDULE_VISIT')}
@@ -218,6 +222,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               >
                 <Ionicons name="calendar-outline" size={16} color={themeTokens.colors.primaryDark} />
                 <Text style={styles.quickActionPillText} numberOfLines={1}>+ Visit</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.quickActionPill}
+                onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More'))}
+                activeOpacity={0.9}
+              >
+                <Ionicons name="people-outline" size={16} color={themeTokens.colors.primaryDark} />
+                <Text style={styles.quickActionPillText} numberOfLines={1}>Meetings</Text>
               </TouchableOpacity>
 
               <TouchableOpacity

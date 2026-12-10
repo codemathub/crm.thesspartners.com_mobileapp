@@ -46,6 +46,7 @@ interface EnquiriesScreenProps {
   onClearTargetCustomerId?: () => void;
   targetEnquiryId?: string;
   onClearTargetEnquiryId?: () => void;
+  userRole?: string;
 }
 
 export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
@@ -57,7 +58,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   onClearTargetCustomerId,
   targetEnquiryId,
   onClearTargetEnquiryId,
+  userRole,
 }) => {
+  const canCreateEnquiry = ['super_admin', 'admin'].includes((userRole || '').toLowerCase());
   const [enquiries, setEnquiries] = useState<MobileEnquiry[]>([]);
   const [customers, setCustomers] = useState<MobileCustomer[]>([]);
   const [societies, setSocieties] = useState<MobileSociety[]>([]);
@@ -832,15 +835,17 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         </ScrollView>
       )}
 
-      {/* Floating Action Button: + Add Enquiry */}
-      <TouchableOpacity
-        style={styles.fabBtn}
-        onPress={() => setAddModalVisible(true)}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="add" size={20} color="#FFFFFF" style={{ marginRight: 4 }} />
-        <Text style={styles.fabBtnText}>Add Enquiry</Text>
-      </TouchableOpacity>
+      {/* Floating Action Button: + Add Enquiry (Admin / Super Admin Only) */}
+      {canCreateEnquiry && (
+        <TouchableOpacity
+          style={styles.fabBtn}
+          onPress={() => setAddModalVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={20} color="#FFFFFF" style={{ marginRight: 4 }} />
+          <Text style={styles.fabBtnText}>Add Enquiry</Text>
+        </TouchableOpacity>
+      )}
 
       {/* Modal 1: Add Customer & Enquiry with 100% Options Parity matching Web Super Admin Console */}
       {addModalVisible && (
@@ -1352,8 +1357,26 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                                 justifyContent: 'center',
                                 gap: 4,
                               }}
-                              onPress={() => {
+                              onPress={async () => {
                                 const enq = matchingEnquiry;
+                                const isInterested = enquiryTimeline.some((ev: any) => {
+                                  const txt = String(ev?.details?.outcome || ev?.outcome || ev?.message || '').toLowerCase();
+                                  return (txt.includes('interested') || txt.includes('meeting')) && !txt.includes('not interested');
+                                });
+                                if (isInterested && enq) {
+                                  try {
+                                    await mobileApi.scheduleMeeting({
+                                      enquiry_id: enq.enquiry_id,
+                                      property_id: propId,
+                                      scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
+                                      notes: `Meeting scheduled from Smart Matches for ${propId}`,
+                                    });
+                                    Alert.alert('Meeting Scheduled', `Meeting scheduled for Enquiry #${enq.enquiry_id} on ${propId}!`);
+                                  } catch (err: any) {
+                                    Alert.alert('Meeting Info', err.message || 'Could not schedule meeting');
+                                  }
+                                  return;
+                                }
                                 setMatchesModalVisible(false);
                                 if (onSelectEnquiry && enq) {
                                   onSelectEnquiry(enq.enquiry_id, propId);
@@ -1363,7 +1386,12 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                               }}
                             >
                               <Ionicons name="calendar-outline" size={13} color="#FFFFFF" />
-                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Schedule Showing</Text>
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                                {enquiryTimeline.some((ev: any) => {
+                                  const txt = String(ev?.details?.outcome || ev?.outcome || ev?.message || '').toLowerCase();
+                                  return (txt.includes('interested') || txt.includes('meeting')) && !txt.includes('not interested');
+                                }) ? 'Schedule Meeting' : 'Schedule Showing'}
+                              </Text>
                             </TouchableOpacity>
 
                             {matchingEnquiry?.customer_phone && (
