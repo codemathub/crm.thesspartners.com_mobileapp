@@ -1,0 +1,346 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  Modal,
+  TextInput,
+  ScrollView,
+  ActivityIndicator,
+  Alert,
+  Switch,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { mobileApi } from '../services/api';
+import { themeTokens } from '../theme/tokens';
+
+interface DealsPipelineScreenProps {
+  onClose?: () => void;
+  initialStage?: 'closing' | 'closed';
+}
+
+const DOC_LABELS: { key: string; label: string }[] = [
+  { key: 'aadhaar_first_party', label: 'Aadhaar Card (1st Party / Owner)' },
+  { key: 'aadhaar_second_party', label: 'Aadhaar Card (2nd Party / Client)' },
+  { key: 'pan_or_id', label: 'PAN / ID Proof' },
+  { key: 'rent_agreement_signed', label: 'Rent / Sale Agreement Signed' },
+  { key: 'police_verification', label: 'Police Verification Submitted' },
+  { key: 'society_noc_move_in', label: 'Society NOC & Move-in' },
+];
+
+export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
+  onClose,
+  initialStage = 'closing',
+}) => {
+  const [stage, setStage] = useState<'closing' | 'closed'>(initialStage);
+  const [deals, setDeals] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+
+  // Checklist modal
+  const [selectedDeal, setSelectedDeal] = useState<any | null>(null);
+  const [docChecklist, setDocChecklist] = useState<Record<string, boolean>>({});
+  const [tokenChecklist, setTokenChecklist] = useState<Record<string, boolean>>({});
+  const [firstPartyName, setFirstPartyName] = useState('');
+  const [secondPartyName, setSecondPartyName] = useState('');
+  const [tenureMonths, setTenureMonths] = useState('');
+  const [lockInMonths, setLockInMonths] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Void Tenure modal
+  const [voidDeal, setVoidDeal] = useState<any | null>(null);
+  const [voidType, setVoidType] = useState<'before_lock_in' | 'after_lock_in'>('before_lock_in');
+  const [voidReason, setVoidReason] = useState('');
+  const [relogEnquiry, setRelogEnquiry] = useState(true);
+
+  const loadDeals = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await mobileApi.getDeals({ stage, search: search.trim() || undefined });
+      setDeals(res.items || []);
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Could not load deals');
+    } finally {
+      setLoading(false);
+    }
+  }, [stage, search]);
+
+  useEffect(() => {
+    loadDeals();
+  }, [loadDeals]);
+
+  const openChecklist = (deal: any) => {
+    setSelectedDeal(deal);
+    setDocChecklist({
+      aadhaar_first_party: false,
+      aadhaar_second_party: false,
+      pan_or_id: false,
+      rent_agreement_signed: false,
+      police_verification: false,
+      society_noc_move_in: false,
+      ...(deal.doc_checklist || {}),
+    });
+    setTokenChecklist({
+      token_received: false,
+      token_receipt_shared: false,
+      ...(deal.token_checklist || {}),
+    });
+    setFirstPartyName(deal.first_party_name || '');
+    setSecondPartyName(deal.second_party_name || '');
+    setTenureMonths(deal.tenure_months != null ? String(deal.tenure_months) : '11');
+    setLockInMonths(deal.lock_in_months != null ? String(deal.lock_in_months) : '6');
+  };
+
+  const handleSaveChecklist = async (finalizeAfter = false) => {
+    if (!selectedDeal) return;
+    setSaving(true);
+    try {
+      await mobileApi.updateDealChecklist(selectedDeal.deal_id, {
+        doc_checklist: docChecklist,
+        token_checklist: tokenChecklist,
+        first_party_name: firstPartyName || undefined,
+        second_party_name: secondPartyName || undefined,
+        tenure_months: tenureMonths ? Number(tenureMonths) : undefined,
+        lock_in_months: lockInMonths ? Number(lockInMonths) : undefined,
+      });
+      if (finalizeAfter) {
+        await mobileApi.finalizeDeal(selectedDeal.deal_id);
+        Alert.alert('Success', `${selectedDeal.deal_id} moved to Closed Deals!`);
+      } else {
+        Alert.alert('Saved', 'Checklist progress updated.');
+      }
+      setSelectedDeal(null);
+      loadDeals();
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Could not update deal');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleVoidTenure = async () => {
+    if (!voidDeal || !voidReason.trim()) {
+      Alert.alert('Required', 'Please enter a reason for voiding tenure.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await mobileApi.voidDealTenure(voidDeal.deal_id, {
+        void_type: voidType,
+        reason: voidReason.trim(),
+        relog_enquiry: relogEnquiry,
+      });
+      Alert.alert('Done', `Property ${voidDeal.property_id} re-opened as Available.`);
+      setVoidDeal(null);
+      setVoidReason('');
+      loadDeals();
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Could not void tenure');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Deals Pipeline</Text>
+        {onClose && (
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <Ionicons name="close" size={22} color="#0F172A" />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={styles.tabRow}>
+        <TouchableOpacity
+          style={[styles.tabBtn, stage === 'closing' && styles.tabBtnActive]}
+          onPress={() => setStage('closing')}
+        >
+          <Text style={[styles.tabText, stage === 'closing' && styles.tabTextActive]}>Closing Deals</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tabBtn, stage === 'closed' && styles.tabBtnActive]}
+          onPress={() => setStage('closed')}
+        >
+          <Text style={[styles.tabText, stage === 'closed' && styles.tabTextActive]}>Closed Deals</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.searchBox}>
+        <Ionicons name="search" size={16} color="#94A3B8" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search deal, customer, property..."
+          value={search}
+          onChangeText={setSearch}
+        />
+      </View>
+
+      {loading ? (
+        <ActivityIndicator size="large" color={themeTokens.colors.primaryDark} style={{ marginTop: 40 }} />
+      ) : (
+        <FlatList
+          data={deals}
+          keyExtractor={(item) => item.deal_id}
+          contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>No {stage} deals found.</Text>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.card}>
+              <View style={styles.cardTop}>
+                <Text style={styles.dealId}>{item.deal_id}</Text>
+                <View style={[styles.badge, { backgroundColor: stage === 'closing' ? '#FEF3C7' : '#DCFCE7' }]}>
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: stage === 'closing' ? '#92400E' : '#166534' }}>
+                    {stage.toUpperCase()}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.customerName}>{item.customer_name}</Text>
+              <Text style={styles.subText}>Property: {item.property_id} • {item.property_society || 'External'}</Text>
+              <Text style={styles.subText}>Amount: ₹{Number(item.deal_amount || 0).toLocaleString()}</Text>
+              {stage === 'closing' ? (
+                <TouchableOpacity style={styles.primaryBtn} onPress={() => openChecklist(item)}>
+                  <Text style={styles.primaryBtnText}>Documentation & Finalize</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity style={styles.warnBtn} onPress={() => setVoidDeal(item)}>
+                  <Text style={styles.warnBtnText}>Void Tenure / Re-open</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        />
+      )}
+
+      {/* Documentation Checklist Modal */}
+      <Modal visible={!!selectedDeal} animationType="slide">
+        <ScrollView style={{ flex: 1, backgroundColor: '#fff', padding: 16 }}>
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Docs — {selectedDeal?.deal_id}</Text>
+            <TouchableOpacity onPress={() => setSelectedDeal(null)}>
+              <Ionicons name="close" size={24} color="#0F172A" />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.sectionLabel}>Token Checklist</Text>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Token Received</Text>
+            <Switch
+              value={!!tokenChecklist.token_received}
+              onValueChange={(v) => setTokenChecklist({ ...tokenChecklist, token_received: v })}
+            />
+          </View>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Token Receipt Shared</Text>
+            <Switch
+              value={!!tokenChecklist.token_receipt_shared}
+              onValueChange={(v) => setTokenChecklist({ ...tokenChecklist, token_receipt_shared: v })}
+            />
+          </View>
+
+          <Text style={styles.sectionLabel}>Documentation Checklist</Text>
+          {DOC_LABELS.map((d) => (
+            <View key={d.key} style={styles.switchRow}>
+              <Text style={styles.switchLabel}>{d.label}</Text>
+              <Switch
+                value={!!docChecklist[d.key]}
+                onValueChange={(v) => setDocChecklist({ ...docChecklist, [d.key]: v })}
+              />
+            </View>
+          ))}
+
+          <Text style={styles.sectionLabel}>Agreement & Tenure Details</Text>
+          <TextInput style={styles.input} placeholder="1st Party Name" value={firstPartyName} onChangeText={setFirstPartyName} />
+          <TextInput style={styles.input} placeholder="2nd Party Name" value={secondPartyName} onChangeText={setSecondPartyName} />
+          <TextInput style={styles.input} placeholder="Tenure (Months)" keyboardType="numeric" value={tenureMonths} onChangeText={setTenureMonths} />
+          <TextInput style={styles.input} placeholder="Lock-in (Months)" keyboardType="numeric" value={lockInMonths} onChangeText={setLockInMonths} />
+
+          <TouchableOpacity style={styles.saveBtn} disabled={saving} onPress={() => handleSaveChecklist(false)}>
+            <Text style={styles.primaryBtnText}>{saving ? 'Saving...' : 'Save Progress'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#16A34A', marginTop: 10, marginBottom: 40 }]} disabled={saving} onPress={() => handleSaveChecklist(true)}>
+            <Text style={styles.primaryBtnText}>Move to Closed Deals</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </Modal>
+
+      {/* Void Tenure Modal */}
+      <Modal visible={!!voidDeal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.headerTitle}>Void Tenure — {voidDeal?.deal_id}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginVertical: 10 }}>
+              <TouchableOpacity
+                style={[styles.tabBtn, voidType === 'before_lock_in' && styles.tabBtnActive]}
+                onPress={() => setVoidType('before_lock_in')}
+              >
+                <Text style={[styles.tabText, voidType === 'before_lock_in' && styles.tabTextActive]}>Before Lock-in</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, voidType === 'after_lock_in' && styles.tabBtnActive]}
+                onPress={() => setVoidType('after_lock_in')}
+              >
+                <Text style={[styles.tabText, voidType === 'after_lock_in' && styles.tabTextActive]}>After Lock-in</Text>
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="Reason for voiding tenure..."
+              value={voidReason}
+              onChangeText={setVoidReason}
+              multiline
+            />
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Re-log Enquiry to Pipeline</Text>
+              <Switch value={relogEnquiry} onValueChange={setRelogEnquiry} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity style={[styles.tabBtn, { flex: 1 }]} onPress={() => setVoidDeal(null)}>
+                <Text style={styles.tabText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.primaryBtn, { flex: 1, backgroundColor: '#DC2626', marginTop: 0 }]} onPress={handleVoidTenure}>
+                <Text style={styles.primaryBtnText}>Confirm Void</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderColor: '#E2E8F0' },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  closeBtn: { padding: 4 },
+  tabRow: { flexDirection: 'row', padding: 12, gap: 8, backgroundColor: '#fff' },
+  tabBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', alignItems: 'center' },
+  tabBtnActive: { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' },
+  tabText: { fontSize: 13, fontWeight: '600', color: '#475569' },
+  tabTextActive: { color: '#fff' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', margin: 12, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
+  searchInput: { flex: 1, paddingVertical: 8, paddingLeft: 8, fontSize: 13 },
+  emptyText: { textAlign: 'center', color: '#64748B', marginTop: 40 },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  dealId: { fontWeight: '700', color: '#1D4ED8', fontSize: 14 },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 },
+  customerName: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
+  subText: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  primaryBtn: { marginTop: 10, backgroundColor: '#1D4ED8', paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  primaryBtnText: { color: '#fff', fontWeight: '600', fontSize: 13 },
+  saveBtn: { marginTop: 14, backgroundColor: '#0F172A', paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  warnBtn: { marginTop: 10, backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FED7AA', paddingVertical: 9, borderRadius: 8, alignItems: 'center' },
+  warnBtnText: { color: '#C2410C', fontWeight: '600', fontSize: 13 },
+  sectionLabel: { fontSize: 13, fontWeight: '700', color: '#334155', marginTop: 16, marginBottom: 8 },
+  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderColor: '#F1F5F9' },
+  switchLabel: { fontSize: 13, color: '#0F172A', flex: 1 },
+  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, marginBottom: 10, fontSize: 13 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 16 },
+  modalCard: { backgroundColor: '#fff', borderRadius: 14, padding: 18 },
+});

@@ -28,6 +28,7 @@ import {
   BiometricCapabilities,
 } from '../services/biometrics';
 import { QuickActionFAB } from '../components/QuickActionFAB';
+import { DealsPipelineScreen } from './DealsPipelineScreen';
 
 interface MoreScreenProps {
   currentUser?: any;
@@ -421,6 +422,28 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
       <View style={styles.menuGroupCard}>
         {/* Item 1: Follow-ups */}
+        {userRole !== 'field_executive' && (
+          <TouchableOpacity
+            style={styles.menuItemRow}
+            onPress={() => setActiveModal('DEALS')}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#DCFCE7' }]}>
+              <Ionicons name="checkmark-done-circle" size={18} color="#166534" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.menuTitle}>Closing & Closed Deals</Text>
+                <View style={[styles.newPill, { backgroundColor: '#DCFCE7' }]}>
+                  <Text style={[styles.newPillText, { color: '#166534' }]}>Docs & Tenure</Text>
+                </View>
+              </View>
+              <Text style={styles.menuSubtitle}>Documentation checklist, rent agreements & tenure void</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity
           style={styles.menuItemRow}
           onPress={() => onNavigateTab('Schedule', 'followups')}
@@ -954,6 +977,10 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         }
         bottomOffset={20}
       />
+
+      <Modal visible={activeModal === 'DEALS'} animationType="slide">
+        <DealsPipelineScreen onClose={() => setActiveModal(null)} />
+      </Modal>
     </View>
   );
 };

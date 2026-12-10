@@ -377,6 +377,7 @@ export default function App() {
           <InventoryScreen
             initialAction={inventoryAction || undefined}
             onActionHandled={() => setInventoryAction(null)}
+            userRole={currentUser?.role}
             targetPropertyId={targetPropertyId || undefined}
             onClearTargetPropertyId={() => setTargetPropertyId(null)}
             onScheduleVisitForProperty={(propId) => {
@@ -566,21 +567,23 @@ export default function App() {
           <Text style={[styles.navLabel, activeTab === 'Inventory' && styles.navLabelActive]}>Inventory</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('Enquiries')}
-          activeOpacity={0.88}
-          accessibilityRole="tab"
-        >
-          <View style={[styles.navIconPill, activeTab === 'Enquiries' && styles.navIconPillActive]}>
-            <Ionicons
-              name={activeTab === 'Enquiries' ? 'people' : 'people-outline'}
-              size={19}
-              color={activeTab === 'Enquiries' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
-            />
-          </View>
-          <Text style={[styles.navLabel, activeTab === 'Enquiries' && styles.navLabelActive]}>Enquiries</Text>
-        </TouchableOpacity>
+        {currentUser?.role !== 'field_executive' && (
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('Enquiries')}
+            activeOpacity={0.88}
+            accessibilityRole="tab"
+          >
+            <View style={[styles.navIconPill, activeTab === 'Enquiries' && styles.navIconPillActive]}>
+              <Ionicons
+                name={activeTab === 'Enquiries' ? 'people' : 'people-outline'}
+                size={19}
+                color={activeTab === 'Enquiries' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
+              />
+            </View>
+            <Text style={[styles.navLabel, activeTab === 'Enquiries' && styles.navLabelActive]}>Enquiries</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={styles.navItem}

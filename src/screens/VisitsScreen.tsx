@@ -932,6 +932,24 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       <View style={styles.actionBtnRow}>
                         {item.status !== 'completed' && item.status !== 'cancelled' ? (
                           <>
+                            {(item.status === 'scheduled' || item.status === 'rescheduled') && (
+                              <TouchableOpacity
+                                style={[styles.secondaryActionBtn, { borderColor: '#16A34A', backgroundColor: '#F0FDF4' }]}
+                                onPress={async () => {
+                                  try {
+                                    await mobileApi.confirmVisit(item.visit_id);
+                                    fetchVisits();
+                                  } catch (err: any) {
+                                    Alert.alert('Error', err.message || 'Could not confirm visit.');
+                                  }
+                                }}
+                                activeOpacity={0.85}
+                              >
+                                <Ionicons name="checkmark" size={14} color="#16A34A" style={{ marginRight: 4 }} />
+                                <Text style={[styles.secondaryActionBtnText, { color: '#16A34A' }]}>Confirm</Text>
+                              </TouchableOpacity>
+                            )}
+
                             <TouchableOpacity
                               style={styles.primaryActionBtn}
                               onPress={() => {
@@ -1254,7 +1272,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <View style={styles.outcomeChipsContainer}>
                   {[
                     { label: '🏆 Deal Closed / Booked', value: '🏆 Deal Closed / Booked', activeColor: '#16A34A', activeBg: '#DCFCE7' },
-                    { label: '🤝 Client Interested', value: '🤝 Interested / In Negotiation', activeColor: '#2563EB', activeBg: '#DBEAFE' },
+                    { label: '📅 Ready for Meeting', value: 'Interested — Ready for Meeting', activeColor: '#2563EB', activeBg: '#DBEAFE' },
                     { label: '🔄 Need Another Unit', value: '🔄 Need Another Option / Revisit', activeColor: '#D97706', activeBg: '#FEF3C7' },
                     { label: '❌ Not Interested', value: '❌ Disliked / Not Interested', activeColor: '#DC2626', activeBg: '#FEE2E2' },
                   ].map((chip) => {

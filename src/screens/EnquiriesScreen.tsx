@@ -85,7 +85,16 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [dealPropId, setDealPropId] = useState('');
   const [dealPrice, setDealPrice] = useState('');
   const [dealRemarks, setDealRemarks] = useState('');
+  const [dealConversionType, setDealConversionType] = useState<'direct_property' | 'broker_outer'>('direct_property');
+  const [dealTokenAmount, setDealTokenAmount] = useState('');
+  const [dealTokenReceived, setDealTokenReceived] = useState(false);
+  const [dealTokenReceiptShared, setDealTokenReceiptShared] = useState(false);
   const [savingDeal, setSavingDeal] = useState(false);
+  const [meetingModalVisible, setMeetingModalVisible] = useState(false);
+  const [enqMeetings, setEnqMeetings] = useState<any[]>([]);
+  const [meetingPropId, setMeetingPropId] = useState('');
+  const [meetingDate, setMeetingDate] = useState('');
+  const [meetingNotes, setMeetingNotes] = useState('');
   const [abortVisible, setAbortVisible] = useState(false);
   const [abortReason, setAbortReason] = useState('');
   const [savingAbort, setSavingAbort] = useState(false);
@@ -270,10 +279,16 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     try {
       await mobileApi.closeEnquiryDeal(selectedEnquiry.enquiry_id, {
         property_id: dealPropId.trim().toUpperCase(),
+        conversion_type: dealConversionType,
         deal_amount: dealPrice ? Number(dealPrice) : undefined,
+        token_amount: dealTokenAmount ? Number(dealTokenAmount) : undefined,
+        token_checklist: {
+          token_received: dealTokenReceived,
+          token_receipt_shared: dealTokenReceiptShared,
+        },
         final_remarks: dealRemarks.trim() || undefined,
       });
-      Alert.alert('Deal Closed!', `Enquiry ${selectedEnquiry.enquiry_id} closed and Property ${dealPropId.trim().toUpperCase()} marked as ${selectedEnquiry.transaction_type === 'rent' ? 'Rented' : 'Sold'}.`);
+      Alert.alert('Moved to Closing Deals!', `Enquiry ${selectedEnquiry.enquiry_id} moved to Closing Deals and Property ${dealPropId.trim().toUpperCase()} updated.`);
       setCloseDealVisible(false);
       setSelectedEnquiry(null);
       setDealPropId('');
@@ -1663,6 +1678,38 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     <Text style={styles.modalSubmitBtnText}>✨ View Smart Property Matches</Text>
                   </TouchableOpacity>
 
+                  {!(selectedEnquiry as any).claimed_by && (
+                    <TouchableOpacity
+                      style={[styles.modalSubmitBtn, { backgroundColor: '#0284C7' }]}
+                      onPress={async () => {
+                        try {
+                          await mobileApi.claimEnquiry(selectedEnquiry.enquiry_id);
+                          Alert.alert('Lead Claimed', 'This enquiry is now locked to you.');
+                          fetchDirectory();
+                        } catch (err: any) {
+                          Alert.alert('Claim Failed', err.message || 'Could not claim enquiry.');
+                        }
+                      }}
+                    >
+                      <Text style={styles.modalSubmitBtnText}>🔒 Claim & Lock Lead</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { backgroundColor: '#0F172A' }]}
+                    onPress={async () => {
+                      setMeetingModalVisible(true);
+                      try {
+                        const res = await mobileApi.getMeetings({ enquiry_id: selectedEnquiry.enquiry_id });
+                        setEnqMeetings(res.items || []);
+                      } catch {
+                        setEnqMeetings([]);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>📅 Schedule / Manage Meetings</Text>
+                  </TouchableOpacity>
+
                   <View style={{ flexDirection: 'row', gap: 6 }}>
                     <TouchableOpacity
                       style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#059669' }]}
@@ -1785,6 +1832,108 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             </View>
           </View>
         </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Meeting Schedule & Outcome Modal */}
+      {meetingModalVisible && selectedEnquiry && (
+        <Modal
+          visible={meetingModalVisible}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setMeetingModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { maxHeight: '85%' }]}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Meetings — {selectedEnquiry.enquiry_id}</Text>
+                <TouchableOpacity onPress={() => setMeetingModalVisible(false)}>
+                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                </TouchableOpacity>
+              </View>
+              <ScrollView>
+                <Text style={{ fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Schedule Meeting (1 active per customer & property)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  placeholder="Property ID (e.g. PROP00001)"
+                  value={meetingPropId}
+                  onChangeText={(t) => setMeetingPropId(t.toUpperCase())}
+                />
+                <TextInput
+                  style={[styles.formInput, { marginTop: 8 }]}
+                  placeholder="Date/Time (YYYY-MM-DDTHH:MM or leave blank for +2h)"
+                  value={meetingDate}
+                  onChangeText={setMeetingDate}
+                />
+                <TextInput
+                  style={[styles.formInput, { marginTop: 8 }]}
+                  placeholder="Meeting location / notes"
+                  value={meetingNotes}
+                  onChangeText={setMeetingNotes}
+                />
+                <TouchableOpacity
+                  style={[styles.modalSubmitBtn, { marginTop: 10, backgroundColor: '#1D4ED8' }]}
+                  onPress={async () => {
+                    if (!meetingPropId.trim()) {
+                      Alert.alert('Required', 'Please enter Property ID');
+                      return;
+                    }
+                    const dt = meetingDate.trim() ? new Date(meetingDate.trim()) : new Date(Date.now() + 2 * 3600 * 1000);
+                    try {
+                      await mobileApi.scheduleMeeting({
+                        enquiry_id: selectedEnquiry.enquiry_id,
+                        property_id: meetingPropId.trim().toUpperCase(),
+                        scheduled_at: dt.toISOString(),
+                        notes: meetingNotes.trim() || undefined,
+                      });
+                      setMeetingPropId('');
+                      setMeetingDate('');
+                      setMeetingNotes('');
+                      const res = await mobileApi.getMeetings({ enquiry_id: selectedEnquiry.enquiry_id });
+                      setEnqMeetings(res.items || []);
+                    } catch (err: any) {
+                      Alert.alert('Schedule Failed', err.message || 'Could not schedule meeting');
+                    }
+                  }}
+                >
+                  <Text style={styles.modalSubmitBtnText}>Schedule Meeting</Text>
+                </TouchableOpacity>
+
+                <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 16, marginBottom: 6 }}>Scheduled Meetings</Text>
+                {enqMeetings.map((m) => (
+                  <View key={m.id} style={{ padding: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, marginBottom: 8 }}>
+                    <Text style={{ fontWeight: '700', fontSize: 13 }}>{m.id} • {m.property_label || m.property_id}</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B' }}>Status: {m.status?.toUpperCase()}</Text>
+                    {(m.status === 'scheduled' || m.status === 'rescheduled') && (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                        <TouchableOpacity
+                          style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#16A34A', paddingVertical: 6 }]}
+                          onPress={async () => {
+                            await mobileApi.completeMeeting(m.id, { outcome: 'deal_closed' });
+                            setMeetingModalVisible(false);
+                            setDealPropId(m.property_id);
+                            setCloseDealVisible(true);
+                          }}
+                        >
+                          <Text style={styles.modalSubmitBtnText}>Deal Close</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#DC2626', paddingVertical: 6 }]}
+                          onPress={async () => {
+                            await mobileApi.completeMeeting(m.id, { outcome: 'meeting_fail', reason: 'Client did not finalize in meeting' });
+                            const res = await mobileApi.getMeetings({ enquiry_id: selectedEnquiry.enquiry_id });
+                            setEnqMeetings(res.items || []);
+                          }}
+                        >
+                          <Text style={styles.modalSubmitBtnText}>Meeting Fail</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
         </Modal>
       )}
 

@@ -38,6 +38,7 @@ interface InventoryScreenProps {
   targetPropertyId?: string;
   onClearTargetPropertyId?: () => void;
   onScheduleVisitForProperty?: (propertyId: string) => void;
+  userRole?: string;
 }
 
 export const InventoryScreen: React.FC<InventoryScreenProps> = ({
@@ -46,7 +47,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   targetPropertyId,
   onClearTargetPropertyId,
   onScheduleVisitForProperty,
+  userRole,
 }) => {
+  const canModifyInventory = !['executive', 'field_executive'].includes((userRole || '').toLowerCase());
   const [properties, setProperties] = useState<MobileProperty[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -663,14 +666,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       )}
 
       {/* Floating Action Button: + Add Property matching Stitch Image 1 */}
-      <TouchableOpacity
-        style={styles.fabBtn}
-        onPress={() => setAddModalVisible(true)}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="add" size={20} color="#FFFFFF" style={{ marginRight: 4 }} />
-        <Text style={styles.fabBtnText}>Add Property</Text>
-      </TouchableOpacity>
+      {canModifyInventory && (
+        <TouchableOpacity
+          style={styles.fabBtn}
+          onPress={() => setAddModalVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={20} color="#FFFFFF" style={{ marginRight: 4 }} />
+          <Text style={styles.fabBtnText}>Add Property</Text>
+        </TouchableOpacity>
+      )}
 
       {/* Full-Screen Property Detail Dossier */}
       {detailProperty && (

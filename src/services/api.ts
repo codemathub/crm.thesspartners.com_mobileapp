@@ -789,8 +789,49 @@ export const mobileApi = {
     }),
 
   // Deal Close & Abort Lifecycle (Phase 11)
-  closeEnquiryDeal: (enquiryId: string, data: { property_id: string; deal_amount?: number; final_remarks?: string; visit_id?: string }) =>
+  closeEnquiryDeal: (enquiryId: string, data: any) =>
     request<any>(`/enquiries/${enquiryId}/close-deal`, { method: 'POST', body: JSON.stringify(data) }),
+  verifyProperty: (propertyId: string, verified: boolean) =>
+    request<any>(`/properties/${propertyId}/verify`, { method: 'POST', body: JSON.stringify({ is_verified: verified }) }),
+  getPropertyTimeline: (propertyId: string) =>
+    request<{ property_id: string; items: any[]; total: number }>(`/properties/${propertyId}/timeline`),
+  claimEnquiry: (enquiryId: string) =>
+    request<any>(`/enquiries/${enquiryId}/claim`, { method: 'POST' }),
+  reassignEnquiry: (enquiryId: string, executiveId: string) =>
+    request<any>(`/enquiries/${enquiryId}/reassign`, { method: 'POST', body: JSON.stringify({ executive_id: executiveId }) }),
+  confirmVisit: (visitId: string) =>
+    request<any>(`/visits/${visitId}/confirm`, { method: 'POST' }),
+  getVisitTimeline: (visitId: string) =>
+    request<{ visit_id: string; items: any[]; total: number }>(`/visits/${visitId}/timeline`),
+  getMeetings: (params: { enquiry_id?: string; property_id?: string; status?: string } = {}) => {
+    const sp = new URLSearchParams();
+    if (params.enquiry_id) sp.append('enquiry_id', params.enquiry_id);
+    if (params.property_id) sp.append('property_id', params.property_id);
+    if (params.status) sp.append('status', params.status);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{ items: any[]; total: number }>(`/meetings${qs}`);
+  },
+  scheduleMeeting: (data: { enquiry_id: string; property_id: string; scheduled_at: string; location?: string; notes?: string; visit_id?: string }) =>
+    request<any>('/meetings', { method: 'POST', body: JSON.stringify(data) }),
+  rescheduleMeeting: (meetingId: string, data: { scheduled_at: string; reason: string }) =>
+    request<any>(`/meetings/${meetingId}/reschedule`, { method: 'POST', body: JSON.stringify(data) }),
+  completeMeeting: (meetingId: string, data: { outcome: 'deal_closed' | 'meeting_fail'; reason?: string; notes?: string }) =>
+    request<any>(`/meetings/${meetingId}/complete`, { method: 'POST', body: JSON.stringify(data) }),
+  getDeals: (params: { stage?: string; search?: string; page?: number; limit?: number } = {}) => {
+    const sp = new URLSearchParams();
+    if (params.stage) sp.append('stage', params.stage);
+    if (params.search) sp.append('search', params.search);
+    if (params.page) sp.append('page', String(params.page));
+    if (params.limit) sp.append('limit', String(params.limit));
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{ items: any[]; total: number; page: number; limit: number; pages: number }>(`/deals${qs}`);
+  },
+  updateDealChecklist: (dealId: string, data: any) =>
+    request<any>(`/deals/${dealId}/checklist`, { method: 'PATCH', body: JSON.stringify(data) }),
+  finalizeDeal: (dealId: string) =>
+    request<any>(`/deals/${dealId}/finalize`, { method: 'POST' }),
+  voidDealTenure: (dealId: string, data: { reason: string; void_type: 'before_lock_in' | 'after_lock_in'; relog_enquiry: boolean }) =>
+    request<any>(`/deals/${dealId}/void-tenure`, { method: 'POST', body: JSON.stringify(data) }),
   abortEnquiry: (enquiryId: string, data: { reason: string; final_remarks?: string; visit_id?: string }) =>
     request<any>(`/enquiries/${enquiryId}/abort`, { method: 'POST', body: JSON.stringify(data) }),
   closeVisitDeal: (visitId: string, data: { deal_amount?: number; final_remarks?: string } = {}) =>
