@@ -109,6 +109,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   // Complete Followup Modal
   const [completeFollowupModalItem, setCompleteFollowupModalItem] = useState<MobileFollowUp | null>(null);
   const [followupOutcome, setFollowupOutcome] = useState('Client Interested - Requested Callback');
+  const [followupScope, setFollowupScope] = useState<'enquiry' | 'property'>('enquiry');
+  const [addFollowupModalVisible, setAddFollowupModalVisible] = useState(false);
+  const [newFollowupTargetId, setNewFollowupTargetId] = useState('');
+  const [newFollowupNotes, setNewFollowupNotes] = useState('');
   const [followupRemarks, setFollowupRemarks] = useState('');
   const [chainNextFollowup, setChainNextFollowup] = useState(false);
   const [nextFollowupDate, setNextFollowupDate] = useState('');
@@ -205,7 +209,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       const [allRes, claimRes, followupRes, fullVisitsRes] = await Promise.all([
         mobileApi.getVisits(params),
         mobileApi.getVisits({ open_claims_only: true }),
-        mobileApi.getFollowUps({ range: filterDate ? 'all' : (activeTab === 'today' ? 'today' : 'all') }),
+        mobileApi.getFollowUps({
+          range: filterDate ? 'all' : (activeTab === 'today' ? 'today' : 'all'),
+          entity_type: followupScope,
+        }),
         mobileApi.getVisits({ status: 'all' }),
       ]);
       setVisits(allRes.items);
@@ -1101,14 +1108,41 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           {(activeTab === 'followups' || activeTab === 'all') && (
             <View style={styles.sectionBlock}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>📞 Scheduled Client Callbacks</Text>
-                {overdueCount > 0 ? (
-                  <View style={styles.overdueBadge}>
-                    <Text style={styles.overdueBadgeText}>{overdueCount} Overdue</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.sectionMeta}>{followups.length} scheduled</Text>
-                )}
+                <Text style={styles.sectionTitle}>
+                  {followupScope === 'property' ? '🏢 Inventory Follow-ups' : '📞 Customer Follow-ups'}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
+                    onPress={() => setAddFollowupModalVisible(true)}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>+ Follow-up</Text>
+                  </TouchableOpacity>
+                  {overdueCount > 0 && (
+                    <View style={styles.overdueBadge}>
+                      <Text style={styles.overdueBadgeText}>{overdueCount} Overdue</Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                <TouchableOpacity
+                  style={[styles.segmentBtn, followupScope === 'enquiry' && styles.segmentBtnActive]}
+                  onPress={() => { setFollowupScope('enquiry'); setTimeout(fetchVisits, 50); }}
+                >
+                  <Text style={[styles.segmentBtnText, followupScope === 'enquiry' && styles.segmentBtnTextActive]}>
+                    Customer Follow-ups
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.segmentBtn, followupScope === 'property' && styles.segmentBtnActive]}
+                  onPress={() => { setFollowupScope('property'); setTimeout(fetchVisits, 50); }}
+                >
+                  <Text style={[styles.segmentBtnText, followupScope === 'property' && styles.segmentBtnTextActive]}>
+                    Inventory Follow-ups
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               {followups.length === 0 ? (
@@ -1761,6 +1795,64 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       )}
 
       {/* Reschedule Follow-up Modal */}
+      {addFollowupModalVisible && (
+        <Modal visible={true} animationType="fade" transparent>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>
+                  Schedule {followupScope === 'property' ? 'Inventory' : 'Customer'} Follow-up
+                </Text>
+                <TouchableOpacity onPress={() => setAddFollowupModalVisible(false)}>
+                  <Ionicons name="close" size={20} color="#0F172A" />
+                </TouchableOpacity>
+              </View>
+              <TextInput
+                style={styles.formInput}
+                placeholder={followupScope === 'property' ? 'Property ID (e.g. PROP00001)' : 'Enquiry ID (e.g. ENQ00001)'}
+                value={newFollowupTargetId}
+                onChangeText={(t) => setNewFollowupTargetId(t.toUpperCase())}
+              />
+              <TextInput
+                style={[styles.formInput, { height: 70, marginTop: 8 }]}
+                placeholder="Full follow-up notes..."
+                value={newFollowupNotes}
+                onChangeText={setNewFollowupNotes}
+                multiline
+              />
+              <View style={styles.modalFooter}>
+                <Button label="Cancel" variant="outline" onPress={() => setAddFollowupModalVisible(false)} style={{ flex: 1, marginRight: 8 }} />
+                <Button
+                  label="Schedule"
+                  variant="primary"
+                  onPress={async () => {
+                    if (!newFollowupTargetId.trim() || !newFollowupNotes.trim()) {
+                      Alert.alert('Required', 'Please enter Target ID and notes.');
+                      return;
+                    }
+                    try {
+                      await mobileApi.createFollowUp({
+                        entity_type: followupScope,
+                        enquiry_id: followupScope === 'enquiry' ? newFollowupTargetId.trim() : undefined,
+                        property_id: followupScope === 'property' ? newFollowupTargetId.trim() : undefined,
+                        scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
+                        notes: newFollowupNotes.trim(),
+                      });
+                      setAddFollowupModalVisible(false);
+                      setNewFollowupTargetId('');
+                      setNewFollowupNotes('');
+                      fetchVisits();
+                    } catch (err: any) {
+                      Alert.alert('Error', err.message || 'Could not schedule follow-up');
+                    }
+                  }}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
       {rescheduleFollowupModalItem && (
         <Modal visible={true} animationType="fade" transparent>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
