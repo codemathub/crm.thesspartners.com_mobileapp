@@ -159,7 +159,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                   <TouchableOpacity
                     style={[styles.actionBtn, { backgroundColor: '#16A34A', flex: 1 }]}
-                    onPress={() => {
+                    onPress={async () => {
                       setDealMeeting(item);
                       setOwnerAsk('');
                       setCustomerSays('');
@@ -167,6 +167,12 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
                       setTokenAmount('');
                       setTokenReceived(false);
                       setTokenReceiptShared(false);
+                      if (item.property_id && item.property_id !== 'OTHER') {
+                        try {
+                          const prop = await mobileApi.getProperty(item.property_id);
+                          if (prop?.expected_amount) setOwnerAsk(String(prop.expected_amount));
+                        } catch {}
+                      }
                     }}
                   >
                     <Text style={styles.actionText}>Deal Close</Text>
@@ -214,6 +220,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
             <TextInput style={styles.input} placeholder="Customer Says (Offer/Notes)" value={customerSays} onChangeText={setCustomerSays} />
             <TextInput style={styles.input} placeholder="Final Price (₹) *" keyboardType="numeric" value={finalPrice} onChangeText={setFinalPrice} />
             <TextInput style={styles.input} placeholder="Token Amount (₹)" keyboardType="numeric" value={tokenAmount} onChangeText={setTokenAmount} />
+            <View style={{ padding: 10, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#1D4ED8', borderStyle: 'dashed', marginTop: 8, alignItems: 'center' }}>
+              <Text style={{ fontWeight: '700', fontSize: 12, color: '#0F172A' }}>Company Payment QR / UPI</Text>
+              <Text style={{ fontSize: 11, color: '#64748B' }}>Verify token payment via G² Brothers QR before ticking</Text>
+            </View>
             <View style={styles.switchRow}>
               <Text>Token Payment Received</Text>
               <Switch value={tokenReceived} onValueChange={setTokenReceived} />
