@@ -54,7 +54,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Available' | 'Rented' | 'Sold' | 'Rent' | 'Sale'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Available' | 'Policy15' | 'Rented' | 'Sold' | 'Rent' | 'Sale'>('All');
 
   // Live Autocomplete Suggestions
   const [liveSuggestions, setLiveSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -173,6 +173,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       const res = await mobileApi.getProperties(q.trim() || undefined, typeFilter);
       let items = res.items || [];
       if (statusFilter === 'Available') items = items.filter((p) => p.status === 'available');
+      if (statusFilter === 'Policy15') items = items.filter((p: any) => p.policy_plan === '15_days' || p.priority_status === 'top_priority');
       if (statusFilter === 'Rented') items = items.filter((p) => p.status === 'rented');
       if (statusFilter === 'Sold') items = items.filter((p) => p.status === 'sold');
 
@@ -527,6 +528,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           {[
             { id: 'All', label: `All (${properties.length})` },
             { id: 'Available', label: 'Available' },
+            { id: 'Policy15', label: '15-Day Policy' },
             { id: 'Rented', label: 'Rented' },
             { id: 'Sold', label: 'Sold' },
             { id: 'Rent', label: 'For Rent' },

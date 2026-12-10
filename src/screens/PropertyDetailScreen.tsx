@@ -55,6 +55,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const [ownerNextCallDate, setOwnerNextCallDate] = useState('');
   const [savingOwnerNote, setSavingOwnerNote] = useState(false);
 
+  const [propTimeline, setPropTimeline] = useState<any[]>([]);
+
   const fetchPropertyData = async () => {
     try {
       setLoading(true);
@@ -70,6 +72,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
   useEffect(() => {
     fetchPropertyData();
+    mobileApi.getPropertyTimeline(propertyId).then((res) => setPropTimeline(res.items || [])).catch(() => {});
   }, [propertyId]);
 
   const handleStatusChange = async (newStatus: string) => {
@@ -568,13 +571,38 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             <Text style={{ fontSize: 11, color: '#475569', marginTop: 6 }}>
               Owner Giving Brokerage: {(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}
               {(property as any).area_sqft ? ` • Built-up: ${(property as any).area_sqft} sq.ft` : ''}
+              {(property as any).furnishing ? ` • ${(property as any).furnishing}` : ''}
+              {(property as any).generated_via ? ` • Source: ${(property as any).generated_via}` : ''}
             </Text>
+            {(property as any).generated_via === 'Other' && (property as any).generated_via_other && (
+              <Text style={{ fontSize: 11, color: '#0F172A', marginTop: 4 }}>
+                Other Source: {(property as any).generated_via_other.name || '—'} {(property as any).generated_via_other.phone ? `(${(property as any).generated_via_other.phone})` : ''} — {(property as any).generated_via_other.details || ''}
+              </Text>
+            )}
             {(property as any).policy_plan && (property as any).policy_plan !== 'none' && (
               <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '700', marginTop: 4 }}>
                 15-Day Policy • Agreement: {(property as any).policy_agreement_signed ? 'Signed (Top Priority)' : 'Pending'}
               </Text>
             )}
           </View>
+
+          {propTimeline.length > 0 && (
+            <View style={{ marginTop: 14, padding: 12, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0' }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', marginBottom: 8 }}>
+                PROPERTY ACTIVITY LOG ({propTimeline.length})
+              </Text>
+              {propTimeline.map((ev) => (
+                <View key={ev.id} style={{ paddingVertical: 6, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>
+                    {ev.event_type} • {new Date(ev.created_at).toLocaleString()}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#475569' }}>
+                    By {ev.actor_name}{ev.details?.message ? ` — ${ev.details.message}` : ''}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         <View style={{ height: 100 }} />
