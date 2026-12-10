@@ -52,7 +52,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   initialVisitId,
   onClearInitialVisitId,
 }) => {
-  const [activeTab, setActiveTab] = useState<'all' | 'today' | 'completed' | 'followups' | 'claim'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'all' | 'today' | 'completed' | 'history' | 'followups' | 'claim'>(initialTab);
+  const [historySearch, setHistorySearch] = useState('');
+  const [detailVisit, setDetailVisit] = useState<any | null>(null);
+  const [detailVisitTimeline, setDetailVisitTimeline] = useState<any[]>([]);
 
   useEffect(() => {
     if (initialTab) {
@@ -179,6 +182,9 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         params.date = todayStr;
       } else if (activeTab === 'completed') {
         params.tab = 'completed';
+      } else if (activeTab === 'history') {
+        params.tab = 'history';
+        if (historySearch.trim()) params.search = historySearch.trim();
       } else if (activeTab === 'all') {
         params.tab = 'total';
       }
@@ -674,6 +680,22 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={[styles.segmentBtn, activeTab === 'history' && styles.segmentBtnActive]}
+            onPress={() => {
+              setFilterDate(null);
+              setActiveTab('history');
+            }}
+            activeOpacity={0.8}
+          >
+            <Text
+              style={[styles.segmentBtnText, activeTab === 'history' && styles.segmentBtnTextActive]}
+              numberOfLines={1}
+            >
+              Total History
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={[styles.segmentBtn, activeTab === 'followups' && styles.segmentBtnActive]}
             onPress={() => {
               setFilterDate(null);
@@ -833,7 +855,20 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   );
 
                   return (
-                    <View key={item.visit_id} style={styles.visitCard}>
+                    <TouchableOpacity
+                      key={item.visit_id}
+                      style={styles.visitCard}
+                      activeOpacity={0.9}
+                      onPress={async () => {
+                        setDetailVisit(item);
+                        try {
+                          const tl = await mobileApi.getVisitTimeline(item.visit_id);
+                          setDetailVisitTimeline(tl.items || []);
+                        } catch {
+                          setDetailVisitTimeline([]);
+                        }
+                      }}
+                    >
                       {/* Top Header Pill Row */}
                       <View style={styles.visitHeaderRow}>
                         <View style={styles.timePill}>
@@ -986,7 +1021,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                           </View>
                         )}
                       </View>
-                    </View>
+                    </TouchableOpacity>
                   );
                 })
               )}
@@ -1358,6 +1393,46 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             </View>
           </View>
         </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Full Visit Detail Modal */}
+      {detailVisit && (
+        <Modal visible={!!detailVisit} animationType="slide" transparent>
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { maxHeight: '85%' }]}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Visit Details — #{detailVisit.visit_id}</Text>
+                <TouchableOpacity onPress={() => setDetailVisit(null)}>
+                  <Ionicons name="close" size={20} color="#0F172A" />
+                </TouchableOpacity>
+              </View>
+              <ScrollView>
+                <View style={{ padding: 12, backgroundColor: '#F8FAFC', borderRadius: 10, gap: 4 }}>
+                  <Text style={{ fontWeight: '700', fontSize: 14 }}>{detailVisit.customer_name} ({detailVisit.customer_phone || '—'})</Text>
+                  <Text style={{ fontSize: 12, color: '#475569' }}>Enquiry: {detailVisit.enquiry_id}</Text>
+                  <Text style={{ fontSize: 12, color: '#475569' }}>Property: {detailVisit.property_id} • {detailVisit.property_society}</Text>
+                  {detailVisit.external_property_source && (
+                    <Text style={{ fontSize: 12, color: '#1D4ED8' }}>
+                      Outside: {detailVisit.external_property_source} (ID: {detailVisit.external_property_id || '—'}) — {detailVisit.external_property_details}
+                    </Text>
+                  )}
+                  <Text style={{ fontSize: 12, color: '#475569' }}>Scheduled: {new Date(detailVisit.scheduled_at).toLocaleString()}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Status: {detailVisit.status?.toUpperCase()}</Text>
+                  {detailVisit.outcome && <Text style={{ fontSize: 12, color: '#166534' }}>Outcome: {detailVisit.outcome}</Text>}
+                  {detailVisit.remarks && <Text style={{ fontSize: 12, color: '#334155' }}>Remarks: {detailVisit.remarks}</Text>}
+                  {detailVisit.reschedule_reason && <Text style={{ fontSize: 12, color: '#92400E' }}>Reschedule: {detailVisit.reschedule_reason}</Text>}
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6 }}>Activity Log ({detailVisitTimeline.length})</Text>
+                {detailVisitTimeline.map((ev) => (
+                  <View key={ev.id} style={{ padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700' }}>{ev.event_type}</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B' }}>By {ev.actor_name} • {new Date(ev.created_at).toLocaleString()}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
         </Modal>
       )}
 

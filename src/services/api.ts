@@ -689,7 +689,8 @@ export const mobileApi = {
     date?: string;
     search?: string;
     property_id?: string;
-    tab?: 'total' | 'completed';
+    tab?: 'total' | 'completed' | 'history';
+    month?: string;
   } = {}) => {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
