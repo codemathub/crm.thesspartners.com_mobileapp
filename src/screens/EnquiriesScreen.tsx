@@ -1627,8 +1627,27 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   <Text style={{ fontSize: 10, fontWeight: '800', color: '#64748B', letterSpacing: 0.5 }}>CLIENT PREFERENCES & BUDGET</Text>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 12, color: '#64748B' }}>Looking For:</Text>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{selectedEnquiry.looking_for} ({selectedEnquiry.transaction_type.toUpperCase()})</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
+                      {selectedEnquiry.looking_for} ({selectedEnquiry.transaction_type.toUpperCase()}){(selectedEnquiry as any).furnishing ? ` • ${(selectedEnquiry as any).furnishing}` : ''}
+                    </Text>
                   </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 12, color: '#64748B' }}>Urgency / Move-in:</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
+                      {(selectedEnquiry.priority || 'urgent').toUpperCase()}{(selectedEnquiry as any).move_in_date ? ` • ${(selectedEnquiry as any).move_in_date}` : ''}
+                    </Text>
+                  </View>
+                  {(selectedEnquiry as any).lead_source && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Lead Source:</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', flexShrink: 1, textAlign: 'right' }}>
+                        {(selectedEnquiry as any).lead_source}
+                        {(selectedEnquiry as any).lead_source === 'Other' && (selectedEnquiry as any).lead_source_other
+                          ? ` (${(selectedEnquiry as any).lead_source_other.name || '—'} ${(selectedEnquiry as any).lead_source_other.phone || ''} ${(selectedEnquiry as any).lead_source_other.details || ''})`
+                          : ''}
+                      </Text>
+                    </View>
+                  )}
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 12, color: '#64748B' }}>Budget Range:</Text>
                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
