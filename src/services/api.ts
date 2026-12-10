@@ -212,7 +212,16 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({ detail: 'Request failed' }));
-    throw new Error(errorBody.detail || `HTTP Error ${response.status}`);
+    const rawDetail = errorBody?.detail;
+    let msg = `HTTP Error ${response.status}`;
+    if (typeof rawDetail === 'string') {
+      msg = rawDetail;
+    } else if (Array.isArray(rawDetail)) {
+      msg = rawDetail.map((e: any) => (e?.msg ? `${(e.loc || []).slice(-1)[0] || 'Field'}: ${e.msg}` : JSON.stringify(e))).join('; ');
+    } else if (rawDetail && typeof rawDetail === 'object') {
+      msg = rawDetail.message || JSON.stringify(rawDetail);
+    }
+    throw new Error(msg);
   }
 
   return response.json();

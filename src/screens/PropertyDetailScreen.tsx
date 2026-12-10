@@ -355,14 +355,6 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               </View>
 
               <View style={styles.specItem}>
-                <Ionicons name="layers-outline" size={16} color="#1D4ED8" />
-                <View>
-                  <Text style={styles.specLabel}>BHK Type</Text>
-                  <Text style={styles.specValue}>{property.bhk || property.property_type}</Text>
-                </View>
-              </View>
-
-              <View style={styles.specItem}>
                 <Ionicons name="resize-outline" size={16} color="#1D4ED8" />
                 <View>
                   <Text style={styles.specLabel}>Built-up Area</Text>
@@ -587,7 +579,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             {[
               { key: 'photos_collected', label: 'Photos Collected' },
               { key: 'video_collected', label: 'Live Video Collected' },
-              { key: 'posted_listed', label: 'Posted / Listed' },
+              ...(((property as any).policy_plan === '15_days') ? [{ key: 'posted_listed', label: 'Posted / Listed (15-Day Urgent)' }] : []),
             ].map((item) => {
               const entry = ((property as any).verification_checklist || {})[item.key] || {};
               return (

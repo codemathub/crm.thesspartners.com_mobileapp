@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { mobileApi } from '../services/api';
+import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 
 interface MeetingsScreenProps {
   onClose?: () => void;
@@ -197,8 +198,22 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
         <View style={styles.overlay}>
           <View style={styles.modalCard}>
             <Text style={styles.headerTitle}>Schedule Meeting</Text>
-            <TextInput style={styles.input} placeholder="Enquiry ID (e.g. ENQ00001)" value={enqId} onChangeText={setEnqId} />
-            <TextInput style={styles.input} placeholder="Property ID (e.g. PROP00001)" value={propId} onChangeText={setPropId} />
+            <AutocompleteIdInput
+              label="Target Enquiry / Client"
+              placeholder="Search enquiry ID, client, or phone..."
+              value={enqId}
+              onChangeId={setEnqId}
+              entityType="enquiry"
+              required
+            />
+            <AutocompleteIdInput
+              label="Property ID"
+              placeholder="Search property ID, society, unit..."
+              value={propId}
+              onChangeId={setPropId}
+              entityType="property"
+              required
+            />
             <TextInput style={styles.input} placeholder="Notes / Location" value={notes} onChangeText={setNotes} />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setScheduleOpen(false)}>
