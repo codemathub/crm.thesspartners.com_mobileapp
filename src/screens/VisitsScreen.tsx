@@ -71,6 +71,12 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   }, [initialAction]);
 
   useEffect(() => {
+    mobileApi.getUsers().then((users) => {
+      setFieldAgents((users || []).filter((u: any) => ['field_executive', 'executive', 'admin'].includes(u.role)));
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (initialEnquiryId) {
       setEnquiryId(initialEnquiryId);
     }
@@ -119,6 +125,13 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   const [propertyId, setPropertyId] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [visitMode, setVisitMode] = useState<'self' | 'assign' | 'open'>('self');
+  const [assignedFieldAgentId, setAssignedFieldAgentId] = useState('');
+  const [fieldAgents, setFieldAgents] = useState<any[]>([]);
+  const [isOtherProperty, setIsOtherProperty] = useState(false);
+  const [externalPropSource, setExternalPropSource] = useState('');
+  const [externalPropId, setExternalPropId] = useState('');
+  const [externalPropDetails, setExternalPropDetails] = useState('');
   const [savingVisit, setSavingVisit] = useState(false);
 
   // Complete Modal
@@ -413,8 +426,17 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   };
 
   const handleScheduleVisit = async () => {
-    if (!enquiryId.trim() || !propertyId.trim()) {
-      Alert.alert('Validation Error', 'Enquiry ID and Property ID are required.');
+    const targetPropId = isOtherProperty ? 'OTHER' : propertyId.trim().toUpperCase();
+    if (!enquiryId.trim() || !targetPropId) {
+      Alert.alert('Validation Error', 'Enquiry ID and Property are required.');
+      return;
+    }
+    if (isOtherProperty && (!externalPropSource.trim() || !externalPropDetails.trim())) {
+      Alert.alert('Validation Error', 'Please enter outside property source and details.');
+      return;
+    }
+    if (visitMode === 'assign' && !assignedFieldAgentId) {
+      Alert.alert('Validation Error', 'Please select a Field Sales / Executive agent to assign.');
       return;
     }
     setSavingVisit(true);
@@ -422,8 +444,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       const visitDate = scheduledDate.trim() || new Date(Date.now() + 7200000).toISOString();
       const created = await mobileApi.createVisit({
         enquiry_id: enquiryId.trim(),
-        property_id: propertyId.trim().toUpperCase(),
+        property_id: targetPropId,
         scheduled_at: visitDate,
+        visit_mode: visitMode,
+        assigned_to: visitMode === 'assign' ? assignedFieldAgentId : undefined,
+        external_property_label: isOtherProperty ? `${externalPropSource.trim()} ${externalPropId.trim()}`.trim() : undefined,
+        external_property_source: isOtherProperty ? externalPropSource.trim() : undefined,
+        external_property_id: isOtherProperty ? externalPropId.trim() || undefined : undefined,
+        external_property_details: isOtherProperty ? externalPropDetails.trim() : undefined,
         notes: notes.trim() || undefined,
       });
       if (created && (created as any).visit_id) {
@@ -435,12 +463,17 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           (created as any).property_society
         );
       }
-      Alert.alert('Visit Scheduled', 'Visit scheduled and assigned to your schedule.');
+      Alert.alert('Visit Scheduled', 'Visit scheduled successfully.');
       setScheduleModalVisible(false);
       setEnquiryId('');
       setPropertyId('');
       setScheduledDate('');
       setNotes('');
+      setIsOtherProperty(false);
+      setExternalPropSource('');
+      setExternalPropId('');
+      setExternalPropDetails('');
+      setVisitMode('self');
       setActiveTab('all');
       fetchVisits();
     } catch (err: any) {
@@ -1262,15 +1295,93 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 helperText="Type 2-3 characters (e.g. ENQ, 80, Deepak) to select client"
               />
 
-              <AutocompleteIdInput
-                label="Property ID"
-                placeholder="Search property ID, society, unit (2-3 chars)..."
-                value={propertyId}
-                onChangeId={setPropertyId}
-                entityType="property"
-                required
-                helperText="Type 2-3 characters (e.g. AE, 203, ACE) to select property unit"
-              />
+              <Text style={styles.formLabel}>Assignment Mode *</Text>
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+                {[
+                  { id: 'self', label: 'Self' },
+                  { id: 'assign', label: 'Assign Agent' },
+                  { id: 'open', label: 'Open Pool' },
+                ].map((m) => (
+                  <TouchableOpacity
+                    key={m.id}
+                    style={[styles.segmentBtn, visitMode === m.id && styles.segmentBtnActive]}
+                    onPress={() => setVisitMode(m.id as any)}
+                  >
+                    <Text style={[styles.segmentBtnText, visitMode === m.id && styles.segmentBtnTextActive]}>{m.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {visitMode === 'assign' && (
+                <View style={{ marginBottom: 10 }}>
+                  <Text style={styles.formLabel}>Select Field Sales / Executive *</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {fieldAgents.map((u) => (
+                        <TouchableOpacity
+                          key={u.id}
+                          style={[styles.segmentBtn, assignedFieldAgentId === u.id && styles.segmentBtnActive]}
+                          onPress={() => setAssignedFieldAgentId(u.id)}
+                        >
+                          <Text style={[styles.segmentBtnText, assignedFieldAgentId === u.id && styles.segmentBtnTextActive]}>
+                            {u.full_name}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </ScrollView>
+                </View>
+              )}
+
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                <TouchableOpacity
+                  style={[styles.segmentBtn, !isOtherProperty && styles.segmentBtnActive]}
+                  onPress={() => setIsOtherProperty(false)}
+                >
+                  <Text style={[styles.segmentBtnText, !isOtherProperty && styles.segmentBtnTextActive]}>Internal Property</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.segmentBtn, isOtherProperty && styles.segmentBtnActive]}
+                  onPress={() => setIsOtherProperty(true)}
+                >
+                  <Text style={[styles.segmentBtnText, isOtherProperty && styles.segmentBtnTextActive]}>Other (Outside)</Text>
+                </TouchableOpacity>
+              </View>
+
+              {!isOtherProperty ? (
+                <AutocompleteIdInput
+                  label="Property ID"
+                  placeholder="Search property ID, society, unit (2-3 chars)..."
+                  value={propertyId}
+                  onChangeId={setPropertyId}
+                  entityType="property"
+                  required
+                  helperText="Type 2-3 characters (e.g. AE, 203, ACE) to select property unit"
+                />
+              ) : (
+                <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6, marginBottom: 10 }}>
+                  <Text style={styles.formLabel}>Outside Property Details *</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="From where (Broker / Portal / Owner Name & Phone) *"
+                    value={externalPropSource}
+                    onChangeText={setExternalPropSource}
+                  />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Outside Property ID / Unit No."
+                    value={externalPropId}
+                    onChangeText={setExternalPropId}
+                  />
+                  <TextInput
+                    style={[styles.formInput, { height: 55 }]}
+                    placeholder="Full details for Field Agent (Society, Rent/Price, Keys) *"
+                    value={externalPropDetails}
+                    onChangeText={setExternalPropDetails}
+                    multiline
+                  />
+                </View>
+              )}
 
               <DateTimePickerField
                 label="Scheduled Date & Showing Time"
