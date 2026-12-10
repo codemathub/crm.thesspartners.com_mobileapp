@@ -84,6 +84,8 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [closeDealVisible, setCloseDealVisible] = useState(false);
   const [dealPropId, setDealPropId] = useState('');
   const [dealPrice, setDealPrice] = useState('');
+  const [dealOwnerAsk, setDealOwnerAsk] = useState('');
+  const [dealCustomerSays, setDealCustomerSays] = useState('');
   const [dealRemarks, setDealRemarks] = useState('');
   const [dealConversionType, setDealConversionType] = useState<'direct_property' | 'broker_outer'>('direct_property');
   const [dealTokenAmount, setDealTokenAmount] = useState('');
@@ -281,6 +283,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         property_id: dealPropId.trim().toUpperCase(),
         conversion_type: dealConversionType,
         deal_amount: dealPrice ? Number(dealPrice) : undefined,
+        owner_ask: dealOwnerAsk ? Number(dealOwnerAsk) : undefined,
+        customer_says: dealCustomerSays.trim() || undefined,
+        final_price: dealPrice ? Number(dealPrice) : undefined,
         token_amount: dealTokenAmount ? Number(dealTokenAmount) : undefined,
         token_checklist: {
           token_received: dealTokenReceived,
@@ -1747,22 +1752,38 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         <Modal visible={closeDealVisible} animationType="fade" transparent>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: 380 }]}>
+            <View style={[styles.modalContent, { maxHeight: '85%' }]}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Close Deal for Enquiry</Text>
                 <TouchableOpacity onPress={() => setCloseDealVisible(false)}>
                   <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
                 </TouchableOpacity>
               </View>
+              <ScrollView>
               <View style={{ gap: 8, paddingVertical: 10 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Property ID *</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Property ID * (or OTHER)</Text>
                 <TextInput
                   style={[styles.formInput, { textTransform: 'uppercase' }]}
-                  placeholder="e.g. PROP0001"
+                  placeholder="e.g. PROP0001 or OTHER"
                   value={dealPropId}
                   onChangeText={setDealPropId}
                 />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Final Closed Amount (₹)</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Owner Ask (₹)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  placeholder="Auto-filled / Owner expected"
+                  keyboardType="numeric"
+                  value={dealOwnerAsk}
+                  onChangeText={setDealOwnerAsk}
+                />
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Customer Says (Offer / Notes)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  placeholder="What customer offered..."
+                  value={dealCustomerSays}
+                  onChangeText={setDealCustomerSays}
+                />
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Final Price (₹)</Text>
                 <TextInput
                   style={styles.formInput}
                   placeholder="e.g. 25000"
@@ -1770,6 +1791,28 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   value={dealPrice}
                   onChangeText={setDealPrice}
                 />
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Token Amount (₹)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  placeholder="e.g. 5000"
+                  keyboardType="numeric"
+                  value={dealTokenAmount}
+                  onChangeText={setDealTokenAmount}
+                />
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
+                  onPress={() => setDealTokenReceived(!dealTokenReceived)}
+                >
+                  <Ionicons name={dealTokenReceived ? 'checkbox' : 'square-outline'} size={18} color="#059669" />
+                  <Text style={{ fontSize: 12, color: '#0F172A' }}>1. Token Payment Received (QR / UPI)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
+                  onPress={() => setDealTokenReceiptShared(!dealTokenReceiptShared)}
+                >
+                  <Ionicons name={dealTokenReceiptShared ? 'checkbox' : 'square-outline'} size={18} color="#059669" />
+                  <Text style={{ fontSize: 12, color: '#0F172A' }}>2. Token Receipt Shared with Client</Text>
+                </TouchableOpacity>
                 <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Final Remarks</Text>
                 <TextInput
                   style={styles.formInput}
@@ -1778,6 +1821,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   onChangeText={setDealRemarks}
                 />
               </View>
+              </ScrollView>
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' }}>
                 <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setCloseDealVisible(false)}>
                   <Text style={styles.modalCancelBtnText} numberOfLines={1}>Cancel</Text>

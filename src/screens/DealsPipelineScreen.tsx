@@ -201,7 +201,9 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               </View>
               <Text style={styles.customerName}>{item.customer_name}</Text>
               <Text style={styles.subText}>Property: {item.property_id} • {item.property_society || 'External'}</Text>
-              <Text style={styles.subText}>Amount: ₹{Number(item.deal_amount || 0).toLocaleString()}</Text>
+              <Text style={styles.subText}>Final Price: ₹{Number(item.final_price ?? item.deal_amount ?? 0).toLocaleString()}</Text>
+              {item.owner_ask != null && <Text style={styles.subText}>Owner Ask: ₹{Number(item.owner_ask).toLocaleString()}</Text>}
+              {item.customer_says && <Text style={styles.subText}>Customer Says: {item.customer_says}</Text>}
               {stage === 'closing' ? (
                 <TouchableOpacity style={styles.primaryBtn} onPress={() => openChecklist(item)}>
                   <Text style={styles.primaryBtnText}>Documentation & Finalize</Text>

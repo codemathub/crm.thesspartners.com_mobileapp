@@ -178,9 +178,9 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       } else if (activeTab === 'today') {
         params.date = todayStr;
       } else if (activeTab === 'completed') {
-        params.status = 'completed';
+        params.tab = 'completed';
       } else if (activeTab === 'all') {
-        params.status = 'active';
+        params.tab = 'total';
       }
 
       const [allRes, claimRes, followupRes, fullVisitsRes] = await Promise.all([

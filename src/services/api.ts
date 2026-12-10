@@ -689,6 +689,7 @@ export const mobileApi = {
     date?: string;
     search?: string;
     property_id?: string;
+    tab?: 'total' | 'completed';
   } = {}) => {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
@@ -709,14 +710,26 @@ export const mobileApi = {
       method: 'POST',
       body: JSON.stringify({ new_scheduled_at: newDate, reason }),
     }),
-  createVisit: (data: { enquiry_id: string; property_id: string; scheduled_at: string; notes?: string }) =>
-    request<MobileVisit>('/visits', { method: 'POST', body: JSON.stringify(data) }),
+  createVisit: (data: {
+    enquiry_id: string;
+    property_id: string;
+    scheduled_at: string;
+    assigned_to?: string;
+    visit_mode?: 'assign' | 'self' | 'open';
+    external_property_label?: string;
+    external_property_source?: string;
+    external_property_id?: string;
+    external_property_details?: string;
+    notes?: string;
+  }) => request<MobileVisit>('/visits', { method: 'POST', body: JSON.stringify(data) }),
 
   // Follow-ups & Reminders (Phase 9)
   getFollowUps: (params: {
     range?: 'today' | 'upcoming' | 'overdue' | 'completed' | 'all';
     status?: string;
+    entity_type?: 'enquiry' | 'property';
     enquiry_id?: string;
+    property_id?: string;
     customer_id?: string;
     search?: string;
   } = {}) => {
@@ -728,8 +741,13 @@ export const mobileApi = {
     });
     return request<MobileFollowUpsResponse>(`/followups?${searchParams.toString()}`);
   },
-  createFollowUp: (data: { enquiry_id: string; scheduled_at: string; notes: string }) =>
-    request<MobileFollowUp>('/followups', { method: 'POST', body: JSON.stringify(data) }),
+  createFollowUp: (data: {
+    entity_type?: 'enquiry' | 'property';
+    enquiry_id?: string;
+    property_id?: string;
+    scheduled_at: string;
+    notes: string;
+  }) => request<MobileFollowUp>('/followups', { method: 'POST', body: JSON.stringify(data) }),
   completeFollowUp: (
     followupId: string,
     data: {
@@ -793,6 +811,8 @@ export const mobileApi = {
     request<any>(`/enquiries/${enquiryId}/close-deal`, { method: 'POST', body: JSON.stringify(data) }),
   verifyProperty: (propertyId: string, verified: boolean) =>
     request<any>(`/properties/${propertyId}/verify`, { method: 'POST', body: JSON.stringify({ is_verified: verified }) }),
+  updatePropertyVerificationChecklist: (propertyId: string, data: { photos_collected?: boolean; video_collected?: boolean; posted_listed?: boolean }) =>
+    request<any>(`/properties/${propertyId}/verify-checklist`, { method: 'POST', body: JSON.stringify(data) }),
   getPropertyTimeline: (propertyId: string) =>
     request<{ property_id: string; items: any[]; total: number }>(`/properties/${propertyId}/timeline`),
   claimEnquiry: (enquiryId: string) =>

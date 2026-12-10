@@ -529,6 +529,52 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               </View>
             </View>
           ) : null}
+
+          {/* Verification Checklist & Policy Summary */}
+          <View style={{ marginTop: 16, padding: 12, backgroundColor: '#F0FDF4', borderRadius: 10, borderWidth: 1, borderColor: '#BBF7D0' }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534', marginBottom: 8 }}>
+              VERIFICATION CHECKLIST {(property as any).is_verified ? '• VERIFIED' : ''}
+            </Text>
+            {[
+              { key: 'photos_collected', label: 'Photos Collected' },
+              { key: 'video_collected', label: 'Live Video Collected' },
+              { key: 'posted_listed', label: 'Posted / Listed' },
+            ].map((item) => {
+              const entry = ((property as any).verification_checklist || {})[item.key] || {};
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}
+                  onPress={async () => {
+                    try {
+                      const updated = await mobileApi.updatePropertyVerificationChecklist(property.property_id, { [item.key]: !entry.checked });
+                      setProperty(updated);
+                    } catch {
+                      // ignore for field_executive
+                    }
+                  }}
+                >
+                  <Ionicons
+                    name={entry.checked ? 'checkbox' : 'square-outline'}
+                    size={18}
+                    color={entry.checked ? '#16A34A' : '#64748B'}
+                  />
+                  <Text style={{ marginLeft: 8, fontSize: 13, color: '#0F172A' }}>
+                    {item.label}{entry.by_name ? ` (${entry.by_name})` : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+            <Text style={{ fontSize: 11, color: '#475569', marginTop: 6 }}>
+              Owner Giving Brokerage: {(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}
+              {(property as any).area_sqft ? ` • Built-up: ${(property as any).area_sqft} sq.ft` : ''}
+            </Text>
+            {(property as any).policy_plan && (property as any).policy_plan !== 'none' && (
+              <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '700', marginTop: 4 }}>
+                15-Day Policy • Agreement: {(property as any).policy_agreement_signed ? 'Signed (Top Priority)' : 'Pending'}
+              </Text>
+            )}
+          </View>
         </View>
 
         <View style={{ height: 100 }} />
