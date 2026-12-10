@@ -72,7 +72,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   const [newEmail, setNewEmail] = useState('');
   const [newMobile, setNewMobile] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newRole, setNewRole] = useState<'executive' | 'admin'>('executive');
+  const [newRole, setNewRole] = useState<'executive' | 'field_executive' | 'admin'>('executive');
   const [creatingUser, setCreatingUser] = useState(false);
   const [userMsg, setUserMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -444,25 +444,27 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity
-          style={styles.menuItemRow}
-          onPress={() => onNavigateTab('Schedule', 'followups')}
-          activeOpacity={0.7}
-        >
-          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
-            <Ionicons name="call" size={18} color="#1D4ED8" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.menuTitle}>Client Callbacks & Agenda</Text>
-              <View style={styles.pendingPill}>
-                <Text style={styles.pendingPillText}>Active Calls</Text>
-              </View>
+        {userRole !== 'field_executive' && (
+          <TouchableOpacity
+            style={styles.menuItemRow}
+            onPress={() => onNavigateTab('Schedule', 'followups')}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+              <Ionicons name="call" size={18} color="#1D4ED8" />
             </View>
-            <Text style={styles.menuSubtitle}>Buyer touches, post-visit calls, scheduled agenda</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-        </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.menuTitle}>Client Callbacks & Agenda</Text>
+                <View style={styles.pendingPill}>
+                  <Text style={styles.pendingPillText}>Active Calls</Text>
+                </View>
+              </View>
+              <Text style={styles.menuSubtitle}>Buyer touches, post-visit calls, scheduled agenda</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+        )}
 
         {/* Item 2: Assigned Tasks & Directives */}
         <TouchableOpacity
@@ -729,21 +731,35 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                     onPress={() => setNewRole('executive')}
                                   >
                                     <Text style={newRole === 'executive' ? styles.roleOptionTextActive : styles.roleOptionText}>
-                                      Field Executive
+                                      Executive
                                     </Text>
                                   </TouchableOpacity>
                                   <TouchableOpacity
                                     style={[
                                       styles.roleOption,
-                                      newRole === 'admin' && styles.roleOptionActive,
+                                      newRole === 'field_executive' && styles.roleOptionActive,
                                       { flex: 1, paddingVertical: 8, alignItems: 'center' },
                                     ]}
-                                    onPress={() => setNewRole('admin')}
+                                    onPress={() => setNewRole('field_executive')}
                                   >
-                                    <Text style={newRole === 'admin' ? styles.roleOptionTextActive : styles.roleOptionText}>
-                                      Branch Admin
+                                    <Text style={newRole === 'field_executive' ? styles.roleOptionTextActive : styles.roleOptionText}>
+                                      Field Sales
                                     </Text>
                                   </TouchableOpacity>
+                                  {userRole === 'super_admin' && (
+                                    <TouchableOpacity
+                                      style={[
+                                        styles.roleOption,
+                                        newRole === 'admin' && styles.roleOptionActive,
+                                        { flex: 1, paddingVertical: 8, alignItems: 'center' },
+                                      ]}
+                                      onPress={() => setNewRole('admin')}
+                                    >
+                                      <Text style={newRole === 'admin' ? styles.roleOptionTextActive : styles.roleOptionText}>
+                                        Admin
+                                      </Text>
+                                    </TouchableOpacity>
+                                  )}
                                 </View>
                               </View>
                             ) : (
@@ -971,6 +987,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
       {/* Floating Action Button (+ Property, + Enquiry, + Visit) */}
       <QuickActionFAB
+        userRole={userRole}
         onOpenQuickAction={
           onOpenQuickAction ||
           ((act) => onNavigateTab(act === 'ADD_PROPERTY' ? 'Inventory' : act === 'ADD_ENQUIRY' ? 'Enquiries' : 'Schedule'))

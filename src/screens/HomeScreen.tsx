@@ -36,6 +36,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const userName = currentUser?.full_name || 'Agent';
   const userRole = (currentUser?.role || 'executive').toLowerCase();
+  const isSuperOrAdmin = userRole === 'super_admin' || userRole === 'admin';
+  const isFieldSales = userRole === 'field_executive';
   const initials = userName
     .split(' ')
     .map((n: string) => n[0])
@@ -44,11 +46,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     .slice(0, 2);
 
   const roleLabel =
-    userRole === 'super_admin' ? 'Super Admin' : userRole === 'admin' ? 'Admin' : 'Executive';
+    userRole === 'super_admin'
+      ? 'Super Admin'
+      : userRole === 'admin'
+      ? 'Admin'
+      : isFieldSales
+      ? 'Field Sales'
+      : 'Executive';
   const roleBg =
-    userRole === 'super_admin' ? '#EFF6FF' : userRole === 'admin' ? '#E1EFFE' : '#DEF7EC';
+    userRole === 'super_admin' ? '#EFF6FF' : userRole === 'admin' ? '#E1EFFE' : isFieldSales ? '#FEF3C7' : '#DEF7EC';
   const roleColor =
-    userRole === 'super_admin' ? '#1D4ED8' : userRole === 'admin' ? '#1C64F2' : '#057A55';
+    userRole === 'super_admin' ? '#1D4ED8' : userRole === 'admin' ? '#1C64F2' : isFieldSales ? '#92400E' : '#057A55';
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -181,41 +189,47 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* Quick Action Pill Buttons matching Stitch Image 3 */}
         <View style={styles.quickActionPillsRow}>
-          <TouchableOpacity
-            style={styles.quickActionPill}
-            onPress={() => onOpenQuickAction('ADD_PROPERTY')}
-            activeOpacity={0.9}
-          >
-            <Ionicons name="home-outline" size={16} color={themeTokens.colors.primaryDark} />
-            <Text style={styles.quickActionPillText} numberOfLines={1}>+ Property</Text>
-          </TouchableOpacity>
+          {isSuperOrAdmin && (
+            <TouchableOpacity
+              style={styles.quickActionPill}
+              onPress={() => onOpenQuickAction('ADD_PROPERTY')}
+              activeOpacity={0.9}
+            >
+              <Ionicons name="home-outline" size={16} color={themeTokens.colors.primaryDark} />
+              <Text style={styles.quickActionPillText} numberOfLines={1}>+ Property</Text>
+            </TouchableOpacity>
+          )}
 
-          <TouchableOpacity
-            style={styles.quickActionPill}
-            onPress={() => onOpenQuickAction('ADD_ENQUIRY')}
-            activeOpacity={0.9}
-          >
-            <Ionicons name="person-add-outline" size={16} color={themeTokens.colors.primaryDark} />
-            <Text style={styles.quickActionPillText} numberOfLines={1}>+ Enquiry</Text>
-          </TouchableOpacity>
+          {!isFieldSales && (
+            <>
+              <TouchableOpacity
+                style={styles.quickActionPill}
+                onPress={() => onOpenQuickAction('ADD_ENQUIRY')}
+                activeOpacity={0.9}
+              >
+                <Ionicons name="person-add-outline" size={16} color={themeTokens.colors.primaryDark} />
+                <Text style={styles.quickActionPillText} numberOfLines={1}>+ Enquiry</Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.quickActionPill}
-            onPress={() => onOpenQuickAction('SCHEDULE_VISIT')}
-            activeOpacity={0.9}
-          >
-            <Ionicons name="calendar-outline" size={16} color={themeTokens.colors.primaryDark} />
-            <Text style={styles.quickActionPillText} numberOfLines={1}>+ Visit</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickActionPill}
+                onPress={() => onOpenQuickAction('SCHEDULE_VISIT')}
+                activeOpacity={0.9}
+              >
+                <Ionicons name="calendar-outline" size={16} color={themeTokens.colors.primaryDark} />
+                <Text style={styles.quickActionPillText} numberOfLines={1}>+ Visit</Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.quickActionPill}
-            onPress={() => onNavigateTab('Schedule', 'followups')}
-            activeOpacity={0.9}
-          >
-            <Ionicons name="call-outline" size={16} color={themeTokens.colors.primaryDark} />
-            <Text style={styles.quickActionPillText} numberOfLines={1}>Callbacks</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickActionPill}
+                onPress={() => onNavigateTab('Schedule', 'followups')}
+                activeOpacity={0.9}
+              >
+                <Ionicons name="call-outline" size={16} color={themeTokens.colors.primaryDark} />
+                <Text style={styles.quickActionPillText} numberOfLines={1}>Callbacks</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
 
         {/* 4 Stat Tiles matching Stitch Image 3 */}
@@ -240,24 +254,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </TouchableOpacity>
 
           {/* Tile 2: Active Enquiries */}
-          <TouchableOpacity
-            style={styles.kpiTile}
-            onPress={() => onNavigateTab('Enquiries')}
-            activeOpacity={0.9}
-          >
-            <View style={styles.kpiTileHeader}>
-              <Text style={styles.kpiTileLabel}>Active Enquiries</Text>
-              <Ionicons name="chatbubbles" size={16} color={themeTokens.colors.primaryDark} />
-            </View>
-            <Text style={styles.kpiTileValue}>
-              {totalEnquiries} <Text style={styles.kpiTileSubval}>pipeline</Text>
-            </Text>
-            <View style={styles.kpiTileFooter}>
-              <Text style={[styles.kpiFootText, { color: themeTokens.colors.primaryDark, fontWeight: '700' }]}>
-                High Intent Leads
+          {!isFieldSales && (
+            <TouchableOpacity
+              style={styles.kpiTile}
+              onPress={() => onNavigateTab('Enquiries')}
+              activeOpacity={0.9}
+            >
+              <View style={styles.kpiTileHeader}>
+                <Text style={styles.kpiTileLabel}>Active Enquiries</Text>
+                <Ionicons name="chatbubbles" size={16} color={themeTokens.colors.primaryDark} />
+              </View>
+              <Text style={styles.kpiTileValue}>
+                {totalEnquiries} <Text style={styles.kpiTileSubval}>pipeline</Text>
               </Text>
-            </View>
-          </TouchableOpacity>
+              <View style={styles.kpiTileFooter}>
+                <Text style={[styles.kpiFootText, { color: themeTokens.colors.primaryDark, fontWeight: '700' }]}>
+                  Active Leads
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
 
           {/* Tile 3: Pending Site Visits */}
           <TouchableOpacity
@@ -283,29 +299,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </TouchableOpacity>
 
           {/* Tile 4: Pending Client Callbacks */}
-          <TouchableOpacity
-            style={styles.kpiTile}
-            onPress={() => onNavigateTab('Schedule', 'followups')}
-            activeOpacity={0.9}
-          >
-            <View style={styles.kpiTileHeader}>
-              <Text style={styles.kpiTileLabel}>Pending Callbacks</Text>
-              <Ionicons name="call" size={16} color={themeTokens.colors.primaryDark} />
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-              <Text style={styles.kpiTileValue}>{followups.length}</Text>
-              {overdueFollowupsCount > 0 && (
-                <View style={styles.overdueMiniPill}>
-                  <Text style={styles.overdueMiniPillText}>{overdueFollowupsCount} Overdue</Text>
-                </View>
-              )}
-            </View>
-            <View style={styles.kpiTileFooter}>
-              <Text style={[styles.kpiFootText, followups.length === 0 ? { color: '#057A55', fontWeight: '700' } : {}]}>
-                {followups.length === 0 ? 'All completed ✓' : 'Due for attention'}
-              </Text>
-            </View>
-          </TouchableOpacity>
+          {!isFieldSales && (
+            <TouchableOpacity
+              style={styles.kpiTile}
+              onPress={() => onNavigateTab('Schedule', 'followups')}
+              activeOpacity={0.9}
+            >
+              <View style={styles.kpiTileHeader}>
+                <Text style={styles.kpiTileLabel}>Pending Callbacks</Text>
+                <Ionicons name="call" size={16} color={themeTokens.colors.primaryDark} />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                <Text style={styles.kpiTileValue}>{followups.length}</Text>
+                {overdueFollowupsCount > 0 && (
+                  <View style={styles.overdueMiniPill}>
+                    <Text style={styles.overdueMiniPillText}>{overdueFollowupsCount} Overdue</Text>
+                  </View>
+                )}
+              </View>
+              <View style={styles.kpiTileFooter}>
+                <Text style={[styles.kpiFootText, followups.length === 0 ? { color: '#057A55', fontWeight: '700' } : {}]}>
+                  {followups.length === 0 ? 'All completed ✓' : 'Due for attention'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Today's Tasks Section */}
@@ -469,7 +487,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {/* Floating Action Button (+ Property, + Enquiry, + Visit) */}
-      <QuickActionFAB onOpenQuickAction={onOpenQuickAction} bottomOffset={20} />
+      <QuickActionFAB userRole={userRole} onOpenQuickAction={onOpenQuickAction} bottomOffset={20} />
     </View>
   );
 };

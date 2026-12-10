@@ -14,12 +14,19 @@ import { themeTokens } from '../theme/tokens';
 interface QuickActionFABProps {
   onOpenQuickAction: (action: string) => void;
   bottomOffset?: number;
+  userRole?: string;
 }
 
 export const QuickActionFAB: React.FC<QuickActionFABProps> = ({
   onOpenQuickAction,
   bottomOffset = 24,
+  userRole,
 }) => {
+  const role = (userRole || '').toLowerCase();
+  const canAddProperty = role === 'super_admin' || role === 'admin';
+  const canAddEnquiry = role === 'super_admin' || role === 'admin' || role === 'executive';
+  const canScheduleVisit = role === 'super_admin' || role === 'admin' || role === 'executive';
+  if (role === 'field_executive') return null;
   const [isOpen, setIsOpen] = useState(false);
 
   const handleAction = (actionKey: string) => {
@@ -51,46 +58,52 @@ export const QuickActionFAB: React.FC<QuickActionFABProps> = ({
             <View style={styles.modalOverlay}>
               <View style={[styles.dialContainer, { bottom: bottomOffset }]}>
                 {/* Option 3: + Visit */}
-                <TouchableOpacity
-                  style={styles.dialItemRow}
-                  onPress={() => handleAction('SCHEDULE_VISIT')}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.dialLabelBox}>
-                    <Text style={styles.dialLabelText}>+ Visit</Text>
-                  </View>
-                  <View style={[styles.dialIconCircle, { backgroundColor: '#D97706' }]}>
-                    <Ionicons name="calendar" size={18} color="#FFFFFF" />
-                  </View>
-                </TouchableOpacity>
+                {canScheduleVisit && (
+                  <TouchableOpacity
+                    style={styles.dialItemRow}
+                    onPress={() => handleAction('SCHEDULE_VISIT')}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.dialLabelBox}>
+                      <Text style={styles.dialLabelText}>+ Visit</Text>
+                    </View>
+                    <View style={[styles.dialIconCircle, { backgroundColor: '#D97706' }]}>
+                      <Ionicons name="calendar" size={18} color="#FFFFFF" />
+                    </View>
+                  </TouchableOpacity>
+                )}
 
                 {/* Option 2: + Enquiry */}
-                <TouchableOpacity
-                  style={styles.dialItemRow}
-                  onPress={() => handleAction('ADD_ENQUIRY')}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.dialLabelBox}>
-                    <Text style={styles.dialLabelText}>+ Enquiry</Text>
-                  </View>
-                  <View style={[styles.dialIconCircle, { backgroundColor: '#057A55' }]}>
-                    <Ionicons name="person-add" size={18} color="#FFFFFF" />
-                  </View>
-                </TouchableOpacity>
+                {canAddEnquiry && (
+                  <TouchableOpacity
+                    style={styles.dialItemRow}
+                    onPress={() => handleAction('ADD_ENQUIRY')}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.dialLabelBox}>
+                      <Text style={styles.dialLabelText}>+ Enquiry</Text>
+                    </View>
+                    <View style={[styles.dialIconCircle, { backgroundColor: '#057A55' }]}>
+                      <Ionicons name="person-add" size={18} color="#FFFFFF" />
+                    </View>
+                  </TouchableOpacity>
+                )}
 
                 {/* Option 1: + Property */}
-                <TouchableOpacity
-                  style={styles.dialItemRow}
-                  onPress={() => handleAction('ADD_PROPERTY')}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.dialLabelBox}>
-                    <Text style={styles.dialLabelText}>+ Property</Text>
-                  </View>
-                  <View style={[styles.dialIconCircle, { backgroundColor: themeTokens.colors.primaryDark }]}>
-                    <Ionicons name="home" size={18} color="#FFFFFF" />
-                  </View>
-                </TouchableOpacity>
+                {canAddProperty && (
+                  <TouchableOpacity
+                    style={styles.dialItemRow}
+                    onPress={() => handleAction('ADD_PROPERTY')}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.dialLabelBox}>
+                      <Text style={styles.dialLabelText}>+ Property</Text>
+                    </View>
+                    <View style={[styles.dialIconCircle, { backgroundColor: themeTokens.colors.primaryDark }]}>
+                      <Ionicons name="home" size={18} color="#FFFFFF" />
+                    </View>
+                  </TouchableOpacity>
+                )}
 
                 {/* Close Button at bottom in place of FAB */}
                 <TouchableOpacity
