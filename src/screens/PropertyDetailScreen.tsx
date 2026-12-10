@@ -362,6 +362,52 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 </View>
               </View>
 
+              <View style={styles.specItem}>
+                <Ionicons name="resize-outline" size={16} color="#1D4ED8" />
+                <View>
+                  <Text style={styles.specLabel}>Built-up Area</Text>
+                  <Text style={styles.specValue}>{(property as any).area_sqft ? `${(property as any).area_sqft} sq.ft` : 'Not specified'}</Text>
+                </View>
+              </View>
+
+              <View style={styles.specItem}>
+                <Ionicons name="bed-outline" size={16} color="#1D4ED8" />
+                <View>
+                  <Text style={styles.specLabel}>Furnishing</Text>
+                  <Text style={styles.specValue}>{(property as any).furnishing || 'Not specified'}</Text>
+                </View>
+              </View>
+
+              <View style={styles.specItem}>
+                <Ionicons name="megaphone-outline" size={16} color="#1D4ED8" />
+                <View>
+                  <Text style={styles.specLabel}>Generated Via</Text>
+                  <Text style={styles.specValue}>{(property as any).generated_via || 'Direct'}</Text>
+                </View>
+              </View>
+
+              {(property as any).generated_via === 'Other' && (property as any).generated_via_other && (
+                <View style={[styles.specItem, { width: '100%' }]}>
+                  <Ionicons name="information-circle-outline" size={16} color="#D97706" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.specLabel}>Other Source Details</Text>
+                    <Text style={styles.specValue}>
+                      {(property as any).generated_via_other.name || '—'}
+                      {(property as any).generated_via_other.phone ? ` • ${(property as any).generated_via_other.phone}` : ''}
+                      {(property as any).generated_via_other.details ? ` — ${(property as any).generated_via_other.details}` : ''}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              <View style={styles.specItem}>
+                <Ionicons name="cash-outline" size={16} color="#16A34A" />
+                <View>
+                  <Text style={styles.specLabel}>Owner Brokerage</Text>
+                  <Text style={styles.specValue}>{(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}</Text>
+                </View>
+              </View>
+
               {property.additional_rooms && property.additional_rooms.length > 0 && (
                 <View style={styles.specItem}>
                   <Ionicons name="add-circle-outline" size={16} color="#1D4ED8" />
@@ -552,8 +598,11 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     try {
                       const updated = await mobileApi.updatePropertyVerificationChecklist(property.property_id, { [item.key]: !entry.checked });
                       setProperty(updated);
-                    } catch {
-                      // ignore for field_executive
+                      if (onPropertyUpdated) onPropertyUpdated(updated);
+                      const tl = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
+                      if (tl?.items) setPropTimeline(tl.items);
+                    } catch (err: any) {
+                      Alert.alert('Checklist Error', err?.message || 'Could not update verification checklist. Ensure backend is updated & redeployed.');
                     }
                   }}
                 >
