@@ -1013,11 +1013,44 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                             </TouchableOpacity>
                           </>
                         ) : (
-                          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 4, gap: 6 }}>
-                            <Ionicons name="checkmark-done-circle" size={16} color="#16A34A" />
-                            <Text style={{ fontSize: 12, color: '#16A34A', fontWeight: '700' }}>
-                              Showing Concluded {isDealClosed ? '• Deal Closed 🏆' : ''}
-                            </Text>
+                          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4, gap: 6 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Ionicons name="checkmark-done-circle" size={16} color="#16A34A" />
+                              <Text style={{ fontSize: 12, color: '#16A34A', fontWeight: '700' }}>
+                                Concluded {isDealClosed ? '• Deal Closed 🏆' : ''}
+                              </Text>
+                            </View>
+                            {(item.outcome || '').toLowerCase().includes('interested') && !(item.outcome || '').toLowerCase().includes('not interested') ? (
+                              <TouchableOpacity
+                                style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                                onPress={async () => {
+                                  try {
+                                    await mobileApi.scheduleMeeting({
+                                      enquiry_id: item.enquiry_id,
+                                      property_id: item.property_id,
+                                      visit_id: item.visit_id,
+                                      scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
+                                      notes: `Meeting scheduled after interested visit #${item.visit_id}`,
+                                    });
+                                    Alert.alert('Meeting Scheduled', `Meeting scheduled for ${item.customer_name} on ${item.property_id}!`);
+                                  } catch (err: any) {
+                                    Alert.alert('Meeting Info', err.message || 'Could not schedule meeting');
+                                  }
+                                }}
+                              >
+                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>📅 Schedule Meeting</Text>
+                              </TouchableOpacity>
+                            ) : ((item.outcome || '').toLowerCase().includes('another') || (item.outcome || '').toLowerCase().includes('revisit')) ? (
+                              <TouchableOpacity
+                                style={{ backgroundColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                                onPress={() => {
+                                  setEnquiryId(item.enquiry_id);
+                                  setScheduleModalVisible(true);
+                                }}
+                              >
+                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>🔄 Schedule Another Showing</Text>
+                              </TouchableOpacity>
+                            ) : null}
                           </View>
                         )}
                       </View>

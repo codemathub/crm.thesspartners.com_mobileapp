@@ -29,6 +29,7 @@ import {
 } from '../services/biometrics';
 import { QuickActionFAB } from '../components/QuickActionFAB';
 import { DealsPipelineScreen } from './DealsPipelineScreen';
+import { MeetingsScreen } from './MeetingsScreen';
 
 interface MoreScreenProps {
   currentUser?: any;
@@ -422,6 +423,28 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
       <View style={styles.menuGroupCard}>
         {/* Item 1: Follow-ups */}
+        {userRole !== 'field_executive' && (
+          <TouchableOpacity
+            style={styles.menuItemRow}
+            onPress={() => setActiveModal('MEETINGS')}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+              <Ionicons name="people" size={18} color="#1D4ED8" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.menuTitle}>Meetings Schedule</Text>
+                <View style={styles.newPill}>
+                  <Text style={styles.newPillText}>Executive</Text>
+                </View>
+              </View>
+              <Text style={styles.menuSubtitle}>Scheduled meetings, Deal Close & Meeting Fail</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+        )}
+
         {userRole !== 'field_executive' && (
           <TouchableOpacity
             style={styles.menuItemRow}
@@ -997,6 +1020,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
       <Modal visible={activeModal === 'DEALS'} animationType="slide">
         <DealsPipelineScreen onClose={() => setActiveModal(null)} />
+      </Modal>
+      <Modal visible={activeModal === 'MEETINGS'} animationType="slide">
+        <MeetingsScreen onClose={() => setActiveModal(null)} />
       </Modal>
     </View>
   );
