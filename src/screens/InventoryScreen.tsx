@@ -420,45 +420,67 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Search & Action Row with Live Keystroke Autocomplete */}
-      <View style={styles.searchHeader}>
-        <View style={styles.searchInputBox}>
-          <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search ID, Society, Unit (2-3 chars)..."
-            value={searchQuery}
-            onChangeText={handleSearchTextChange}
-            onSubmitEditing={fetchProperties}
-            placeholderTextColor="#9CA3AF"
-          />
-          {searchLoading && <ActivityIndicator size="small" color="#1D4ED8" style={{ marginRight: 4 }} />}
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => handleSearchTextChange('')}>
-              <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+      {/* Stitch Inventory Header */}
+      <View style={styles.headerWrapper}>
+        <View style={styles.headerTopRow}>
+          <View>
+            <Text style={styles.headerTitle}>Inventory</Text>
+            <Text style={styles.headerSub}>
+              {properties.length} Properties · {pipelineStr}
+            </Text>
+          </View>
+          {canModifyInventory && (
+            <TouchableOpacity
+              style={styles.headerAddBtn}
+              onPress={() => setAddModalVisible(true)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={16} color="#FFFFFF" />
+              <Text style={styles.headerAddBtnText}>Add Property</Text>
             </TouchableOpacity>
           )}
         </View>
-        <TouchableOpacity
-          style={[styles.iconBtn, (filterBhk !== 'All' || filterPriceRange !== 'All') && { backgroundColor: '#EFF6FF', borderColor: '#1D4ED8' }]}
-          onPress={() => setFilterModalVisible(true)}
-        >
-          <Ionicons
-            name="options-outline"
-            size={18}
-            color={filterBhk !== 'All' || filterPriceRange !== 'All' ? '#1D4ED8' : themeTokens.colors.textPrimary}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.iconBtn, sortBy !== 'newest' && { backgroundColor: '#EFF6FF', borderColor: '#1D4ED8' }]}
-          onPress={() => setSortModalVisible(true)}
-        >
-          <Ionicons
-            name="swap-vertical"
-            size={18}
-            color={sortBy !== 'newest' ? '#1D4ED8' : themeTokens.colors.textPrimary}
-          />
-        </TouchableOpacity>
+
+        {/* Search & Filter Row */}
+        <View style={styles.searchHeader}>
+          <View style={styles.searchInputBox}>
+            <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search society, ID, or config..."
+              value={searchQuery}
+              onChangeText={handleSearchTextChange}
+              onSubmitEditing={fetchProperties}
+              placeholderTextColor="#64748B"
+            />
+            {searchLoading && <ActivityIndicator size="small" color="#2563EB" style={{ marginRight: 4 }} />}
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => handleSearchTextChange('')}>
+                <Ionicons name="close-circle" size={16} color="#64748B" />
+              </TouchableOpacity>
+            )}
+          </View>
+          <TouchableOpacity
+            style={[styles.iconBtn, (filterBhk !== 'All' || filterPriceRange !== 'All') && { backgroundColor: '#EFF6FF', borderColor: '#2563EB' }]}
+            onPress={() => setFilterModalVisible(true)}
+          >
+            <Ionicons
+              name="options-outline"
+              size={18}
+              color={filterBhk !== 'All' || filterPriceRange !== 'All' ? '#2563EB' : '#020912'}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.iconBtn, sortBy !== 'newest' && { backgroundColor: '#EFF6FF', borderColor: '#2563EB' }]}
+            onPress={() => setSortModalVisible(true)}
+          >
+            <Ionicons
+              name="swap-vertical"
+              size={18}
+              color={sortBy !== 'newest' ? '#2563EB' : '#020912'}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Live Suggestions Dropdown */}
@@ -575,129 +597,106 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               iconName="home-outline"
             />
           ) : (
-            properties.map((item) => (
-              <TouchableOpacity
-                key={item.property_id}
-                style={styles.propertyCard}
-                onPress={() => setDetailProperty(item)}
-                activeOpacity={0.88}
-              >
-                {/* Header Pills Row */}
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.propIdBox}>
-                    <Text style={styles.propIdText}>#{item.property_id}</Text>
+            properties.map((item) => {
+              const vc = (item as any).verification_checklist || {};
+              const is15Day = (item as any).policy_plan === '15_days' || Boolean((item as any).policy_15_day);
+              const totalReq = is15Day ? 3 : 2;
+              const doneCount =
+                (vc.photos_collected ? 1 : 0) +
+                (vc.video_collected ? 1 : 0) +
+                (is15Day && vc.posted_listed ? 1 : 0);
+              const isVerified = Boolean((item as any).is_verified || doneCount >= totalReq);
+              const areaStr = (item as any).area_sqft ? `${(item as any).area_sqft} Sq.ft` : null;
+              const furnStr = (item as any).furnishing ? `${(item as any).furnishing}` : null;
+              const specLine = [areaStr, furnStr, item.location].filter(Boolean).join(' · ');
+
+              return (
+                <TouchableOpacity
+                  key={item.property_id}
+                  style={styles.propertyCard}
+                  onPress={() => setDetailProperty(item)}
+                  activeOpacity={0.88}
+                >
+                  {/* Top Badges + Price Row */}
+                  <View style={styles.stitchCardTop}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={styles.propIdText}>#{item.property_id}</Text>
+                        {is15Day && (
+                          <View style={[styles.statusBadge, { backgroundColor: '#FEF3C7' }]}>
+                            <Text style={[styles.statusBadgeText, { color: '#D97706' }]}>
+                              {(item as any).agreement_signed ? 'Top Priority · 15D' : '15-Day Policy'}
+                            </Text>
+                          </View>
+                        )}
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            {
+                              backgroundColor:
+                                item.status === 'available' ? '#DCFCE7' : item.status === 'rented' ? '#EFF6FF' : '#FEE2E2',
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              {
+                                color:
+                                  item.status === 'available' ? '#16A34A' : item.status === 'rented' ? '#2563EB' : '#DC2626',
+                              },
+                            ]}
+                          >
+                            {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.propertyTitle} numberOfLines={1}>
+                        {item.society_name} · {item.property_type}
+                      </Text>
+                      <Text style={styles.locationText} numberOfLines={1}>
+                        {specLine}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={styles.priceValue}>{formatPrice(item)}</Text>
+                      <Text style={styles.pricePeriod}>
+                        {item.transaction_type === 'rent' ? 'Rent / mo' : 'Sale'}
+                      </Text>
+                    </View>
                   </View>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      {
-                        backgroundColor:
-                          item.status === 'available' ? '#DEF7EC' : item.status === 'rented' ? '#EBEBF7' : '#FDE8E8',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        {
-                          color:
-                            item.status === 'available' ? '#03543F' : item.status === 'rented' ? '#1D4ED8' : '#9B1C1C',
-                        },
-                      ]}
-                    >
-                      {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-                    </Text>
+
+                  {/* Hairline Footer */}
+                  <View style={styles.stitchCardFooter}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: isVerified ? '#16A34A' : '#D97706',
+                        }}
+                      />
+                      <Text style={styles.verifiedLabel}>
+                        {isVerified ? `Verified (${doneCount}/${totalReq})` : `Verification (${doneCount}/${totalReq})`}
+                      </Text>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => handleShareWhatsApp(item)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="share-social-outline" size={17} color="#64748B" />
+                      </TouchableOpacity>
+                      <Text style={styles.dossierLinkText}>Dossier →</Text>
+                    </View>
                   </View>
-                  <View style={styles.transactionBadge}>
-                    <Text style={styles.transactionBadgeText}>
-                      {item.transaction_type === 'rent' ? 'For Rent' : 'For Sale'}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Title */}
-                <Text style={styles.propertyTitle}>
-                  {item.property_type} Apartment {item.notes ? `• ${item.notes.slice(0, 30)}` : ''}
-                </Text>
-
-                {/* Location */}
-                <View style={styles.locationRow}>
-                  <Ionicons name="location-outline" size={14} color={themeTokens.colors.textSecondary} style={{ marginRight: 4 }} />
-                  <Text style={styles.locationText} numberOfLines={1}>
-                    {item.society_name} ({item.society_id}), {item.location}
-                  </Text>
-                </View>
-
-                {/* Pricing Details Row */}
-                <View style={styles.pricingRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-                    <Text style={styles.priceValue}>{formatPrice(item)}</Text>
-                    {item.transaction_type === 'rent' && <Text style={styles.pricePeriod}>/ month</Text>}
-                  </View>
-                  {item.transaction_type === 'rent' ? (
-                    <Text style={styles.maintText}>
-                      Maint: {item.maintenance_mode === 'included' ? 'Included' : `₹${item.maintenance_amount || 0} Extra/mo`}
-                    </Text>
-                  ) : (
-                    <Text style={styles.maintText}>Freehold Clear Title</Text>
-                  )}
-                </View>
-
-                {/* Sub-details (Deposit, Tenant type, Owner) */}
-                <View style={styles.detailsRow}>
-                  {item.security_deposit ? (
-                    <Text style={styles.detailItemText}>
-                      🔒 Deposit: ₹{(item.security_deposit / 100000).toFixed(2)}L •{' '}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.detailItemText}>👥 {item.tenant_type || 'Family Only'} • </Text>
-                  <Text style={styles.detailItemText}>👤 Owner: {item.owner_name}</Text>
-                </View>
-
-                {/* Card Actions Row matching Stitch Image 1 */}
-                <View style={styles.cardActionsRow}>
-                  {/* View Details Primary Button */}
-                  <TouchableOpacity
-                    style={styles.viewDetailsBtn}
-                    onPress={() => setDetailProperty(item)}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="eye-outline" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
-                    <Text style={styles.viewDetailsBtnText}>View Details</Text>
-                  </TouchableOpacity>
-
-                  {/* Share on WhatsApp button */}
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => handleShareWhatsApp(item)}
-                  >
-                    <Ionicons name="share-social-outline" size={16} color={themeTokens.colors.primaryDark} />
-                  </TouchableOpacity>
-
-                  {/* 3-dots Menu button */}
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => setDetailProperty(item)}
-                  >
-                    <Ionicons name="ellipsis-horizontal" size={16} color={themeTokens.colors.primaryDark} />
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            ))
+                </TouchableOpacity>
+              );
+            })
           )}
         </ScrollView>
-      )}
-
-      {/* Floating Action Button: + Add Property matching Stitch Image 1 */}
-      {canModifyInventory && (
-        <TouchableOpacity
-          style={styles.fabBtn}
-          onPress={() => setAddModalVisible(true)}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="add" size={20} color="#FFFFFF" style={{ marginRight: 4 }} />
-          <Text style={styles.fabBtnText}>Add Property</Text>
-        </TouchableOpacity>
       )}
 
       {/* Full-Screen Property Detail Dossier */}
@@ -1432,23 +1431,61 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F7F8FC',
   },
+  headerWrapper: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
+    gap: 10,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+  },
+  headerSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748B',
+    marginTop: 2,
+  },
+  headerAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  headerAddBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
   searchHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
     gap: 8,
-    backgroundColor: '#FFFFFF',
   },
   searchInputBox: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    height: 38,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    height: 42,
   },
   searchInput: {
     flex: 1,
@@ -1456,10 +1493,12 @@ const styles = StyleSheet.create({
     color: themeTokens.colors.textPrimary,
   },
   iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    backgroundColor: '#F3F4F6',
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1526,16 +1565,36 @@ const styles = StyleSheet.create({
   },
   propertyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
     marginBottom: 12,
-    shadowColor: 'transparent',
-    shadowOpacity: 0,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 0,
-    elevation: 0,
+  },
+  stitchCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  stitchCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  verifiedLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  dossierLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#2563EB',
   },
   cardHeaderRow: {
     flexDirection: 'row',
