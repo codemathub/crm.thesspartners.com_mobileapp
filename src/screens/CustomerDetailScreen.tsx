@@ -187,7 +187,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [reqBudgetMin, setReqBudgetMin] = useState('5000');
   const [reqBudgetMax, setReqBudgetMax] = useState('');
   const [reqTenantPref, setReqTenantPref] = useState('Family Only');
-  const [reqPriority, setReqPriority] = useState<'hot' | 'warm' | 'cold'>('warm');
+  const [reqPriority, setReqPriority] = useState<'immediate' | 'urgent' | 'flexible'>('urgent');
   const [reqMoveInDate, setReqMoveInDate] = useState('');
   const [reqNotes, setReqNotes] = useState('');
   const [savingReq, setSavingReq] = useState(false);
@@ -388,7 +388,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         preferred_societies: reqSocietyName.trim() ? [reqSocietyName.trim()] : undefined,
         preferred_locations: reqLocation.trim() ? [reqLocation.trim()] : undefined,
         tenant_type: reqTenantPref,
-        priority: reqPriority || (data?.customer?.priority as any) || 'hot',
+        priority: reqPriority || (data?.customer?.priority as any) || 'urgent',
         budget_min: bMin,
         budget_max: bMax,
         notes: finalNotes || undefined,
@@ -533,8 +533,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             <Text style={styles.headerTitle} numberOfLines={1}>
               {customer.name}
             </Text>
-            <View style={[styles.priorityPill, customer.priority === 'hot' ? styles.hotPill : styles.warmPill]}>
-              <Text style={styles.priorityText}>{(customer.priority || 'URGENT').toUpperCase()}</Text>
+            <View style={[styles.priorityPill, (customer.priority === 'immediate' || customer.priority === 'hot') ? styles.hotPill : styles.warmPill]}>
+              <Text style={styles.priorityText}>
+                {(customer.priority === 'immediate' || customer.priority === 'hot'
+                  ? 'IMMEDIATE'
+                  : customer.priority === 'urgent' || customer.priority === 'warm'
+                    ? 'URGENT'
+                    : 'FLEXIBLE')}
+              </Text>
             </View>
           </View>
           <Text style={styles.headerSubtitle}>
@@ -1292,31 +1298,31 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 ))}
               </View>
 
-              {/* Lead Priority */}
-              <Text style={styles.formLabel}>Requirement Priority</Text>
+              {/* Lead Priority (Urgency-Based) */}
+              <Text style={styles.formLabel}>Requirement Urgency</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                 <TouchableOpacity
-                  style={[styles.priorityPillBtn, reqPriority === 'hot' && styles.priorityPillHotActive]}
-                  onPress={() => setReqPriority('hot')}
+                  style={[styles.priorityPillBtn, reqPriority === 'immediate' && styles.priorityPillHotActive]}
+                  onPress={() => setReqPriority('immediate')}
                 >
-                  <Text style={[styles.priorityPillBtnText, reqPriority === 'hot' && styles.priorityPillHotTextActive]}>
-                    🔥 Hot Lead
+                  <Text style={[styles.priorityPillBtnText, reqPriority === 'immediate' && styles.priorityPillHotTextActive]}>
+                    Immediate
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.priorityPillBtn, reqPriority === 'warm' && styles.priorityPillWarmActive]}
-                  onPress={() => setReqPriority('warm')}
+                  style={[styles.priorityPillBtn, reqPriority === 'urgent' && styles.priorityPillWarmActive]}
+                  onPress={() => setReqPriority('urgent')}
                 >
-                  <Text style={[styles.priorityPillBtnText, reqPriority === 'warm' && styles.priorityPillWarmTextActive]}>
-                    ⚡ Warm
+                  <Text style={[styles.priorityPillBtnText, reqPriority === 'urgent' && styles.priorityPillWarmTextActive]}>
+                    Urgent
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.priorityPillBtn, reqPriority === 'cold' && styles.priorityPillColdActive]}
-                  onPress={() => setReqPriority('cold')}
+                  style={[styles.priorityPillBtn, reqPriority === 'flexible' && styles.priorityPillColdActive]}
+                  onPress={() => setReqPriority('flexible')}
                 >
-                  <Text style={[styles.priorityPillBtnText, reqPriority === 'cold' && styles.priorityPillColdTextActive]}>
-                    ❄️ Cold
+                  <Text style={[styles.priorityPillBtnText, reqPriority === 'flexible' && styles.priorityPillColdTextActive]}>
+                    Flexible
                   </Text>
                 </TouchableOpacity>
               </View>

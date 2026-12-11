@@ -213,7 +213,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     }
     setCreatingUser(true);
     try {
-      const assignedRole = userRole === 'super_admin' ? newRole : 'executive';
+      const assignedRole = userRole === 'super_admin' ? newRole : (newRole === 'field_executive' ? 'field_executive' : 'executive');
       await mobileApi.createUser({
         full_name: newFullName.trim(),
         email: newEmail.trim(),
@@ -739,7 +739,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                               placeholderTextColor="#9CA3AF"
                             />
 
-                            {userRole === 'super_admin' ? (
+                            {isSuperOrAdmin ? (
                               <View style={{ marginVertical: 6 }}>
                                 <Text style={{ fontSize: 11, fontWeight: '700', color: '#4B5563', marginBottom: 4 }}>
                                   Select Role to Provision:
