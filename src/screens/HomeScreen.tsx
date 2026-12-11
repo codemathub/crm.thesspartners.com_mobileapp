@@ -171,315 +171,179 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {/* Top Welcome Identity Card */}
-        <View style={styles.identityCard}>
-          <View style={styles.avatarBox}>
-            <View style={styles.avatarCircle}>
-              <Ionicons name="person" size={20} color="#1D4ED8" />
-            </View>
-            <View style={styles.activeStatusDot} />
+        {/* Stitch Header */}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A' }} numberOfLines={1}>
+              Good morning, {userName}
+            </Text>
+            <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+              {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · {roleLabel}
+            </Text>
           </View>
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Text style={styles.greetingTitle} numberOfLines={1}>Welcome, {userName}</Text>
-              <View style={[styles.adminRolePill, { backgroundColor: roleBg }]}>
-                <Text style={[styles.adminRoleText, { color: roleColor }]}>{roleLabel}</Text>
-              </View>
-            </View>
+          <View style={[styles.adminRolePill, { backgroundColor: roleBg }]}>
+            <Text style={[styles.adminRoleText, { color: roleColor }]}>{roleLabel}</Text>
           </View>
         </View>
 
-        {/* Quick Action Pill Buttons matching Stitch Image 3 */}
-        <View style={styles.quickActionPillsRow}>
+        {/* Stitch Morning Briefing & Concise 4-Column Horizontal Status Strip */}
+        <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, marginBottom: 16 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', letterSpacing: 0.8 }}>MORNING BRIEFING</Text>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563EB' }}>
+              {isFieldSales ? 'Assigned Visits Only' : `${availableProps} Units Live`}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 13, color: '#0F172A', lineHeight: 19, marginBottom: 14 }}>
+            {isFieldSales
+              ? `You have ${todayVisits.length} site visits today and ${todayTasks.length} tasks due.`
+              : `You have ${totalEnquiries} enquiries in pipeline, ${todayVisits.length} visits today, and ${followups.length} callbacks due.`}
+          </Text>
+
+          <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 12 }}>
+            {!isFieldSales && (
+              <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Enquiries')}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>{totalEnquiries}</Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Enquiries</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Inventory')}>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: '#2563EB' }}>{availableProps}</Text>
+              <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Units</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: !isFieldSales ? 1 : 0, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Schedule')}>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>{todayVisits.length}</Text>
+              <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Visits</Text>
+            </TouchableOpacity>
+            {!isFieldSales && (
+              <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More'))}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#D97706' }}>{followups.length}</Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Callbacks</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {/* Clean Role-Gated Action Row */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 18 }}>
           {isSuperOrAdmin && (
             <>
-              <TouchableOpacity
-                style={styles.quickActionPill}
-                onPress={() => onOpenQuickAction('ADD_PROPERTY')}
-                activeOpacity={0.9}
-              >
-                <Ionicons name="home-outline" size={16} color={themeTokens.colors.primaryDark} />
-                <Text style={styles.quickActionPillText} numberOfLines={1}>+ Property</Text>
+              <TouchableOpacity style={styles.quickActionPill} onPress={() => onOpenQuickAction('ADD_PROPERTY')} activeOpacity={0.9}>
+                <Ionicons name="home-outline" size={15} color="#1D4ED8" />
+                <Text style={styles.quickActionPillText}>+ Property</Text>
               </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickActionPill}
-                onPress={() => onOpenQuickAction('ADD_ENQUIRY')}
-                activeOpacity={0.9}
-              >
-                <Ionicons name="person-add-outline" size={16} color={themeTokens.colors.primaryDark} />
-                <Text style={styles.quickActionPillText} numberOfLines={1}>+ Enquiry</Text>
+              <TouchableOpacity style={styles.quickActionPill} onPress={() => onOpenQuickAction('ADD_ENQUIRY')} activeOpacity={0.9}>
+                <Ionicons name="person-add-outline" size={15} color="#1D4ED8" />
+                <Text style={styles.quickActionPillText}>+ Enquiry</Text>
               </TouchableOpacity>
             </>
           )}
-
-          {!isFieldSales && (
+          {!isFieldSales ? (
             <>
-              <TouchableOpacity
-                style={styles.quickActionPill}
-                onPress={() => onOpenQuickAction('SCHEDULE_VISIT')}
-                activeOpacity={0.9}
-              >
-                <Ionicons name="calendar-outline" size={16} color={themeTokens.colors.primaryDark} />
-                <Text style={styles.quickActionPillText} numberOfLines={1}>+ Visit</Text>
+              <TouchableOpacity style={styles.quickActionPill} onPress={() => onOpenQuickAction('SCHEDULE_VISIT')} activeOpacity={0.9}>
+                <Ionicons name="calendar-outline" size={15} color="#1D4ED8" />
+                <Text style={styles.quickActionPillText}>+ Visit</Text>
               </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickActionPill}
-                onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More'))}
-                activeOpacity={0.9}
-              >
-                <Ionicons name="people-outline" size={16} color={themeTokens.colors.primaryDark} />
-                <Text style={styles.quickActionPillText} numberOfLines={1}>Meetings</Text>
+              <TouchableOpacity style={styles.quickActionPill} onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More'))} activeOpacity={0.9}>
+                <Ionicons name="people-outline" size={15} color="#1D4ED8" />
+                <Text style={styles.quickActionPillText}>Meetings</Text>
               </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.quickActionPill}
-                onPress={() => onNavigateTab('Schedule', 'followups')}
-                activeOpacity={0.9}
-              >
-                <Ionicons name="call-outline" size={16} color={themeTokens.colors.primaryDark} />
-                <Text style={styles.quickActionPillText} numberOfLines={1}>Callbacks</Text>
+              <TouchableOpacity style={styles.quickActionPill} onPress={() => onNavigateTab('Schedule', 'followups')} activeOpacity={0.9}>
+                <Ionicons name="call-outline" size={15} color="#1D4ED8" />
+                <Text style={styles.quickActionPillText}>Follow-ups</Text>
               </TouchableOpacity>
             </>
-          )}
-        </View>
-
-        {/* 4 Stat Tiles matching Stitch Image 3 */}
-        <View style={styles.kpiGrid}>
-          {/* Tile 1: Available Units */}
-          <TouchableOpacity
-            style={styles.kpiTile}
-            onPress={() => onNavigateTab('Inventory')}
-            activeOpacity={0.9}
-          >
-            <View style={styles.kpiTileHeader}>
-              <Text style={styles.kpiTileLabel}>Available Units</Text>
-              <Ionicons name="business" size={16} color={themeTokens.colors.primaryDark} />
-            </View>
-            <Text style={styles.kpiTileValue}>
-              {availableProps} <Text style={styles.kpiTileSubval}>/ {totalProps} total</Text>
-            </Text>
-            <View style={styles.kpiTileFooter}>
-              <Text style={styles.kpiFootText}>Rent: {rentProps}</Text>
-              <Text style={styles.kpiFootText}>Sold: {soldProps}</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Tile 2: Active Enquiries */}
-          {!isFieldSales && (
-            <TouchableOpacity
-              style={styles.kpiTile}
-              onPress={() => onNavigateTab('Enquiries')}
-              activeOpacity={0.9}
-            >
-              <View style={styles.kpiTileHeader}>
-                <Text style={styles.kpiTileLabel}>Active Enquiries</Text>
-                <Ionicons name="chatbubbles" size={16} color={themeTokens.colors.primaryDark} />
-              </View>
-              <Text style={styles.kpiTileValue}>
-                {totalEnquiries} <Text style={styles.kpiTileSubval}>pipeline</Text>
-              </Text>
-              <View style={styles.kpiTileFooter}>
-                <Text style={[styles.kpiFootText, { color: themeTokens.colors.primaryDark, fontWeight: '700' }]}>
-                  Active Leads
-                </Text>
-              </View>
+          ) : (
+            <TouchableOpacity style={styles.quickActionPill} onPress={() => onNavigateTab('Schedule', 'today')} activeOpacity={0.9}>
+              <Ionicons name="walk-outline" size={15} color="#1D4ED8" />
+              <Text style={styles.quickActionPillText}>My Visits</Text>
             </TouchableOpacity>
           )}
+        </ScrollView>
 
-          {/* Tile 3: Pending Site Visits */}
-          <TouchableOpacity
-            style={styles.kpiTile}
-            onPress={() => onNavigateTab('Schedule')}
-            activeOpacity={0.9}
-          >
-            <View style={styles.kpiTileHeader}>
-              <Text style={styles.kpiTileLabel}>Pending Visits</Text>
-              <Ionicons name="walk" size={16} color={themeTokens.colors.primaryDark} />
-            </View>
-            <Text style={styles.kpiTileValue}>
-              {todayVisits.length}
-              <Text style={styles.kpiTileSubval}>
-                {' '}to do today
-              </Text>
-            </Text>
-            <View style={styles.kpiTileFooter}>
-              <Text style={[styles.kpiFootText, todayVisits.length === 0 ? { color: '#057A55', fontWeight: '700' } : {}]}>
-                {todayVisits.length === 0 ? 'All completed ✓' : `${todayVisits.length} remaining`}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Tile 4: Pending Client Callbacks */}
-          {!isFieldSales && (
-            <TouchableOpacity
-              style={styles.kpiTile}
-              onPress={() => onNavigateTab('Schedule', 'followups')}
-              activeOpacity={0.9}
-            >
-              <View style={styles.kpiTileHeader}>
-                <Text style={styles.kpiTileLabel}>Pending Callbacks</Text>
-                <Ionicons name="call" size={16} color={themeTokens.colors.primaryDark} />
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                <Text style={styles.kpiTileValue}>{followups.length}</Text>
-                {overdueFollowupsCount > 0 && (
-                  <View style={styles.overdueMiniPill}>
-                    <Text style={styles.overdueMiniPillText}>{overdueFollowupsCount} Overdue</Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.kpiTileFooter}>
-                <Text style={[styles.kpiFootText, followups.length === 0 ? { color: '#057A55', fontWeight: '700' } : {}]}>
-                  {followups.length === 0 ? 'All completed ✓' : 'Due for attention'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Today's Tasks Section */}
-        <View style={styles.sectionHeaderRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="checkbox-outline" size={16} color={themeTokens.colors.primaryDark} />
-            <Text style={styles.sectionTitle}>Today&apos;s Tasks ({todayTasks.length})</Text>
-          </View>
-          <TouchableOpacity onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}>
-            <Text style={styles.viewScheduleLink}>All Tasks →</Text>
-          </TouchableOpacity>
-        </View>
-
-        {todayTasks.length === 0 ? (
-          <View style={styles.completedCard}>
-            <View style={styles.completedCardContent}>
-              <View style={styles.completedIconCircle}>
-                <Ionicons name="checkmark-done" size={20} color="#057A55" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.completedCardTitle}>No pending tasks for today</Text>
-                <Text style={styles.completedCardSub}>All tasks scheduled for today are completed!</Text>
-              </View>
-            </View>
-          </View>
-        ) : (
-          todayTasks.map((task) => {
-            const priColor =
-              task.priority === 'urgent'
-                ? '#DC2626'
-                : task.priority === 'high'
-                ? '#D97706'
-                : task.priority === 'medium'
-                ? '#1D4ED8'
-                : '#64748B';
-            return (
-              <TouchableOpacity
-                key={task.task_id || task.id}
-                style={styles.visitItemCard}
-                onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
-                activeOpacity={0.88}
-              >
-                <View style={styles.visitItemTop}>
-                  <View style={[styles.timeTag, { backgroundColor: `${priColor}18` }]}>
-                    <Text style={[styles.timeTagText, { color: priColor }]}>
-                      {(task.priority || 'MEDIUM').toUpperCase()}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.visitItemClient} numberOfLines={1}>{task.title}</Text>
-                    <Text style={styles.visitItemSub} numberOfLines={1}>
-                      {task.target_client_name
-                        ? `Client: ${task.target_client_name}`
-                        : task.property_id
-                        ? `Property #${task.property_id}`
-                        : task.task_type?.replace(/_/g, ' ').toUpperCase() || 'TASK'}
-                    </Text>
-                  </View>
-                  <Badge
-                    label={task.status.replace(/_/g, ' ').toUpperCase()}
-                    variant={task.status === 'in_progress' ? 'primary' : 'warning'}
-                  />
-                </View>
-
-                {task.instructions ? (
-                  <Text style={styles.followupNotes} numberOfLines={2}>
-                    {task.instructions}
-                  </Text>
-                ) : null}
-
-                <View style={styles.visitItemBottom}>
-                  <Text style={styles.phoneText}>
-                    {task.due_at ? `Due ${formatDateTime(task.due_at)}` : `Assigned ${formatTime(task.created_at)}`}
-                  </Text>
-                  <View style={styles.tapToViewPill}>
-                    <Text style={styles.tapToViewPillText}>Open Tasks →</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            );
-          })
-        )}
-
-        {/* Previous Pending Tasks Section (Carried-over / Overdue) */}
+        {/* Overdue Tasks (Stitch Hairline-Divided Container) */}
         {previousPendingTasks.length > 0 && (
-          <>
-            <View style={[styles.sectionHeaderRow, { marginTop: 18 }]}>
+          <View style={{ marginBottom: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
-                <Text style={[styles.sectionTitle, { color: '#991B1B' }]}>
-                  Previous Pending Tasks ({previousPendingTasks.length})
-                </Text>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#DC2626' }} />
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Overdue tasks</Text>
               </View>
-              <TouchableOpacity onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}>
-                <Text style={[styles.viewScheduleLink, { color: '#DC2626' }]}>Resolve →</Text>
-              </TouchableOpacity>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#DC2626' }}>{previousPendingTasks.length}</Text>
             </View>
-
-            {previousPendingTasks.map((task) => (
-              <TouchableOpacity
-                key={task.task_id || task.id}
-                style={[styles.followupItemCard, { borderColor: '#FECACA', backgroundColor: '#FFFDFD' }]}
-                onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
-                activeOpacity={0.88}
-              >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
+              {previousPendingTasks.map((task, idx) => (
+                <TouchableOpacity
+                  key={task.task_id || task.id}
+                  onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
+                  style={{
+                    padding: 14,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    borderBottomWidth: idx < previousPendingTasks.length - 1 ? 1 : 0,
+                    borderBottomColor: '#E2E8F0',
+                  }}
+                >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.followupName} numberOfLines={1}>{task.title}</Text>
-                  </View>
-                  <View style={styles.overdueMiniPill}>
-                    <Text style={styles.overdueMiniPillText}>PREVIOUS PENDING</Text>
-                  </View>
-                </View>
-
-                {task.target_client_name || task.property_id ? (
-                  <Text style={styles.followupEnquiry} numberOfLines={1}>
-                    {task.target_client_name ? `Client: ${task.target_client_name}` : ''}
-                    {task.target_client_name && task.property_id ? ' • ' : ''}
-                    {task.property_id ? `Property #${task.property_id}` : ''}
-                  </Text>
-                ) : null}
-
-                {task.instructions ? (
-                  <Text style={styles.followupNotes} numberOfLines={2}>
-                    {task.instructions}
-                  </Text>
-                ) : null}
-
-                <View style={styles.followupCardFooterRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Ionicons name="time-outline" size={11} color="#DC2626" />
-                    <Text style={[styles.followupFooterDate, { color: '#991B1B' }]}>
-                      {task.due_at ? `Due ${formatDateTime(task.due_at)}` : `Created ${formatDateTime(task.created_at)}`}
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>{task.title}</Text>
+                    <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+                      {task.target_client_name ? `${task.target_client_name} · ` : ''}
+                      {task.due_at ? `Due ${formatDateTime(task.due_at)}` : 'Pending'}
                     </Text>
                   </View>
-                  <View style={[styles.tapToViewPill, { backgroundColor: '#FEE2E2' }]}>
-                    <Text style={[styles.tapToViewPillText, { color: '#991B1B' }]}>Complete Task →</Text>
+                  <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: '#FEE2E2' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>Review</Text>
                   </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
         )}
+
+        {/* Today's Tasks (Stitch Hairline-Divided Container) */}
+        <View style={{ marginBottom: 24 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Today&apos;s tasks</Text>
+            <TouchableOpacity onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#2563EB' }}>{todayTasks.length} items · View all →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
+            {todayTasks.length === 0 ? (
+              <View style={{ padding: 18, alignItems: 'center' }}>
+                <Text style={{ fontSize: 13, color: '#64748B' }}>No pending tasks for today.</Text>
+              </View>
+            ) : (
+              todayTasks.map((task, idx) => (
+                <TouchableOpacity
+                  key={task.task_id || task.id}
+                  onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
+                  style={{
+                    padding: 14,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    borderBottomWidth: idx < todayTasks.length - 1 ? 1 : 0,
+                    borderBottomColor: '#E2E8F0',
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>{task.title}</Text>
+                    <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+                      {task.target_client_name || task.instructions || 'Action item'}
+                    </Text>
+                  </View>
+                  <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#2563EB' }}>Open</Text>
+                  </View>
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        </View>
       </ScrollView>
 
       {/* Customer 360 Panoramic Dossier Modal */}
