@@ -706,16 +706,16 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             activeOpacity={0.8}
           >
             <Ionicons
-              name="trophy"
+              name="checkmark-done"
               size={13}
-              color={activeTab === 'completed' ? '#FFFFFF' : '#1D4ED8'}
+              color={activeTab === 'completed' ? '#FFFFFF' : '#2563EB'}
               style={{ marginRight: 4 }}
             />
             <Text
               style={[styles.segmentBtnText, activeTab === 'completed' && styles.segmentBtnTextActive]}
               numberOfLines={1}
             >
-              Completed & Booked
+              Completed
             </Text>
           </TouchableOpacity>
 
@@ -2487,27 +2487,25 @@ const styles = StyleSheet.create({
   segmentBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 12,
     backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   segmentBtnActive: {
-    backgroundColor: themeTokens.colors.primaryDark,
-    shadowColor: 'transparent',
-    shadowOpacity: 0,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 0,
-    elevation: 0,
+    backgroundColor: '#2563EB',
+    borderColor: '#2563EB',
   },
   segmentBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#1D4ED8',
+    color: '#0F172A',
   },
   segmentBtnTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   assignedBadge: {
     flexDirection: 'row',
@@ -2873,17 +2871,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   visitCard: {
-    backgroundColor: themeTokens.colors.surface,
-    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
     padding: 14,
     marginBottom: 12,
-    shadowColor: 'transparent',
-    shadowOpacity: 0,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 0,
-    elevation: 0,
   },
   visitHeaderRow: {
     flexDirection: 'row',
