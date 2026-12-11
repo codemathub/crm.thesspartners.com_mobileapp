@@ -555,21 +555,23 @@ export default function App() {
           <Text style={[styles.navLabel, activeTab === 'Home' && styles.navLabelActive]}>Home</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setActiveTab('Inventory')}
-          activeOpacity={0.88}
-          accessibilityRole="tab"
-        >
-          <View style={[styles.navIconPill, activeTab === 'Inventory' && styles.navIconPillActive]}>
-            <Ionicons
-              name={activeTab === 'Inventory' ? 'business' : 'business-outline'}
-              size={19}
-              color={activeTab === 'Inventory' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
-            />
-          </View>
-          <Text style={[styles.navLabel, activeTab === 'Inventory' && styles.navLabelActive]}>Inventory</Text>
-        </TouchableOpacity>
+        {currentUser?.role !== 'field_executive' && (
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('Inventory')}
+            activeOpacity={0.88}
+            accessibilityRole="tab"
+          >
+            <View style={[styles.navIconPill, activeTab === 'Inventory' && styles.navIconPillActive]}>
+              <Ionicons
+                name={activeTab === 'Inventory' ? 'business' : 'business-outline'}
+                size={19}
+                color={activeTab === 'Inventory' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
+              />
+            </View>
+            <Text style={[styles.navLabel, activeTab === 'Inventory' && styles.navLabelActive]}>Inventory</Text>
+          </TouchableOpacity>
+        )}
 
         {currentUser?.role !== 'field_executive' && (
           <TouchableOpacity

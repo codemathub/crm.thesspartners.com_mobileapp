@@ -27,7 +27,6 @@ import {
   authenticateWithBiometrics,
   BiometricCapabilities,
 } from '../services/biometrics';
-import { QuickActionFAB } from '../components/QuickActionFAB';
 import { DealsPipelineScreen } from './DealsPipelineScreen';
 import { MeetingsScreen } from './MeetingsScreen';
 
@@ -1007,16 +1006,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         </Modal>
       )}
       </ScrollView>
-
-      {/* Floating Action Button (+ Property, + Enquiry, + Visit) */}
-      <QuickActionFAB
-        userRole={userRole}
-        onOpenQuickAction={
-          onOpenQuickAction ||
-          ((act) => onNavigateTab(act === 'ADD_PROPERTY' ? 'Inventory' : act === 'ADD_ENQUIRY' ? 'Enquiries' : 'Schedule'))
-        }
-        bottomOffset={20}
-      />
 
       <Modal visible={activeModal === 'DEALS'} animationType="slide">
         <DealsPipelineScreen onClose={() => setActiveModal(null)} />

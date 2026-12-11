@@ -19,7 +19,6 @@ import { mobileApi, MobileVisit, MobileFollowUp, MobileTask } from '../services/
 import { CustomerDetailScreen } from './CustomerDetailScreen';
 import { parseUtcDate, formatTime, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder } from '../services/notifications';
-import { QuickActionFAB } from '../components/QuickActionFAB';
 
 interface HomeScreenProps {
   currentUser?: any;
@@ -207,59 +206,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Enquiries</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Inventory')}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: '#2563EB' }}>{availableProps}</Text>
-              <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Units</Text>
-            </TouchableOpacity>
+            {!isFieldSales && (
+              <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Inventory')}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#2563EB' }}>{availableProps}</Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Units</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: !isFieldSales ? 1 : 0, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Schedule')}>
               <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>{todayVisits.length}</Text>
               <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Visits</Text>
             </TouchableOpacity>
             {!isFieldSales && (
-              <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More'))}>
+              <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => onNavigateTab('Schedule', 'followups')}>
                 <Text style={{ fontSize: 18, fontWeight: '800', color: '#D97706' }}>{followups.length}</Text>
                 <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Callbacks</Text>
               </TouchableOpacity>
             )}
           </View>
         </View>
-
-        {/* Clean Role-Gated Action Row */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 18 }}>
-          {isSuperOrAdmin && (
-            <>
-              <TouchableOpacity style={styles.quickActionPill} onPress={() => onOpenQuickAction('ADD_PROPERTY')} activeOpacity={0.9}>
-                <Ionicons name="home-outline" size={15} color="#1D4ED8" />
-                <Text style={styles.quickActionPillText}>+ Property</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.quickActionPill} onPress={() => onOpenQuickAction('ADD_ENQUIRY')} activeOpacity={0.9}>
-                <Ionicons name="person-add-outline" size={15} color="#1D4ED8" />
-                <Text style={styles.quickActionPillText}>+ Enquiry</Text>
-              </TouchableOpacity>
-            </>
-          )}
-          {!isFieldSales ? (
-            <>
-              <TouchableOpacity style={styles.quickActionPill} onPress={() => onOpenQuickAction('SCHEDULE_VISIT')} activeOpacity={0.9}>
-                <Ionicons name="calendar-outline" size={15} color="#1D4ED8" />
-                <Text style={styles.quickActionPillText}>+ Visit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.quickActionPill} onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More'))} activeOpacity={0.9}>
-                <Ionicons name="people-outline" size={15} color="#1D4ED8" />
-                <Text style={styles.quickActionPillText}>Meetings</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.quickActionPill} onPress={() => onNavigateTab('Schedule', 'followups')} activeOpacity={0.9}>
-                <Ionicons name="call-outline" size={15} color="#1D4ED8" />
-                <Text style={styles.quickActionPillText}>Follow-ups</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <TouchableOpacity style={styles.quickActionPill} onPress={() => onNavigateTab('Schedule', 'today')} activeOpacity={0.9}>
-              <Ionicons name="walk-outline" size={15} color="#1D4ED8" />
-              <Text style={styles.quickActionPillText}>My Visits</Text>
-            </TouchableOpacity>
-          )}
-        </ScrollView>
 
         {/* Overdue Tasks (Stitch Hairline-Divided Container) */}
         {previousPendingTasks.length > 0 && (
@@ -363,8 +327,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </Modal>
       )}
 
-      {/* Floating Action Button (+ Property, + Enquiry, + Visit) */}
-      <QuickActionFAB userRole={userRole} onOpenQuickAction={onOpenQuickAction} bottomOffset={20} />
     </View>
   );
 };
