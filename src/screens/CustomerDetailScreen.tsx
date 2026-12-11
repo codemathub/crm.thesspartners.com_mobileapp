@@ -623,6 +623,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </Text>
         </TouchableOpacity>
 
+        {/* Matches disabled per request
         <TouchableOpacity
           style={[styles.kpiCard, activeTab === 'matches' && styles.kpiCardActive]}
           onPress={() => setActiveTab('matches')}
@@ -635,6 +636,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             Matched
           </Text>
         </TouchableOpacity>
+        */}
       </View>
 
       {/* Navigation Tabs (Scrollable 5 Tabs) */}
@@ -686,6 +688,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </Text>
           </TouchableOpacity>
 
+          {/* Matches tab disabled per request
           <TouchableOpacity
             style={[styles.tabItem, activeTab === 'matches' && styles.activeTabItem]}
             onPress={() => setActiveTab('matches')}
@@ -699,6 +702,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               Matches ({matched_properties.length})
             </Text>
           </TouchableOpacity>
+          */}
 
           <TouchableOpacity
             style={[styles.tabItem, activeTab === 'timeline' && styles.activeTabItem]}
