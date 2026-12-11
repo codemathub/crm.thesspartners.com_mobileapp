@@ -38,7 +38,7 @@ import {
 } from './src/services/notifications';
 import { mobileApi } from './src/services/api';
 
-export type TabType = 'Home' | 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More';
+export type TabType = 'Home' | 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'Meetings' | 'More';
 
 // Global notification deduplication cache across screen transitions
 const globalSeenNotifIds = new Set<string>();
@@ -48,7 +48,7 @@ export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<TabType>('Home');
-  const [visitsInitialTab, setVisitsInitialTab] = useState<'today' | 'followups' | 'claim' | 'all'>('today');
+  const [visitsInitialTab, setVisitsInitialTab] = useState<'today' | 'followups' | 'claim' | 'all' | 'history'>('today');
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [tasksModalVisible, setTasksModalVisible] = useState(false);
@@ -82,6 +82,8 @@ export default function App() {
         setVisitsInitialTab('followups');
       } else if (subTab === 'claim') {
         setVisitsInitialTab('claim');
+      } else if (subTab === 'history') {
+        setVisitsInitialTab('history');
       } else if (subTab === 'all') {
         setVisitsInitialTab('all');
       } else {
@@ -427,6 +429,8 @@ export default function App() {
             onClearInitialVisitId={() => setTargetVisitId(null)}
           />
         );
+      case 'Meetings':
+        return <MeetingsScreen />;
       case 'More':
         return (
           <MoreScreen
@@ -537,7 +541,7 @@ export default function App() {
       {/* Main Content Body */}
       <View style={styles.body}>{renderActiveScreen()}</View>
 
-      {/* Bottom Tab Bar matching Stitch Visual Theme */}
+      {/* Role-Specific Stitch Bottom Tab Bar */}
       <View style={styles.bottomNav}>
         <TouchableOpacity
           style={styles.navItem}
@@ -555,7 +559,7 @@ export default function App() {
           <Text style={[styles.navLabel, activeTab === 'Home' && styles.navLabelActive]}>Home</Text>
         </TouchableOpacity>
 
-        {currentUser?.role !== 'field_executive' && (
+        {(currentUser?.role === 'super_admin' || currentUser?.role === 'admin') && (
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => setActiveTab('Inventory')}
@@ -593,19 +597,60 @@ export default function App() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => setActiveTab('Schedule')}
+          onPress={() => {
+            if (currentUser?.role === 'field_executive') setVisitsInitialTab('today');
+            setActiveTab('Schedule');
+          }}
           activeOpacity={0.88}
           accessibilityRole="tab"
         >
-          <View style={[styles.navIconPill, (activeTab === 'Schedule' || activeTab === 'Visits') && styles.navIconPillActive]}>
+          <View style={[styles.navIconPill, (activeTab === 'Schedule' || activeTab === 'Visits') && visitsInitialTab !== 'history' && styles.navIconPillActive]}>
             <Ionicons
-              name={(activeTab === 'Schedule' || activeTab === 'Visits') ? 'calendar' : 'calendar-outline'}
+              name={(activeTab === 'Schedule' || activeTab === 'Visits') && visitsInitialTab !== 'history' ? 'calendar' : 'calendar-outline'}
               size={19}
-              color={(activeTab === 'Schedule' || activeTab === 'Visits') ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
+              color={(activeTab === 'Schedule' || activeTab === 'Visits') && visitsInitialTab !== 'history' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
             />
           </View>
-          <Text style={[styles.navLabel, (activeTab === 'Schedule' || activeTab === 'Visits') && styles.navLabelActive]}>Schedule</Text>
+          <Text style={[styles.navLabel, (activeTab === 'Schedule' || activeTab === 'Visits') && visitsInitialTab !== 'history' && styles.navLabelActive]}>
+            {currentUser?.role === 'field_executive' ? 'My Visits' : 'Visits'}
+          </Text>
         </TouchableOpacity>
+
+        {currentUser?.role === 'field_executive' && (
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => handleNavigateTab('Schedule', 'history')}
+            activeOpacity={0.88}
+            accessibilityRole="tab"
+          >
+            <View style={[styles.navIconPill, activeTab === 'Schedule' && visitsInitialTab === 'history' && styles.navIconPillActive]}>
+              <Ionicons
+                name="time-outline"
+                size={19}
+                color={activeTab === 'Schedule' && visitsInitialTab === 'history' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
+              />
+            </View>
+            <Text style={[styles.navLabel, activeTab === 'Schedule' && visitsInitialTab === 'history' && styles.navLabelActive]}>History</Text>
+          </TouchableOpacity>
+        )}
+
+        {currentUser?.role === 'executive' && (
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={() => setActiveTab('Meetings')}
+            activeOpacity={0.88}
+            accessibilityRole="tab"
+          >
+            <View style={[styles.navIconPill, activeTab === 'Meetings' && styles.navIconPillActive]}>
+              <Ionicons
+                name={activeTab === 'Meetings' ? 'briefcase' : 'briefcase-outline'}
+                size={19}
+                color={activeTab === 'Meetings' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
+              />
+            </View>
+            <Text style={[styles.navLabel, activeTab === 'Meetings' && styles.navLabelActive]}>Meetings</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={styles.navItem}
@@ -615,12 +660,14 @@ export default function App() {
         >
           <View style={[styles.navIconPill, activeTab === 'More' && styles.navIconPillActive]}>
             <Ionicons
-              name="menu-outline"
+              name={currentUser?.role === 'field_executive' ? 'person-outline' : 'menu-outline'}
               size={19}
               color={activeTab === 'More' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
             />
           </View>
-          <Text style={[styles.navLabel, activeTab === 'More' && styles.navLabelActive]}>More</Text>
+          <Text style={[styles.navLabel, activeTab === 'More' && styles.navLabelActive]}>
+            {currentUser?.role === 'field_executive' ? 'Profile' : 'More'}
+          </Text>
         </TouchableOpacity>
       </View>
 

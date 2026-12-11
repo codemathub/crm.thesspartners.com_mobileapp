@@ -421,6 +421,22 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       </View>
 
       <View style={styles.menuGroupCard}>
+        {userRole === 'executive' && (
+          <TouchableOpacity
+            style={styles.menuItemRow}
+            onPress={() => onNavigateTab('Inventory')}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+              <Ionicons name="business" size={18} color="#2563EB" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuTitle}>Inventory Directory</Text>
+              <Text style={styles.menuSubtitle}>Read-only property list & verification checklist</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+        )}
         {/* Item 1: Follow-ups */}
         {userRole !== 'field_executive' && (
           <TouchableOpacity

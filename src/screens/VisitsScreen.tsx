@@ -31,7 +31,7 @@ const safeLocale = (val: any): string => {
 };
 
 interface VisitsScreenProps {
-  initialTab?: 'all' | 'today' | 'completed' | 'followups' | 'claim';
+  initialTab?: 'all' | 'today' | 'completed' | 'history' | 'followups' | 'claim';
   initialAction?: string;
   onActionHandled?: () => void;
   onScheduleVisit?: () => void;
