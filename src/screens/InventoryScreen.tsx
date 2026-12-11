@@ -625,7 +625,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                         {is15Day && (
                           <View style={[styles.statusBadge, { backgroundColor: '#FEF3C7' }]}>
                             <Text style={[styles.statusBadgeText, { color: '#D97706' }]}>
-                              {(item as any).agreement_signed ? 'Top Priority · 15D' : '15-Day Policy'}
+                              {(item as any).policy_agreement_signed || (item as any).priority_status === 'top_priority'
+                                ? 'Top Priority · 15D'
+                                : '15-Day Policy'}
                             </Text>
                           </View>
                         )}
