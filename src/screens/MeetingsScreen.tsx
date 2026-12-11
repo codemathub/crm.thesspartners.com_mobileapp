@@ -108,10 +108,14 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Meetings Schedule</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>Meetings</Text>
+          <Text style={styles.headerSub}>One active meeting per Property + Customer</Text>
+        </View>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           <TouchableOpacity style={styles.addBtn} onPress={() => setScheduleOpen(true)}>
-            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>+ Meeting</Text>
+            <Ionicons name="add" size={16} color="#FFFFFF" />
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Schedule</Text>
           </TouchableOpacity>
           {onClose && (
             <TouchableOpacity onPress={onClose}>
@@ -121,22 +125,24 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50, backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8 }}>
-        {[
-          { id: 'all', label: 'All' },
-          { id: 'scheduled', label: 'Scheduled' },
-          { id: 'deal_closed', label: 'Deal Closed' },
-          { id: 'meeting_fail', label: 'Failed' },
-        ].map((t) => (
-          <TouchableOpacity
-            key={t.id}
-            style={[styles.filterPill, statusFilter === t.id && styles.filterPillActive]}
-            onPress={() => setStatusFilter(t.id)}
-          >
-            <Text style={[styles.filterText, statusFilter === t.id && styles.filterTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <View style={styles.tabWrap}>
+        <View style={styles.tabBar}>
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'scheduled', label: 'Active' },
+            { id: 'deal_closed', label: 'Deal Close' },
+            { id: 'meeting_fail', label: 'Failed' },
+          ].map((t) => (
+            <TouchableOpacity
+              key={t.id}
+              style={[styles.filterPill, statusFilter === t.id && styles.filterPillActive]}
+              onPress={() => setStatusFilter(t.id)}
+            >
+              <Text style={[styles.filterText, statusFilter === t.id && styles.filterTextActive]}>{t.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
 
       {loading ? (
         <ActivityIndicator size="large" color="#1D4ED8" style={{ marginTop: 40 }} />
@@ -265,13 +271,16 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderColor: '#E2E8F0' },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0F172A', marginBottom: 6 },
-  addBtn: { backgroundColor: '#1D4ED8', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
-  filterPill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 99, borderWidth: 1, borderColor: '#CBD5E1', marginRight: 8, height: 32, justifyContent: 'center' },
-  filterPillActive: { backgroundColor: '#0F172A', borderColor: '#0F172A' },
-  filterText: { fontSize: 12, fontWeight: '600', color: '#475569' },
-  filterTextActive: { color: '#fff' },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' },
+  headerTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 },
+  headerSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#2563EB', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  tabWrap: { backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  tabBar: { flexDirection: 'row', backgroundColor: '#F1F5F9', padding: 4, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 4 },
+  filterPill: { flex: 1, paddingVertical: 7, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  filterPillActive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  filterText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  filterTextActive: { color: '#0F172A', fontWeight: '700' },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   idText: { fontWeight: '700', color: '#1D4ED8', fontSize: 13 },
   statusText: { fontWeight: '700', color: '#0F172A', fontSize: 11 },

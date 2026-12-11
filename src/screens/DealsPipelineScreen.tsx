@@ -146,7 +146,10 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Deals Pipeline</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>Deals Pipeline</Text>
+          <Text style={styles.headerSub}>1. Token ✓ → 2. Closing Docs → 3. Closed Deal</Text>
+        </View>
         {onClose && (
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
             <Ionicons name="close" size={22} color="#0F172A" />
@@ -154,19 +157,21 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
         )}
       </View>
 
-      <View style={styles.tabRow}>
-        <TouchableOpacity
-          style={[styles.tabBtn, stage === 'closing' && styles.tabBtnActive]}
-          onPress={() => setStage('closing')}
-        >
-          <Text style={[styles.tabText, stage === 'closing' && styles.tabTextActive]}>Closing Deals</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabBtn, stage === 'closed' && styles.tabBtnActive]}
-          onPress={() => setStage('closed')}
-        >
-          <Text style={[styles.tabText, stage === 'closed' && styles.tabTextActive]}>Closed Deals</Text>
-        </TouchableOpacity>
+      <View style={styles.tabWrap}>
+        <View style={styles.tabRow}>
+          <TouchableOpacity
+            style={[styles.tabBtn, stage === 'closing' && styles.tabBtnActive]}
+            onPress={() => setStage('closing')}
+          >
+            <Text style={[styles.tabText, stage === 'closing' && styles.tabTextActive]}>Closing Deals</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, stage === 'closed' && styles.tabBtnActive]}
+            onPress={() => setStage('closed')}
+          >
+            <Text style={[styles.tabText, stage === 'closed' && styles.tabTextActive]}>Closed Deals</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.searchBox}>
@@ -318,17 +323,19 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderColor: '#E2E8F0' },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  headerTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 },
+  headerSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
   closeBtn: { padding: 4 },
-  tabRow: { flexDirection: 'row', padding: 12, gap: 8, backgroundColor: '#fff' },
-  tabBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', alignItems: 'center' },
-  tabBtnActive: { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' },
-  tabText: { fontSize: 13, fontWeight: '600', color: '#475569' },
-  tabTextActive: { color: '#fff' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', margin: 12, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
-  searchInput: { flex: 1, paddingVertical: 8, paddingLeft: 8, fontSize: 13 },
+  tabWrap: { backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  tabRow: { flexDirection: 'row', padding: 4, gap: 4, backgroundColor: '#F1F5F9', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' },
+  tabBtn: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
+  tabBtnActive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  tabText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
+  tabTextActive: { color: '#0F172A', fontWeight: '700' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F1F5F9', marginHorizontal: 16, marginTop: 12, marginBottom: 4, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' },
+  searchInput: { flex: 1, paddingVertical: 9, paddingLeft: 8, fontSize: 13, color: '#0F172A' },
   emptyText: { textAlign: 'center', color: '#64748B', marginTop: 40 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   dealId: { fontWeight: '700', color: '#1D4ED8', fontSize: 14 },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 },
