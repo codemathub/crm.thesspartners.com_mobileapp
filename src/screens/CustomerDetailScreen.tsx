@@ -208,6 +208,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
   // Schedule Site Visit Modal State
   const [scheduleModalVisible, setScheduleModalVisible] = useState(false);
+
+  // Schedule Meeting Modal State (when Visit Outcome = Interested)
+  const [meetingModalVisit, setMeetingModalVisit] = useState<any | null>(null);
+  const [meetingDate, setMeetingDate] = useState('');
+  const [meetingNotes, setMeetingNotes] = useState('');
+  const [savingMeeting, setSavingMeeting] = useState(false);
   const [scheduleTargetProp, setScheduleTargetProp] = useState<any>(null);
   const [scheduleSelectedEnquiryId, setScheduleSelectedEnquiryId] = useState('');
   const [scheduleDate, setScheduleDate] = useState('');
@@ -946,13 +952,37 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
                     {/* Actions */}
                     <View style={styles.visitCardFooter}>
-                      <TouchableOpacity
-                        style={styles.visitFooterBtn}
-                        onPress={() => openScheduleVisitModal(undefined, enquiries[0])}
-                      >
-                        <Ionicons name="repeat" size={13} color={themeTokens.colors.primaryDark} />
-                        <Text style={styles.visitFooterBtnText}>Schedule Another Showing</Text>
-                      </TouchableOpacity>
+                      {(() => {
+                        const outTxt = String(v.outcome || '').toLowerCase();
+                        const isInterested =
+                          isCompleted &&
+                          (outTxt.includes('interested') || outTxt.includes('meeting')) &&
+                          !outTxt.includes('not interested');
+                        if (isInterested) {
+                          return (
+                            <TouchableOpacity
+                              style={[styles.visitFooterBtn, { backgroundColor: '#DCFCE7', borderColor: '#16A34A' }]}
+                              onPress={() => {
+                                setMeetingModalVisit(v);
+                                setMeetingDate('');
+                                setMeetingNotes(`Follow-up from Visit ${v.visit_id}`);
+                              }}
+                            >
+                              <Ionicons name="people" size={14} color="#15803D" />
+                              <Text style={[styles.visitFooterBtnText, { color: '#15803D' }]}>Schedule Meeting</Text>
+                            </TouchableOpacity>
+                          );
+                        }
+                        return (
+                          <TouchableOpacity
+                            style={styles.visitFooterBtn}
+                            onPress={() => openScheduleVisitModal(undefined, enquiries[0])}
+                          >
+                            <Ionicons name="repeat" size={13} color={themeTokens.colors.primaryDark} />
+                            <Text style={styles.visitFooterBtnText}>Schedule Another Showing</Text>
+                          </TouchableOpacity>
+                        );
+                      })()}
                     </View>
                   </View>
                 );
@@ -1699,6 +1729,72 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         </View>
       </KeyboardAvoidingView>
       </Modal>
+
+      {/* Schedule Meeting Modal (when Visit Outcome = Interested) */}
+      {meetingModalVisit && (
+        <Modal visible={Boolean(meetingModalVisit)} animationType="slide" transparent>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxHeight: '80%' }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Schedule Meeting</Text>
+                  <TouchableOpacity onPress={() => setMeetingModalVisit(null)}>
+                    <Ionicons name="close" size={22} color="#64748B" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>
+                  Enquiry: #{meetingModalVisit.enquiry_id} • Property: {meetingModalVisit.property_society || meetingModalVisit.property_id || 'OTHER'}
+                </Text>
+                <DateTimePickerField
+                  mode="datetime"
+                  label="Meeting Date & Time *"
+                  value={meetingDate}
+                  onChangeValue={setMeetingDate}
+                  placeholder="Select meeting date & time..."
+                />
+                <Text style={styles.formLabel}>Meeting Notes</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 74, textAlignVertical: 'top' }]}
+                  placeholder="Agenda, owner availability, negotiation notes..."
+                  value={meetingNotes}
+                  onChangeText={setMeetingNotes}
+                  multiline
+                />
+                <TouchableOpacity
+                  style={[styles.modalSubmitBtn, (savingMeeting || !meetingDate) && { opacity: 0.6 }]}
+                  disabled={savingMeeting || !meetingDate}
+                  onPress={async () => {
+                    if (!meetingDate) return;
+                    setSavingMeeting(true);
+                    try {
+                      await mobileApi.scheduleMeeting({
+                        enquiry_id: meetingModalVisit.enquiry_id,
+                        property_id: meetingModalVisit.property_id || 'OTHER',
+                        scheduled_at: meetingDate,
+                        visit_id: meetingModalVisit.visit_id,
+                        notes: meetingNotes.trim() || undefined,
+                      });
+                      setMeetingModalVisit(null);
+                      Alert.alert('Success', 'Meeting scheduled successfully.');
+                      await fetchDossier();
+                    } catch (e: any) {
+                      Alert.alert('Cannot Schedule Meeting', e?.message || 'Failed to schedule meeting.');
+                    } finally {
+                      setSavingMeeting(false);
+                    }
+                  }}
+                >
+                  {savingMeeting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.modalSubmitBtnText}>Confirm Meeting</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
 
       {/* MODAL 4: FULL ENQUIRY DETAIL & TIMELINE MODAL (100% Identical to Enquiries Screen) */}
       {selectedEnquiry && (

@@ -609,14 +609,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   <View
                     style={[
                       styles.badgePillSmall,
-                      { backgroundColor: sug.badge.toUpperCase() === 'HOT' ? '#FDE8E8' : '#EFF6FF' },
+                      { backgroundColor: (sug.badge.toUpperCase() === 'HOT' || sug.badge.toUpperCase() === 'IMMEDIATE') ? '#FDE8E8' : '#EFF6FF' },
                     ]}
                   >
                     <Text
                       style={{
                         fontSize: 9,
                         fontWeight: '700',
-                        color: sug.badge.toUpperCase() === 'HOT' ? '#9B1C1C' : '#1D4ED8',
+                        color: (sug.badge.toUpperCase() === 'HOT' || sug.badge.toUpperCase() === 'IMMEDIATE') ? '#9B1C1C' : '#1D4ED8',
                       }}
                     >
                       {sug.badge}
