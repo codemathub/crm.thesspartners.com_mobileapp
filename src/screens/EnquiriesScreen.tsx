@@ -67,7 +67,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeChip, setActiveChip] = useState<'All' | 'New' | 'Follow-up' | 'Visit Scheduled' | 'Hot' | 'History'>('All');
+  const [activeChip, setActiveChip] = useState<'All' | 'Unclaimed' | 'New' | 'Follow-up' | 'Visit Scheduled' | 'Hot' | 'History'>('All');
 
   // Live Autocomplete Suggestions
   const [liveSuggestions, setLiveSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -484,13 +484,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   };
 
   // Group enquiries by customer and sort
-  const groupedCustomers = customers.map((c) => {
-    const custEnquiries = enquiries.filter((e) => e.customer_id === c.customer_id);
-    return {
-      ...c,
-      enquiriesList: custEnquiries,
-    };
-  });
+  const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && e.status !== 'aborted' && e.status !== 'deal_closed').length;
+  const groupedCustomers = customers
+    .map((c) => {
+      const custEnquiries = enquiries.filter((e: any) => {
+        if (e.customer_id !== c.customer_id) return false;
+        if (activeChip === 'Unclaimed') return !e.claimed_by && !e.assigned_to && e.status !== 'aborted' && e.status !== 'deal_closed';
+        return true;
+      });
+      return {
+        ...c,
+        enquiriesList: custEnquiries,
+      };
+    })
+    .filter((c) => (activeChip === 'Unclaimed' ? c.enquiriesList.length > 0 : true));
 
   if (sortBy === 'name_asc') {
     groupedCustomers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -637,6 +644,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
             { id: 'All', label: `Active (${customers.length})` },
+            { id: 'Unclaimed', label: `Unclaimed Pool (${unclaimedCount})` },
             { id: 'New', label: 'New' },
             { id: 'Follow-up', label: 'Follow-up' },
             { id: 'Visit Scheduled', label: 'Visit Scheduled' },
@@ -803,9 +811,26 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                             <Text style={styles.enquiryBudgetText}>
                               💵 Budget: ₹{(enq.budget_min || 0) / 1000}k - ₹{(enq.budget_max || 0) / 1000}k/mo
                             </Text>
-                            <Text style={styles.enquiryUpdatedText}>
-                              🕒 {enq.created_at ? formatDateTime(enq.created_at) : 'Active'}
-                            </Text>
+                            {!(enq as any).claimed_by && !(enq as any).assigned_to && enq.status !== 'aborted' && enq.status !== 'deal_closed' ? (
+                              <TouchableOpacity
+                                style={{ backgroundColor: '#2563EB', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                                onPress={async () => {
+                                  try {
+                                    await mobileApi.claimEnquiry(enq.enquiry_id);
+                                    Alert.alert('Lead Claimed', `Enquiry #${enq.enquiry_id} is now locked to you.`);
+                                    fetchDirectory();
+                                  } catch (err: any) {
+                                    Alert.alert('Cannot Claim', err?.message || 'Failed to claim lead.');
+                                  }
+                                }}
+                              >
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Claim & Lock</Text>
+                              </TouchableOpacity>
+                            ) : (
+                              <Text style={styles.enquiryUpdatedText}>
+                                🕒 {enq.created_at ? formatDateTime(enq.created_at) : 'Active'}
+                              </Text>
+                            )}
                           </View>
                         </TouchableOpacity>
                       ))
