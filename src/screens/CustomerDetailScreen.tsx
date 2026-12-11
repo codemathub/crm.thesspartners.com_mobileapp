@@ -202,7 +202,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [editName, setEditName] = useState('');
   const [editAltPhone, setEditAltPhone] = useState('');
   const [editWaPhone, setEditWaPhone] = useState('');
-  const [editPriority, setEditPriority] = useState<'hot' | 'warm' | 'cold'>('hot');
+  const [editPriority, setEditPriority] = useState<'immediate' | 'urgent' | 'flexible' | 'hot' | 'warm' | 'cold'>('urgent');
   const [editCustType, setEditCustType] = useState<'tenant' | 'buyer' | 'owner' | 'agent'>('tenant');
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -278,7 +278,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         setEditName(res.customer.name);
         setEditAltPhone(res.customer.alternate_phone || '');
         setEditWaPhone(res.customer.whatsapp_phone || '');
-        setEditPriority((res.customer.priority as any) || 'hot');
+        setEditPriority((res.customer.priority as any) || 'urgent');
         setEditCustType((res.customer.customer_type as any) || 'tenant');
       }
     } catch (err: any) {
@@ -534,7 +534,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               {customer.name}
             </Text>
             <View style={[styles.priorityPill, customer.priority === 'hot' ? styles.hotPill : styles.warmPill]}>
-              <Text style={styles.priorityText}>{(customer.priority || 'HOT').toUpperCase()}</Text>
+              <Text style={styles.priorityText}>{(customer.priority || 'URGENT').toUpperCase()}</Text>
             </View>
           </View>
           <Text style={styles.headerSubtitle}>
@@ -1505,13 +1505,13 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 onChangeText={setEditWaPhone}
               />
 
-              <Text style={styles.formLabel}>Priority</Text>
+              <Text style={styles.formLabel}>Urgency to Onboard</Text>
               <View style={styles.transRow}>
-                {(['hot', 'warm', 'cold'] as const).map((p) => (
+                {(['immediate', 'urgent', 'flexible'] as const).map((p) => (
                   <TouchableOpacity
                     key={p}
                     style={[styles.transBtn, editPriority === p && styles.transBtnActive]}
-                    onPress={() => setEditPriority(p)}
+                    onPress={() => setEditPriority(p as any)}
                   >
                     <Text style={[styles.transBtnText, editPriority === p && styles.transBtnTextActive]}>
                       {p.toUpperCase()}
