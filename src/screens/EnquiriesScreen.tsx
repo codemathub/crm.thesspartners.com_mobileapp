@@ -507,27 +507,36 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Search Header matching Stitch Image 2 */}
+      {/* Stitch Enquiries Header */}
       <View style={styles.searchHeader}>
         <View style={styles.headerTitleRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>Customer Directory</Text>
             <Text style={styles.headerSubtitle}>
-              ● {enquiries.length} active customer pipelines & enquiries
+              {enquiries.length} active enquiries · {customers.length} clients
             </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+            {canCreateEnquiry && (
+              <TouchableOpacity
+                style={styles.headerAddBtn}
+                onPress={() => setAddModalVisible(true)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="add" size={16} color="#FFFFFF" />
+                <Text style={styles.headerAddBtnText}>New Lead</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={styles.checkDuplicateHeaderBtn}
               onPress={() => setDuplicateModalVisible(true)}
             >
-              <Ionicons name="copy-outline" size={13} color="#991B1B" />
-              <Text style={styles.checkDuplicateHeaderBtnText}>Check Duplicates</Text>
+              <Ionicons name="copy-outline" size={14} color="#0F172A" />
             </TouchableOpacity>
             <TouchableOpacity
               style={[
                 styles.sortBtn,
-                sortBy !== 'newest' && { backgroundColor: '#EFF6FF', borderColor: '#1D4ED8', borderWidth: 1 },
+                sortBy !== 'newest' && { backgroundColor: '#EFF6FF', borderColor: '#2563EB', borderWidth: 1 },
               ]}
               onPress={() => setSortModalVisible(true)}
               activeOpacity={0.7}
@@ -535,7 +544,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               <Ionicons
                 name="swap-vertical"
                 size={18}
-                color={sortBy !== 'newest' ? '#1D4ED8' : themeTokens.colors.textPrimary}
+                color={sortBy !== 'newest' ? '#2563EB' : themeTokens.colors.textPrimary}
               />
             </TouchableOpacity>
           </View>
@@ -546,16 +555,16 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
           <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search name, phone, #ENQ, location (2-3 chars)..."
+            placeholder="Search customer, phone, #ENQ, society..."
             value={searchQuery}
             onChangeText={handleSearchTextChange}
             onSubmitEditing={fetchDirectory}
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor="#64748B"
           />
-          {searchLoading && <ActivityIndicator size="small" color="#1D4ED8" style={{ marginRight: 4 }} />}
+          {searchLoading && <ActivityIndicator size="small" color="#2563EB" style={{ marginRight: 4 }} />}
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => handleSearchTextChange('')}>
-              <Ionicons name="close-circle" size={16} color="#9CA3AF" />
+              <Ionicons name="close-circle" size={16} color="#64748B" />
             </TouchableOpacity>
           )}
         </View>
@@ -631,7 +640,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             { id: 'New', label: 'New' },
             { id: 'Follow-up', label: 'Follow-up' },
             { id: 'Visit Scheduled', label: 'Visit Scheduled' },
-            { id: 'Hot', label: 'Hot Leads' },
+            { id: 'Hot', label: 'Immediate' },
             { id: 'History', label: 'Closed / History' },
           ].map((chip) => (
             <TouchableOpacity
@@ -647,17 +656,17 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         </ScrollView>
       </View>
 
-      {/* Urgency Legend matching Stitch Image 2 */}
+      {/* Urgency Legend (Immediate / Urgent / Flexible) */}
       <View style={styles.urgencyLegendRow}>
         <Text style={styles.urgencyLabel}>URGENCY:</Text>
         <View style={styles.hotPill}>
-          <Text style={styles.hotPillText}>● Hot Lead</Text>
+          <Text style={styles.hotPillText}>Immediate</Text>
         </View>
         <View style={styles.warmPill}>
-          <Text style={styles.warmPillText}>● Warm</Text>
+          <Text style={styles.warmPillText}>Urgent</Text>
         </View>
         <View style={styles.coldPill}>
-          <Text style={styles.coldPillText}>● Cold</Text>
+          <Text style={styles.coldPillText}>Flexible</Text>
         </View>
       </View>
 
@@ -705,18 +714,22 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                         <View
                           style={[
                             styles.hotBadge,
-                            cust.priority === 'warm' && { backgroundColor: '#FEF3C7' },
-                            cust.priority === 'cold' && { backgroundColor: '#F3F4F6' },
+                            (cust.priority === 'urgent' || cust.priority === 'warm') && { backgroundColor: '#EFF6FF' },
+                            (cust.priority === 'flexible' || cust.priority === 'cold') && { backgroundColor: '#F1F5F9' },
                           ]}
                         >
                           <Text
                             style={[
                               styles.hotBadgeText,
-                              cust.priority === 'warm' && { color: '#92400E' },
-                              cust.priority === 'cold' && { color: '#4B5563' },
+                              (cust.priority === 'urgent' || cust.priority === 'warm') && { color: '#1D4ED8' },
+                              (cust.priority === 'flexible' || cust.priority === 'cold') && { color: '#475569' },
                             ]}
                           >
-                            {cust.priority === 'hot' ? '🔥 Hot' : cust.priority === 'warm' ? '⚡ Warm' : '❄️ Cold'}
+                            {cust.priority === 'immediate' || cust.priority === 'hot'
+                              ? 'Immediate'
+                              : cust.priority === 'urgent' || cust.priority === 'warm'
+                                ? 'Urgent'
+                                : 'Flexible'}
                           </Text>
                         </View>
                       </View>
@@ -846,18 +859,6 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             })
           )}
         </ScrollView>
-      )}
-
-      {/* Floating Action Button: + Add Enquiry (Admin / Super Admin Only) */}
-      {canCreateEnquiry && (
-        <TouchableOpacity
-          style={styles.fabBtn}
-          onPress={() => setAddModalVisible(true)}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="add" size={20} color="#FFFFFF" style={{ marginRight: 4 }} />
-          <Text style={styles.fabBtnText}>Add Enquiry</Text>
-        </TouchableOpacity>
       )}
 
       {/* Modal 1: Add Customer & Enquiry with 100% Options Parity matching Web Super Admin Console */}
@@ -2133,9 +2134,11 @@ const styles = StyleSheet.create({
   },
   searchHeader: {
     backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -2144,30 +2147,49 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
-    color: themeTokens.colors.textPrimary,
+    color: '#0F172A',
+    letterSpacing: -0.3,
   },
   headerSubtitle: {
-    fontSize: 11,
-    color: themeTokens.colors.textSecondary,
+    fontSize: 12,
+    color: '#64748B',
     marginTop: 2,
   },
+  headerAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  headerAddBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
   sortBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: '#F3F4F6',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   searchInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    height: 38,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    height: 42,
   },
   searchInput: {
     flex: 1,
@@ -2267,16 +2289,11 @@ const styles = StyleSheet.create({
   },
   customerCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
     marginBottom: 12,
-    shadowColor: 'transparent',
-    shadowOpacity: 0,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 0,
-    elevation: 0,
   },
   customerHeaderRow: {
     flexDirection: 'row',
