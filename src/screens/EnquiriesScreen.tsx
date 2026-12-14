@@ -47,6 +47,7 @@ interface EnquiriesScreenProps {
   targetEnquiryId?: string;
   onClearTargetEnquiryId?: () => void;
   userRole?: string;
+  onOpenMeetings?: () => void;
 }
 
 export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
@@ -59,6 +60,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   targetEnquiryId,
   onClearTargetEnquiryId,
   userRole,
+  onOpenMeetings,
 }) => {
   const canCreateEnquiry = ['super_admin', 'admin'].includes((userRole || '').toLowerCase());
   const [enquiries, setEnquiries] = useState<MobileEnquiry[]>([]);
@@ -648,13 +650,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             { id: 'New', label: 'New' },
             { id: 'Follow-up', label: 'Follow-up' },
             { id: 'Visit Scheduled', label: 'Visit Scheduled' },
+            ...(onOpenMeetings ? [{ id: 'MeetingsTab', label: 'Meetings' }] : []),
             { id: 'Hot', label: 'Immediate' },
             { id: 'History', label: 'Closed / History' },
           ].map((chip) => (
             <TouchableOpacity
               key={chip.id}
               style={[styles.filterChip, activeChip === chip.id && styles.filterChipActive]}
-              onPress={() => setActiveChip(chip.id as any)}
+              onPress={() => {
+                if (chip.id === 'MeetingsTab' && onOpenMeetings) {
+                  onOpenMeetings();
+                  return;
+                }
+                setActiveChip(chip.id as any);
+              }}
             >
               <Text style={[styles.filterChipText, activeChip === chip.id && styles.filterChipTextActive]}>
                 {chip.label}

@@ -399,6 +399,7 @@ export default function App() {
             initialAction={enquiryAction || undefined}
             onActionHandled={() => setEnquiryAction(null)}
             userRole={currentUser?.role}
+            onOpenMeetings={() => setMeetingsModalVisible(true)}
             targetCustomerId={targetCustomerId || undefined}
             onClearTargetCustomerId={() => setTargetCustomerId(null)}
             targetEnquiryId={targetEnquiryId || undefined}

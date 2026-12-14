@@ -180,8 +180,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · {roleLabel}
             </Text>
           </View>
-          <View style={[styles.adminRolePill, { backgroundColor: roleBg }]}>
-            <Text style={[styles.adminRoleText, { color: roleColor }]}>{roleLabel}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {!isFieldSales && onOpenMeetings && (
+              <TouchableOpacity
+                onPress={onOpenMeetings}
+                style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99 }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563EB' }}>Meetings</Text>
+              </TouchableOpacity>
+            )}
+            <View style={[styles.adminRolePill, { backgroundColor: roleBg }]}>
+              <Text style={[styles.adminRoleText, { color: roleColor }]}>{roleLabel}</Text>
+            </View>
           </View>
         </View>
 
