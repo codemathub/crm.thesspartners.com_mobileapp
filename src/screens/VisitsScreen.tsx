@@ -13,6 +13,7 @@ import {
   Linking,
   KeyboardAvoidingView,
   Platform,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
@@ -21,6 +22,8 @@ import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { mobileApi, MobileVisit, MobileFollowUp } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
+import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
+import { formatRoleLabel } from '../utils/terminology';
 import { DateTimePickerField, DateTimePickerModal } from '../components/DateTimePickerModal';
 import { parseUtcDate, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder, cancelActivityReminder } from '../services/notifications';
@@ -42,6 +45,7 @@ interface VisitsScreenProps {
   initialVisitId?: string;
   onClearInitialVisitId?: () => void;
   userRole?: string;
+  currentUserId?: string;
 }
 
 export const VisitsScreen: React.FC<VisitsScreenProps> = ({
@@ -53,7 +57,18 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   initialVisitId,
   onClearInitialVisitId,
   userRole = 'executive',
+  currentUserId,
 }) => {
+  const [effectiveUserId, setEffectiveUserId] = useState<string>(currentUserId || '');
+  useEffect(() => {
+    if (!currentUserId) {
+      mobileApi.me().then((u: any) => {
+        if (u?.id || u?._id) setEffectiveUserId(String(u.id || u._id));
+      }).catch(() => {});
+    } else {
+      setEffectiveUserId(currentUserId);
+    }
+  }, [currentUserId]);
   const [activeTab, setActiveTab] = useState<'all' | 'today' | 'completed' | 'history' | 'followups' | 'claim'>(initialTab);
   const [historySearch, setHistorySearch] = useState('');
   const [detailVisit, setDetailVisit] = useState<any | null>(null);
@@ -138,12 +153,31 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   const [notes, setNotes] = useState('');
   const [visitMode, setVisitMode] = useState<'self' | 'assign' | 'open'>('self');
   const [assignedFieldAgentId, setAssignedFieldAgentId] = useState('');
+  const [agentSearchQuery, setAgentSearchQuery] = useState('');
+  const [selectedEnquiryContext, setSelectedEnquiryContext] = useState<any | null>(null);
+  const [selectedPropertyContext, setSelectedPropertyContext] = useState<any | null>(null);
   const [fieldAgents, setFieldAgents] = useState<any[]>([]);
   const [isOtherProperty, setIsOtherProperty] = useState(false);
   const [externalPropSource, setExternalPropSource] = useState('');
   const [externalPropId, setExternalPropId] = useState('');
   const [externalPropDetails, setExternalPropDetails] = useState('');
   const [savingVisit, setSavingVisit] = useState(false);
+
+  useEffect(() => {
+    if (enquiryId && enquiryId.trim().length >= 3) {
+      mobileApi.getEnquiry(enquiryId.trim()).then((enq) => setSelectedEnquiryContext(enq)).catch(() => setSelectedEnquiryContext(null));
+    } else {
+      setSelectedEnquiryContext(null);
+    }
+  }, [enquiryId]);
+
+  useEffect(() => {
+    if (propertyId && propertyId.trim().length >= 3 && propertyId !== 'OTHER') {
+      mobileApi.getProperty(propertyId.trim()).then((prop) => setSelectedPropertyContext(prop)).catch(() => setSelectedPropertyContext(null));
+    } else {
+      setSelectedPropertyContext(null);
+    }
+  }, [propertyId]);
 
   // Complete Modal
   const [completeModalItem, setCompleteModalItem] = useState<MobileVisit | null>(null);
@@ -352,6 +386,16 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   useEffect(() => {
     fetchVisits();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchVisits();
+    });
+    const timer = setInterval(() => {
+      fetchVisits();
+    }, 15000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, [activeTab, filterDate]);
 
   const onRefresh = () => {
@@ -441,7 +485,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       return;
     }
     if (visitMode === 'assign' && !assignedFieldAgentId) {
-      Alert.alert('Validation Error', 'Please select a Field Sales / Executive agent to assign.');
+      Alert.alert('Validation Error', 'Please select a Field Executive or Executive to assign.');
       return;
     }
     setSavingVisit(true);
@@ -1075,7 +1119,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       <View style={styles.actionBtnRow}>
                         {item.status !== 'completed' && item.status !== 'cancelled' ? (
                           <>
-                            {userRole !== 'executive' && (
+                            {(userRole !== 'executive' || (effectiveUserId && (String(item.assigned_to || '') === String(effectiveUserId) || ((item as any).assignment_type === 'self' && String((item as any).scheduled_by || '') === String(effectiveUserId))))) && (
                               <TouchableOpacity
                                 style={styles.primaryActionBtn}
                                 onPress={() => {
@@ -1359,19 +1403,18 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         </ScrollView>
       )}
 
-      {/* Schedule Visit Modal */}
-      <Modal visible={scheduleModalVisible} animationType="slide" transparent>
-        <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Schedule Field Visit</Text>
-              <TouchableOpacity onPress={() => setScheduleModalVisible(false)}>
-                <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+      {/* Full-Screen Schedule Visit Page */}
+      <Modal visible={scheduleModalVisible} animationType="slide" transparent={false} onRequestClose={() => setScheduleModalVisible(false)}>
+        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={{ flex: 1, paddingTop: Platform.OS === 'android' ? 28 : 44 }}>
+            <View style={[styles.modalHeader, { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: themeTokens.colors.border }]}>
+              <TouchableOpacity onPress={() => setScheduleModalVisible(false)} style={{ paddingRight: 12, paddingVertical: 4 }}>
+                <Ionicons name="arrow-back" size={22} color={themeTokens.colors.textPrimary} />
               </TouchableOpacity>
+              <Text style={[styles.modalTitle, { flex: 1 }]}>Schedule Field Visit</Text>
             </View>
 
-            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <AutocompleteIdInput
                 label="Target Enquiry / Client"
                 placeholder="Search enquiry ID, client, or phone (2-3 chars)..."
@@ -1381,6 +1424,20 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 required
                 helperText="Type 2-3 characters (e.g. ENQ, 80, Deepak) to select client"
               />
+
+              {selectedEnquiryContext && (
+                <View style={{ padding: 10, backgroundColor: '#EFF6FF', borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE', marginBottom: 10, gap: 2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E40AF' }}>CLIENT & EXECUTIVE INFO</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
+                    {selectedEnquiryContext.customer_name || selectedEnquiryContext.enquiry_id}
+                    {' • '}
+                    {selectedEnquiryContext.customer_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : 'No phone')}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#334155' }}>
+                    Assigned Executive: {selectedEnquiryContext.claimed_by_name || selectedEnquiryContext.assigned_to_name || 'Open Pool'}
+                  </Text>
+                </View>
+              )}
 
               <Text style={styles.formLabel}>Assignment Mode *</Text>
               <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
@@ -1400,24 +1457,18 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
 
               {visitMode === 'assign' && (
-                <View style={{ marginBottom: 10 }}>
-                  <Text style={styles.formLabel}>Select Field Sales / Executive *</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View style={{ flexDirection: 'row', gap: 6 }}>
-                      {fieldAgents.map((u) => (
-                        <TouchableOpacity
-                          key={u.id}
-                          style={[styles.segmentBtn, assignedFieldAgentId === u.id && styles.segmentBtnActive]}
-                          onPress={() => setAssignedFieldAgentId(u.id)}
-                        >
-                          <Text style={[styles.segmentBtnText, assignedFieldAgentId === u.id && styles.segmentBtnTextActive]}>
-                            {u.full_name}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </ScrollView>
-                </View>
+                <SearchableSelectDropdown
+                  label="Select Field Executive / Executive *"
+                  placeholder="Select Field Executive / Executive..."
+                  value={assignedFieldAgentId}
+                  searchPlaceholder="Search by name or email..."
+                  options={fieldAgents.map((u) => ({
+                    value: String(u.id),
+                    label: `${u.full_name} (${formatRoleLabel(u.role)})`,
+                    subtitle: u.email,
+                  }))}
+                  onSelect={(val) => setAssignedFieldAgentId(val)}
+                />
               )}
 
               <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
@@ -1436,15 +1487,33 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
 
               {!isOtherProperty ? (
-                <AutocompleteIdInput
-                  label="Property ID"
-                  placeholder="Search property ID, society, unit (2-3 chars)..."
-                  value={propertyId}
-                  onChangeId={setPropertyId}
-                  entityType="property"
-                  required
-                  helperText="Type 2-3 characters (e.g. AE, 203, ACE) to select property unit"
-                />
+                <>
+                  <AutocompleteIdInput
+                    label="Property ID"
+                    placeholder="Search property ID, society, unit (2-3 chars)..."
+                    value={propertyId}
+                    onChangeId={setPropertyId}
+                    entityType="property"
+                    required
+                    helperText="Type 2-3 characters (e.g. AE, 203, ACE) to select property unit"
+                  />
+                  {selectedPropertyContext && (
+                    <View style={{ padding: 10, backgroundColor: '#F0FDF4', borderRadius: 8, borderWidth: 1, borderColor: '#BBF7D0', marginBottom: 10, gap: 2 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#166534' }}>INTERNAL PROPERTY & CONTACT INFO</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
+                        {selectedPropertyContext.society_name || selectedPropertyContext.location} • {selectedPropertyContext.unit_no || selectedPropertyContext.property_id}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: '#334155' }}>
+                        Owner: {selectedPropertyContext.owner_name || '—'} ({selectedPropertyContext.owner_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
+                      </Text>
+                      {selectedPropertyContext.created_by_name ? (
+                        <Text style={{ fontSize: 11, color: '#334155' }}>
+                          Listed / Handled By: {selectedPropertyContext.created_by_name}
+                        </Text>
+                      ) : null}
+                    </View>
+                  )}
+                </>
               ) : (
                 <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6, marginBottom: 10 }}>
                   <Text style={styles.formLabel}>Outside Property Details *</Text>
@@ -1495,7 +1564,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   )}
                   <TextInput
                     style={[styles.formInput, { height: 55 }]}
-                    placeholder="Full details for Field Agent (Society, Rent/Price, Keys) *"
+                    placeholder="Full details for Field Executive (Society, Rent/Price, Keys) *"
                     value={externalPropDetails}
                     onChangeText={setExternalPropDetails}
                     multiline
@@ -1522,7 +1591,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               />
             </ScrollView>
 
-            <View style={styles.modalFooter}>
+            <View style={[styles.modalFooter, { paddingHorizontal: 16, paddingBottom: 16, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: themeTokens.colors.border }]}>
               <Button
                 label="Cancel"
                 variant="outline"
@@ -1538,13 +1607,12 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               />
             </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Complete Visit Modal */}
       {completeModalItem && (
-        <Modal visible={true} animationType="fade" transparent>
+        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setCompleteModalItem(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '88%', width: '92%' }]}>
@@ -1668,7 +1736,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Full Visit Detail Modal */}
       {detailVisit && (
-        <Modal visible={!!detailVisit} animationType="slide" transparent>
+        <Modal visible={!!detailVisit} animationType="slide" transparent onRequestClose={() => setDetailVisit(null)}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '85%' }]}>
               <View style={styles.modalHeader}>
@@ -1679,9 +1747,19 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               </View>
               <ScrollView>
                 <View style={{ padding: 12, backgroundColor: '#F8FAFC', borderRadius: 10, gap: 4 }}>
-                  <Text style={{ fontWeight: '700', fontSize: 14 }}>{detailVisit.customer_name} ({detailVisit.customer_phone || '—'})</Text>
+                  <Text style={{ fontWeight: '700', fontSize: 14 }}>
+                    {detailVisit.customer_name} ({detailVisit.customer_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
+                  </Text>
                   <Text style={{ fontSize: 12, color: '#475569' }}>Enquiry: {detailVisit.enquiry_id}</Text>
+                  <Text style={{ fontSize: 12, color: '#475569' }}>
+                    Assigned Executive / Agent: {detailVisit.assigned_name || 'Open Pool'}
+                  </Text>
                   <Text style={{ fontSize: 12, color: '#475569' }}>Property: {detailVisit.property_id} • {detailVisit.property_society}</Text>
+                  {detailVisit.property_id !== 'OTHER' && (detailVisit.property_owner_name || detailVisit.property_owner_phone) && (
+                    <Text style={{ fontSize: 12, color: '#166534' }}>
+                      Owner Contact: {detailVisit.property_owner_name || 'Owner'} ({detailVisit.property_owner_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
+                    </Text>
+                  )}
                   {detailVisit.external_property_source && (
                     <Text style={{ fontSize: 12, color: '#1D4ED8' }}>
                       Outside: {detailVisit.external_property_source} (ID: {detailVisit.external_property_id || '—'}) — {detailVisit.external_property_details}
@@ -1708,7 +1786,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Reschedule Visit Modal */}
       {rescheduleModalItem && (
-        <Modal visible={true} animationType="fade" transparent>
+        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setRescheduleModalItem(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '88%', width: '92%' }]}>
@@ -1796,7 +1874,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Complete Follow-up Modal */}
       {completeFollowupModalItem && (
-        <Modal visible={true} animationType="fade" transparent>
+        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setCompleteFollowupModalItem(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
@@ -1886,7 +1964,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Reschedule Follow-up Modal */}
       {addFollowupModalVisible && (
-        <Modal visible={true} animationType="fade" transparent>
+        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setAddFollowupModalVisible(false)}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
@@ -1944,7 +2022,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         </Modal>
       )}
       {rescheduleFollowupModalItem && (
-        <Modal visible={true} animationType="fade" transparent>
+        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setRescheduleFollowupModalItem(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
@@ -1999,7 +2077,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Modal: Full Follow-up Details & Customer Touch History */}
       {selectedFollowupDetail && (
-        <Modal visible={true} animationType="slide" transparent>
+        <Modal visible={true} animationType="slide" transparent onRequestClose={() => setSelectedFollowupDetail(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '90%', width: '94%' }]}>
@@ -2230,7 +2308,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Modal: Schedule Additional Customer Touchpoint */}
       {showAddNextTouchModal && selectedFollowupDetail && (
-        <Modal visible={true} animationType="fade" transparent>
+        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setShowAddNextTouchModal(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>

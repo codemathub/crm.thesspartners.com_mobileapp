@@ -52,7 +52,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       : userRole === 'admin'
         ? 'Admin'
         : isFieldSales
-          ? 'Field Sales'
+          ? 'Field Executive'
           : 'Executive';
   const roleBg =
     userRole === 'super_admin' ? '#EFF6FF' : userRole === 'admin' ? '#E1EFFE' : isFieldSales ? '#FEF3C7' : '#DEF7EC';
@@ -156,7 +156,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') fetchDashboardData();
     });
-    return () => sub.remove();
+    const timer = setInterval(() => {
+      fetchDashboardData();
+    }, 15000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, []);
 
   const onRefresh = () => {
@@ -179,19 +185,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
               {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · {roleLabel}
             </Text>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            {!isFieldSales && onOpenMeetings && (
-              <TouchableOpacity
-                onPress={onOpenMeetings}
-                style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99 }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563EB' }}>Meetings</Text>
-              </TouchableOpacity>
-            )}
-            <View style={[styles.adminRolePill, { backgroundColor: roleBg }]}>
-              <Text style={[styles.adminRoleText, { color: roleColor }]}>{roleLabel}</Text>
-            </View>
           </View>
         </View>
 
@@ -369,7 +362,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Customer 360 Panoramic Dossier Modal */}
       {customer360Id && (
-        <Modal visible={!!customer360Id} animationType="slide">
+        <Modal visible={!!customer360Id} animationType="slide" onRequestClose={() => setCustomer360Id(null)}>
           <CustomerDetailScreen
             customerId={customer360Id}
             userRole={userRole}

@@ -888,6 +888,8 @@ export const mobileApi = {
     request<any>(`/meetings/${meetingId}/reschedule`, { method: 'POST', body: JSON.stringify(data) }),
   completeMeeting: (meetingId: string, data: { outcome: 'deal_closed' | 'meeting_fail' | 'meeting_followup'; reason?: string; notes?: string; token_amount?: number; token_notes?: string }) =>
     request<any>(`/meetings/${meetingId}/complete`, { method: 'POST', body: JSON.stringify(data) }),
+  notifyExecutiveMeeting: (meetingId: string, data: { notes: string }) =>
+    request<any>(`/meetings/${meetingId}/notify-executive`, { method: 'POST', body: JSON.stringify(data) }),
   getDeals: (params: { stage?: string; search?: string; page?: number; limit?: number } = {}) => {
     const sp = new URLSearchParams();
     if (params.stage) sp.append('stage', params.stage);
@@ -936,6 +938,8 @@ export const mobileApi = {
     category?: string;
     entity_type?: string;
     entity_id?: string;
+    actor_id?: string;
+    include_admin?: boolean;
     limit?: number;
     skip?: number;
   } = {}) => {
@@ -944,11 +948,19 @@ export const mobileApi = {
     if (params.category) sp.append('category', params.category);
     if (params.entity_type) sp.append('entity_type', params.entity_type);
     if (params.entity_id) sp.append('entity_id', params.entity_id);
+    if (params.actor_id) sp.append('actor_id', params.actor_id);
+    if (params.include_admin !== undefined) sp.append('include_admin', String(params.include_admin));
     if (params.limit) sp.append('limit', String(params.limit));
     if (params.skip) sp.append('skip', String(params.skip));
     const qs = sp.toString() ? `?${sp.toString()}` : '';
     return request<{ items: any[]; total: number }>(`/audit${qs}`);
   },
+  getEmployeePerformance: (userId: string) =>
+    request<any>(`/audit/employee-performance/${userId}`),
+  get15DayPolicyProperties: () =>
+    request<{ items: any[]; total: number }>('/audit/15-day-policy'),
+  get15DayPolicyLifecycle: (propertyId: string) =>
+    request<{ property: any; milestones: any[]; events: any[] }>(`/audit/15-day-policy/${propertyId}/lifecycle`),
   abortEnquiry: (enquiryId: string, data: { reason: string; final_remarks?: string; visit_id?: string }) =>
     request<any>(`/enquiries/${enquiryId}/abort`, { method: 'POST', body: JSON.stringify(data) }),
   closeVisitDeal: (visitId: string, data: { deal_amount?: number; final_remarks?: string } = {}) =>

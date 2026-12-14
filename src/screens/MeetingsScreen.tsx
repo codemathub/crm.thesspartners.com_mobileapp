@@ -16,6 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { mobileApi } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
+import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
+import { formatRoleLabel } from '../utils/terminology';
 
 interface MeetingsScreenProps {
   onClose?: () => void;
@@ -46,6 +48,8 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
   const [reschedMeeting, setReschedMeeting] = useState<any | null>(null);
   const [reschedAt, setReschedAt] = useState('');
   const [reschedReason, setReschedReason] = useState('');
+  const [notifyMeeting, setNotifyMeeting] = useState<any | null>(null);
+  const [notifyNotes, setNotifyNotes] = useState('');
   const [staffUsers, setStaffUsers] = useState<any[]>([]);
   const [respUserId, setRespUserId] = useState('');
   const [respUserName, setRespUserName] = useState('');
@@ -171,7 +175,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
             { id: 'all', label: 'All' },
             { id: 'scheduled', label: 'Active' },
             { id: 'meeting_followup', label: 'Follow-up' },
-            { id: 'deal_closed', label: 'Deal Close' },
+            { id: 'deal_closed', label: 'Successful' },
             { id: 'meeting_fail', label: 'Failed' },
           ].map((t) => (
             <TouchableOpacity
@@ -194,7 +198,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
           contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
           ListEmptyComponent={<Text style={{ textAlign: 'center', color: '#64748B', marginTop: 40 }}>No meetings found.</Text>}
           renderItem={({ item }) => (
-            <View style={styles.card}>
+            <TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => openMeetingTimeline(item)}>
               <View style={styles.rowBetween}>
                 <Text style={styles.idText}>{item.id}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -231,9 +235,14 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               <Text style={styles.subText}>Property: {item.property_label || item.property_id}</Text>
               <Text style={styles.subText}>When: {new Date(item.scheduled_at).toLocaleString()}</Text>
               <Text style={styles.subText}>By: {item.scheduled_by_name}</Text>
+              {item.field_notes ? (
+                <Text style={[styles.subText, { color: '#1D4ED8', fontWeight: '600', marginTop: 4 }]}>
+                  Field Note ({item.field_notified_by_name || 'Field Exec'}): {item.field_notes}
+                </Text>
+              ) : null}
               {(item.status === 'scheduled' || item.status === 'rescheduled' || item.status === 'meeting_followup') && (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                  {userRole !== 'field_executive' && (
+                  {userRole !== 'field_executive' ? (
                     <>
                       <TouchableOpacity
                         style={[styles.actionBtn, { backgroundColor: '#16A34A', flex: 1, minWidth: '45%' }]}
@@ -253,7 +262,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                           }
                         }}
                       >
-                        <Text style={styles.actionText}>Deal Close</Text>
+                        <Text style={styles.actionText}>Meeting Successful</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.actionBtn, { backgroundColor: '#2563EB', flex: 1, minWidth: '45%' }]}
@@ -264,32 +273,40 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                       >
                         <Text style={styles.actionText}>Follow-up</Text>
                       </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#D97706', flex: 1, minWidth: '45%' }]}
+                        onPress={() => {
+                          setReschedMeeting(item);
+                          setReschedAt('');
+                          setReschedReason('');
+                        }}
+                      >
+                        <Text style={styles.actionText}>Reschedule</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1, minWidth: '45%' }]}
+                        onPress={async () => {
+                          await mobileApi.completeMeeting(item.id, { outcome: 'meeting_fail', reason: 'Client declined in meeting' });
+                          loadMeetings();
+                        }}
+                      >
+                        <Text style={styles.actionText}>Meeting Fail</Text>
+                      </TouchableOpacity>
                     </>
-                  )}
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#D97706', flex: 1, minWidth: '45%' }]}
-                    onPress={() => {
-                      setReschedMeeting(item);
-                      setReschedAt('');
-                      setReschedReason('');
-                    }}
-                  >
-                    <Text style={styles.actionText}>Reschedule</Text>
-                  </TouchableOpacity>
-                  {userRole !== 'field_executive' && (
+                  ) : (
                     <TouchableOpacity
-                      style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1, minWidth: '45%' }]}
-                      onPress={async () => {
-                        await mobileApi.completeMeeting(item.id, { outcome: 'meeting_fail', reason: 'Client declined in meeting' });
-                        loadMeetings();
+                      style={[styles.actionBtn, { backgroundColor: '#2563EB', flex: 1 }]}
+                      onPress={() => {
+                        setNotifyMeeting(item);
+                        setNotifyNotes(item.field_notes || '');
                       }}
                     >
-                      <Text style={styles.actionText}>Meeting Fail</Text>
+                      <Text style={styles.actionText}>Notify Executive (Write Notes)</Text>
                     </TouchableOpacity>
                   )}
                 </View>
               )}
-            </View>
+            </TouchableOpacity>
           )}
         />
       )}
@@ -302,7 +319,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               <Text style={styles.headerTitle}>Meeting Follow-up</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             <Text style={styles.subText}>Record what happened in the meeting before progressing.</Text>
             <TextInput
               style={[styles.input, { height: 110, textAlignVertical: 'top', backgroundColor: '#fff' }]}
@@ -338,6 +355,57 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
         </View>
       </Modal>
 
+      <Modal visible={!!notifyMeeting} animationType="slide" onRequestClose={() => setNotifyMeeting(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setNotifyMeeting(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Notify Executive</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+            <Text style={styles.subText}>
+              Write what happened in the meeting. The Executive will receive a notification to complete this meeting and start documentation.
+            </Text>
+            <TextInput
+              style={[styles.input, { height: 130, textAlignVertical: 'top', backgroundColor: '#fff', marginTop: 12 }]}
+              placeholder="Write mandatory meeting notes for Executive..."
+              value={notifyNotes}
+              onChangeText={setNotifyNotes}
+              multiline
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+              <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setNotifyMeeting(null)}>
+                <Text style={[styles.actionText, { color: '#475569' }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { flex: 1, backgroundColor: '#2563EB' }]}
+                disabled={saving}
+                onPress={async () => {
+                  if (!notifyMeeting || notifyNotes.trim().length < 3) {
+                    Alert.alert('Required', 'Please enter meeting notes (at least 3 characters).');
+                    return;
+                  }
+                  setSaving(true);
+                  try {
+                    await mobileApi.notifyExecutiveMeeting(notifyMeeting.id, { notes: notifyNotes.trim() });
+                    Alert.alert('Notified', 'Executive has been notified to complete this meeting and start documentation.');
+                    setNotifyMeeting(null);
+                    loadMeetings();
+                  } catch (e: any) {
+                    Alert.alert('Error', e?.message || 'Failed to notify executive');
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              >
+                <Text style={styles.actionText}>{saving ? 'Sending...' : 'Send Notes & Notify'}</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+
       <Modal visible={!!reschedMeeting} animationType="slide" onRequestClose={() => setReschedMeeting(null)}>
         <View style={styles.container}>
           <View style={styles.header}>
@@ -346,7 +414,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               <Text style={styles.headerTitle}>Reschedule Meeting</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             <DateTimePickerField label="New Date & Time *" mode="datetime" value={reschedAt} onChangeValue={setReschedAt} />
             <TextInput
               style={[styles.input, { backgroundColor: '#fff' }]}
@@ -389,7 +457,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               <Text style={styles.headerTitle}>Schedule Meeting</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             <AutocompleteIdInput
               label="Target Enquiry / Client"
               placeholder="Search enquiry ID, client, or phone..."
@@ -409,37 +477,23 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
             <TextInput style={styles.input} placeholder="Notes / Location" value={notes} onChangeText={setNotes} />
             {staffUsers.length > 0 && (
               <View style={{ marginTop: 10 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
-                  Responsible Person (Admin / Executive / Agent)
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 36 }}>
-                  {staffUsers.map((u: any) => {
-                    const uid = String(u.id || u._id);
-                    const sel = respUserId === uid;
-                    return (
-                      <TouchableOpacity
-                        key={uid}
-                        onPress={() => {
-                          setRespUserId(sel ? '' : uid);
-                          setRespUserName(sel ? '' : (u.full_name || u.email));
-                        }}
-                        style={{
-                          paddingHorizontal: 10,
-                          paddingVertical: 6,
-                          borderRadius: 99,
-                          marginRight: 6,
-                          borderWidth: 1,
-                          borderColor: sel ? '#2563EB' : '#E2E8F0',
-                          backgroundColor: sel ? '#EFF6FF' : '#F8FAFC',
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '600', color: sel ? '#2563EB' : '#475569' }}>
-                          {u.full_name || u.email} ({u.role})
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                <SearchableSelectDropdown
+                  label="Responsible Person"
+                  placeholder="Responsible Person (Self / Default)"
+                  clearLabel="Responsible Person (Self / Default)"
+                  allowClear
+                  value={respUserId}
+                  searchPlaceholder="Search person by name..."
+                  options={staffUsers.map((u: any) => ({
+                    value: String(u.id || u._id),
+                    label: `${u.full_name || u.email} (${formatRoleLabel(u.role)})`,
+                    subtitle: u.email,
+                  }))}
+                  onSelect={(val, opt) => {
+                    setRespUserId(val);
+                    setRespUserName(opt ? opt.label : '');
+                  }}
+                />
               </View>
             )}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -459,10 +513,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
           <View style={styles.header}>
             <TouchableOpacity onPress={() => setDealMeeting(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="arrow-back" size={20} color="#0F172A" />
-              <Text style={styles.headerTitle}>Deal Close — {dealMeeting?.id}</Text>
+              <Text style={styles.headerTitle}>Meeting Successful — {dealMeeting?.id}</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             <TextInput style={[styles.input, { backgroundColor: '#fff' }]} placeholder="Owner Ask (₹)" keyboardType="numeric" value={ownerAsk} onChangeText={setOwnerAsk} />
             <TextInput style={[styles.input, { backgroundColor: '#fff' }]} placeholder="Customer Says (Offer/Notes)" value={customerSays} onChangeText={setCustomerSays} />
             <TextInput style={[styles.input, { backgroundColor: '#fff' }]} placeholder="Final Price (₹) *" keyboardType="numeric" value={finalPrice} onChangeText={setFinalPrice} />
@@ -502,20 +556,70 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
           {timelineLoading ? (
             <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 40 }} />
           ) : (
-            <ScrollView contentContainerStyle={{ padding: 16 }}>
+            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+              {timelineMeeting && (
+                <View style={[styles.card, { backgroundColor: '#FFFFFF', marginBottom: 14 }]}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.idText}>{timelineMeeting.id}</Text>
+                    <Text style={styles.statusText}>{timelineMeeting.status?.replace('_', ' ').toUpperCase()}</Text>
+                  </View>
+                  <Text style={[styles.nameText, { marginTop: 4 }]}>{timelineMeeting.customer_name || timelineMeeting.enquiry_id}</Text>
+                  <Text style={styles.subText}>Property: {timelineMeeting.property_label || timelineMeeting.property_id}</Text>
+                  <Text style={styles.subText}>When: {new Date(timelineMeeting.scheduled_at).toLocaleString()}</Text>
+                  {timelineMeeting.location ? <Text style={styles.subText}>Location: {timelineMeeting.location}</Text> : null}
+                  <Text style={styles.subText}>Scheduled By: {timelineMeeting.scheduled_by_name}</Text>
+                  {timelineMeeting.responsible_user_name ? (
+                    <Text style={styles.subText}>Responsible: {timelineMeeting.responsible_user_name}</Text>
+                  ) : null}
+                  {timelineMeeting.notes ? (
+                    <Text style={[styles.subText, { color: '#0F172A', marginTop: 6 }]}>Notes: {timelineMeeting.notes}</Text>
+                  ) : null}
+                  {timelineMeeting.field_notes ? (
+                    <Text style={[styles.subText, { color: '#1D4ED8', fontWeight: '600', marginTop: 4 }]}>
+                      Field Note ({timelineMeeting.field_notified_by_name || 'Field Exec'}): {timelineMeeting.field_notes}
+                    </Text>
+                  ) : null}
+                  {timelineMeeting.reschedule_reason ? (
+                    <Text style={[styles.subText, { color: '#B45309', marginTop: 4 }]}>
+                      Reschedule Reason: {timelineMeeting.reschedule_reason}
+                    </Text>
+                  ) : null}
+                  {timelineMeeting.outcome_reason ? (
+                    <Text style={[styles.subText, { color: '#DC2626', marginTop: 4 }]}>
+                      Outcome Reason: {timelineMeeting.outcome_reason}
+                    </Text>
+                  ) : null}
+                  {(timelineMeeting.token_amount != null || timelineMeeting.token_notes) ? (
+                    <Text style={[styles.subText, { color: '#166534', fontWeight: '600', marginTop: 4 }]}>
+                      Token: {timelineMeeting.token_amount != null ? `₹${Number(timelineMeeting.token_amount).toLocaleString('en-IN')}` : ''}
+                      {timelineMeeting.token_notes ? ` (${timelineMeeting.token_notes})` : ''}
+                    </Text>
+                  ) : null}
+                  {timelineMeeting.completed_by_name ? (
+                    <Text style={[styles.subText, { marginTop: 4 }]}>
+                      Completed By: {timelineMeeting.completed_by_name}
+                      {timelineMeeting.completed_at ? ` • ${new Date(timelineMeeting.completed_at).toLocaleString()}` : ''}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B', marginBottom: 8 }}>
+                ACTIVITY TIMELINE ({timelineEvents.length})
+              </Text>
               {timelineEvents.length === 0 ? (
-                <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 30 }}>No timeline events yet.</Text>
+                <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 20 }}>No timeline events yet.</Text>
               ) : (
                 timelineEvents.map((ev, idx) => (
                   <View key={idx} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: '#2563EB' }]}>
                     <View style={styles.rowBetween}>
-                      <Text style={styles.idText}>{ev.event_type}</Text>
+                      <Text style={styles.idText}>{String(ev.event_type || '').replace(/\./g, ' • ').replace(/_/g, ' ').toUpperCase()}</Text>
                       <Text style={{ fontSize: 11, color: '#64748B' }}>
                         {ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}
                       </Text>
                     </View>
                     <Text style={styles.nameText}>{ev.message}</Text>
-                    <Text style={styles.subText}>By: {ev.actor_name || 'Staff'} {ev.actor_role ? `(${ev.actor_role})` : ''}</Text>
+                    <Text style={styles.subText}>By: {ev.actor_name || 'Staff'} {ev.actor_role ? `(${formatRoleLabel(ev.actor_role)})` : ''}</Text>
                   </View>
                 ))
               )}

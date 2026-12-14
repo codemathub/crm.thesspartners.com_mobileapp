@@ -217,7 +217,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
             <Text style={styles.emptyText}>No {stage} deals found.</Text>
           }
           renderItem={({ item }) => (
-            <View style={styles.card}>
+            <TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => openDealTimeline(item)}>
               <View style={styles.cardTop}>
                 <Text style={styles.dealId}>{item.deal_id}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -325,7 +325,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                   )}
                 </View>
               )}
-            </View>
+            </TouchableOpacity>
           )}
         />
       )}
@@ -346,27 +346,42 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               {timelineEvents.length === 0 ? (
                 <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 30 }}>No timeline events yet.</Text>
               ) : (
-                timelineEvents.map((ev, idx) => (
-                  <View key={idx} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: '#16A34A' }]}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <Text style={{ fontWeight: '700', color: '#1D4ED8', fontSize: 12 }}>{ev.event_type}</Text>
-                      <Text style={{ fontSize: 11, color: '#64748B' }}>
-                        {ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}
+                timelineEvents.map((ev, idx) => {
+                  const d = ev.details || {};
+                  const extraNotes = [
+                    d.notes && `Notes: ${d.notes}`,
+                    d.remarks && `Remarks: ${d.remarks}`,
+                    d.reason && `Reason: ${d.reason}`,
+                    d.token_notes && `Token: ${d.token_notes}`,
+                    d.final_remarks && `Closing: ${d.final_remarks}`,
+                  ].filter(Boolean).join(' • ');
+                  return (
+                    <View key={idx} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: '#16A34A' }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4, gap: 6 }}>
+                        <Text style={{ fontWeight: '700', color: '#1D4ED8', fontSize: 12, flex: 1 }}>
+                          Step {idx + 1} • {String(ev.event_type || '').replace(/\./g, ' — ').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#64748B' }}>
+                          {ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F172A' }}>{ev.message}</Text>
+                      {extraNotes ? (
+                        <Text style={{ fontSize: 12, color: '#334155', marginTop: 3 }}>{extraNotes}</Text>
+                      ) : null}
+                      <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                        By: {ev.actor_name || 'Staff'} {ev.actor_role ? `(${String(ev.actor_role).replace(/_/g, ' ')})` : ''}
                       </Text>
                     </View>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F172A' }}>{ev.message}</Text>
-                    <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                      By: {ev.actor_name || 'Staff'} {ev.actor_role ? `(${ev.actor_role})` : ''}
-                    </Text>
-                  </View>
-                ))
+                  );
+                })
               )}
             </ScrollView>
           )}
         </View>
       </Modal>
 
-      <Modal visible={!!selectedDeal} animationType="slide">
+      <Modal visible={!!selectedDeal} animationType="slide" onRequestClose={() => setSelectedDeal(null)}>
         <ScrollView style={{ flex: 1, backgroundColor: '#fff', padding: 16 }}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Docs — {selectedDeal?.deal_id}</Text>

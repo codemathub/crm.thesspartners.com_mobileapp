@@ -75,6 +75,13 @@ export default function App() {
     entity_id?: string;
     notification_type?: string;
   } | null>(null);
+  const [pinnedAnnouncement, setPinnedAnnouncement] = useState<{
+    id: string;
+    title: string;
+    body: string;
+    created_by_name?: string;
+  } | null>(null);
+  const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>([]);
 
   const handleNavigateTab = (tab: TabType, subTab?: string) => {
     const target = (tab === 'Visits' || tab === 'Schedule') ? 'Schedule' : tab;
@@ -283,6 +290,10 @@ export default function App() {
 
     const syncNotifications = async () => {
       try {
+        mobileApi.getAnnouncements().then((anns) => {
+          const activeList = (anns || []).filter((a: any) => !dismissedAnnouncementIds.includes(String(a.id)));
+          setPinnedAnnouncement(activeList.length > 0 ? activeList[0] : null);
+        }).catch(() => {});
         const res = await mobileApi.getNotifications(true);
         const unreadItems = res.items || [];
         setUnreadNotifCount(unreadItems.length);
@@ -446,6 +457,7 @@ export default function App() {
         return (
           <VisitsScreen
             userRole={currentUser?.role}
+            currentUserId={currentUser?.id || currentUser?._id}
             initialTab={visitsInitialTab}
             initialAction={visitAction || undefined}
             onActionHandled={() => {
@@ -567,6 +579,42 @@ export default function App() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Pinned Super Admin Announcement Banner (stays until user clicks cross) */}
+      {pinnedAnnouncement && !dismissedAnnouncementIds.includes(String(pinnedAnnouncement.id)) && (
+        <View
+          style={{
+            backgroundColor: '#EFF6FF',
+            borderBottomWidth: 1,
+            borderBottomColor: '#BFDBFE',
+            paddingHorizontal: 14,
+            paddingVertical: 9,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <Ionicons name="megaphone" size={16} color="#1D4ED8" />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E3A8A' }} numberOfLines={1}>
+              {pinnedAnnouncement.title}
+            </Text>
+            <Text style={{ fontSize: 11, color: '#1D4ED8' }} numberOfLines={2}>
+              {pinnedAnnouncement.body}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => {
+              const id = String(pinnedAnnouncement.id);
+              setDismissedAnnouncementIds((prev) => [...prev, id]);
+              setPinnedAnnouncement(null);
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close" size={18} color="#1E3A8A" />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Main Content Body */}
       <View style={styles.body}>{renderActiveScreen()}</View>
@@ -757,6 +805,7 @@ export default function App() {
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
           <TasksScreen
             userRole={currentUser?.role}
+            currentUserId={currentUser?.id || currentUser?._id}
             initialTaskId={targetTaskId || undefined}
             onClearInitialTaskId={() => setTargetTaskId(null)}
             onClose={() => {
@@ -771,7 +820,7 @@ export default function App() {
         </SafeAreaView>
       </Modal>
 
-      <Modal visible={meetingsModalVisible} animationType="slide">
+      <Modal visible={meetingsModalVisible} animationType="slide" onRequestClose={() => setMeetingsModalVisible(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
           <MeetingsScreen userRole={currentUser?.role} onClose={() => setMeetingsModalVisible(false)} />
         </SafeAreaView>
@@ -914,26 +963,29 @@ const styles = StyleSheet.create({
   toastBanner: {
     position: 'absolute',
     top: ANDROID_STATUSBAR_HEIGHT + 55,
-    left: 12,
-    right: 12,
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
+    left: 14,
+    right: 14,
+    backgroundColor: '#1E293B',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    borderColor: '#334155',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     zIndex: 9999,
-    elevation: 0,
-    shadowOpacity: 0,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
   },
   toastIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#1D4ED8',
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#2563EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -947,8 +999,9 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   toastBody: {
-    fontSize: 11,
-    color: '#D1D5DB',
+    fontSize: 12,
+    color: '#E2E8F0',
+    lineHeight: 16,
   },
   toastCloseBtn: {
     padding: 4,

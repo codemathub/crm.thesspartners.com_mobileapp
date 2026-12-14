@@ -57,7 +57,7 @@ export const DuplicateCheckModal: React.FC<DuplicateCheckModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false}>
+    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
@@ -67,7 +67,7 @@ export const DuplicateCheckModal: React.FC<DuplicateCheckModalProps> = ({
           <View style={{ flex: 1, marginLeft: 8 }}>
             <Text style={styles.headerTitle}>Duplicate Lead & Phone Checker</Text>
             <Text style={styles.headerSubtitle}>
-              Check phone numbers against the master customer directory
+              Check phone numbers against existing Enquiries
             </Text>
           </View>
         </View>

@@ -45,6 +45,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const [property, setProperty] = useState<MobileProperty | null>(initialProperty || null);
   const [loading, setLoading] = useState(!initialProperty);
   const [copiedId, setCopiedId] = useState(false);
+  const [activeDetailTab, setActiveDetailTab] = useState<'specs' | 'owner' | 'verification' | 'timeline'>('specs');
 
   // Status Change State
   const [statusModalVisible, setStatusModalVisible] = useState(false);
@@ -91,7 +92,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
   useEffect(() => {
     fetchPropertyData();
-    mobileApi.getPropertyTimeline(propertyId).then((res) => setPropTimeline(res.items || [])).catch(() => {});
+    mobileApi.getPropertyTimeline(propertyId).then((res: any) => setPropTimeline(res.events || res.items || [])).catch(() => {});
   }, [propertyId]);
 
   const handleStatusChange = async (newStatus: string) => {
@@ -121,17 +122,23 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const handleShareBrochure = async () => {
     if (!property) return;
     const formattedPrice = `₹${(property.expected_amount ?? 0).toLocaleString('en-IN')}${property.transaction_type === 'rent' ? '/month' : ''}`;
+    const vLinks = (property as any).verification_links || {};
     const message =
       `🏢 *G² Brothers CRM Property Listing: ${property.property_id}*\n` +
       `• *Configuration:* ${property.property_type} (${property.transaction_type.toUpperCase()})\n` +
+      ((property as any).area_sqft ? `• *Built-up Area:* ${(property as any).area_sqft} sq.ft\n` : '') +
+      ((property as any).furnishing ? `• *Furnishing:* ${(property as any).furnishing}\n` : '') +
       `• *Society:* ${property.society_name}\n` +
       `• *Location:* ${property.location}\n` +
       `• *Price / Rent:* ${formattedPrice} (${property.negotiable ? 'Negotiable' : 'Fixed'})\n` +
       (property.security_deposit ? `• *Security Deposit:* ₹${property.security_deposit.toLocaleString('en-IN')}\n` : '') +
       `• *Maintenance:* ${property.maintenance_mode === 'included' ? 'Included' : `₹${property.maintenance_amount || 0}/mo extra`}\n` +
-      (property.tenant_type ? `• *Tenant Preference:* ${property.tenant_type}\n` : '') +
+      (property.tenant_type ? `• *Tenant Policy:* ${property.tenant_type}\n` : '') +
+      (vLinks.drive_link ? `• *Drive Photos:* ${vLinks.drive_link}\n` : '') +
+      (vLinks.youtube_link ? `• *YouTube Video:* ${vLinks.youtube_link}\n` : '') +
+      (vLinks.instagram_link ? `• *Instagram Reel:* ${vLinks.instagram_link}\n` : '') +
       (property.notes ? `• *Key Highlights:* ${property.notes}\n` : '') +
-      `\nFor showings and inquiries, contact G² Brothers CRM Authorized Operations.`;
+      `\nFor showings and inquiries, contact G² Brothers CRM.`;
 
     try {
       await Share.share({ message });
@@ -386,7 +393,63 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           </View>
         </View>
 
-        {/* SECTION 1: PHYSICAL SPECIFICATIONS */}
+        {/* 4-Tab Bar matching Enquiries Dossier */}
+        <View
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderBottomWidth: 1,
+            borderBottomColor: '#E2E8F0',
+            marginBottom: 14,
+            borderRadius: 10,
+            overflow: 'hidden',
+          }}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}
+          >
+            {[
+              { id: 'specs', label: 'Specs & Financials', icon: 'home-outline' },
+              { id: 'owner', label: 'Owner & Logs', icon: 'person-outline' },
+              { id: 'verification', label: 'Verification', icon: 'shield-checkmark-outline' },
+              { id: 'timeline', label: `Timeline (${propTimeline.length})`, icon: 'time-outline' },
+            ].map((tab) => {
+              const active = activeDetailTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  onPress={() => setActiveDetailTab(tab.id as any)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 5,
+                    paddingVertical: 11,
+                    paddingHorizontal: 12,
+                    borderBottomWidth: 2,
+                    borderBottomColor: active ? '#1D4ED8' : 'transparent',
+                  }}
+                >
+                  <Ionicons name={tab.icon as any} size={14} color={active ? '#1D4ED8' : '#64748B'} />
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: active ? '800' : '600',
+                      color: active ? '#1D4ED8' : '#64748B',
+                    }}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* TAB 1: PHYSICAL SPECIFICATIONS & FINANCIAL BREAKDOWN */}
+        {activeDetailTab === 'specs' && (
+        <>
         <View style={styles.tabContentCard}>
           <Text style={styles.sectionHeading}>PHYSICAL SPECIFICATIONS</Text>
             <View style={styles.specsGrid}>
@@ -531,8 +594,11 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             )}
           </View>
         </View>
+        </>
+        )}
 
-        {/* SECTION 3: OWNER & BROKER INFORMATION */}
+        {/* TAB 2: OWNER, AGENT & FOLLOW-UP LOGS */}
+        {activeDetailTab === 'owner' && (
         <View style={styles.tabContentCard}>
           <Text style={styles.sectionHeading}>OWNER INFORMATION</Text>
           <View style={styles.contactCard}>
@@ -569,6 +635,31 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               <Ionicons name="document-text-outline" size={15} color="#1D4ED8" style={{ marginRight: 6 }} />
               <Text style={styles.logOwnerNoteBtnText}>Log Owner Note / Follow-up</Text>
             </TouchableOpacity>
+
+            {isAdminOrSuper && (
+              <TouchableOpacity
+                onPress={async () => {
+                  const prevProp = property;
+                  const nextVal = !((property as any).allow_owner_mobile ?? true);
+                  const optimistic = { ...property, allow_owner_mobile: nextVal } as any;
+                  setProperty(optimistic);
+                  if (onPropertyUpdated) onPropertyUpdated(optimistic);
+                  try {
+                    const updated = await mobileApi.updatePropertyMobileVisibility(property.property_id, nextVal);
+                    setProperty(updated);
+                    if (onPropertyUpdated) onPropertyUpdated(updated);
+                  } catch (err: any) {
+                    setProperty(prevProp);
+                    if (onPropertyUpdated) onPropertyUpdated(prevProp);
+                    Alert.alert('Error', err?.message || 'Could not update mobile visibility');
+                  }
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, padding: 8, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}
+              >
+                <Ionicons name={((property as any).allow_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={18} color="#16A34A" />
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>Show Owner Mobile to Field Executive</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {/* Owner Conversation & Key Highlights */}
@@ -614,143 +705,258 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               </View>
             </View>
           ) : null}
+        </View>
+        )}
 
-          {/* Verification Checklist */}
-          <View style={{ marginTop: 16, padding: 12, backgroundColor: '#F0FDF4', borderRadius: 10, borderWidth: 1, borderColor: '#BBF7D0' }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>
-                VERIFICATION CHECKLIST {(property as any).is_verified ? '• VERIFIED' : '• PENDING'}
-              </Text>
-              {isAdminOrSuper && Boolean((property as any).is_verified) && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setRevertReason('');
-                    setRevertModalVisible(true);
-                  }}
-                  style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
-                >
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Revert Verification</Text>
-                </TouchableOpacity>
+        {/* TAB 3: VERIFICATION CHECKLIST */}
+        {activeDetailTab === 'verification' && (() => {
+          const checklist = (property as any).verification_checklist || {};
+          const bothVerified = Boolean(
+            (property as any).is_verified &&
+            checklist.photos_collected?.checked &&
+            checklist.video_collected?.checked
+          );
+          return (
+            <View style={{ gap: 12 }}>
+              <View style={styles.tabContentCard}>
+                <View style={{ padding: 12, backgroundColor: '#F0FDF4', borderRadius: 10, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: bothVerified ? '#166534' : '#92400E' }}>
+                      VERIFICATION {bothVerified ? '• VERIFIED' : '• PENDING'}
+                    </Text>
+                    {isAdminOrSuper && bothVerified && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setRevertReason('');
+                          setRevertModalVisible(true);
+                        }}
+                        style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Revert Verification</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {userRole !== 'field_executive' && (
+                    <View style={{ backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DCFCE7', marginBottom: 8, gap: 6 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Optional Media Links</Text>
+                      <TextInput
+                        style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                        placeholder="Google Drive link (optional)..."
+                        value={driveLinkInput}
+                        onChangeText={setDriveLinkInput}
+                        autoCapitalize="none"
+                      />
+                      <TextInput
+                        style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                        placeholder="YouTube link (optional)..."
+                        value={youtubeLinkInput}
+                        onChangeText={setYoutubeLinkInput}
+                        autoCapitalize="none"
+                      />
+                      <TextInput
+                        style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                        placeholder="Instagram video link (optional)..."
+                        value={instagramLinkInput}
+                        onChangeText={setInstagramLinkInput}
+                        autoCapitalize="none"
+                      />
+                    </View>
+                  )}
+
+                  {[
+                    { key: 'photos_collected', label: 'Photos Collected' },
+                    { key: 'video_collected', label: 'Live Video Collected' },
+                  ].map((item) => {
+                    const entry = checklist[item.key] || {};
+                    return (
+                      <TouchableOpacity
+                        key={item.key}
+                        style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}
+                        onPress={async () => {
+                          const prevProp = property;
+                          const nextChecked = !entry.checked;
+                          const nextChecklist = {
+                            ...checklist,
+                            [item.key]: { ...entry, checked: nextChecked },
+                          };
+                          const optimisticVerified = Boolean(
+                            nextChecklist.photos_collected?.checked &&
+                            nextChecklist.video_collected?.checked
+                          );
+                          const optimisticProp = {
+                            ...property,
+                            verification_checklist: nextChecklist,
+                            is_verified: optimisticVerified,
+                          } as any;
+                          setProperty(optimisticProp);
+                          if (onPropertyUpdated) onPropertyUpdated(optimisticProp);
+                          try {
+                            const updated = await mobileApi.updatePropertyVerificationChecklist(property.property_id, {
+                              [item.key]: nextChecked,
+                              drive_link: driveLinkInput.trim(),
+                              youtube_link: youtubeLinkInput.trim(),
+                              instagram_link: instagramLinkInput.trim(),
+                            });
+                            setProperty(updated);
+                            if (onPropertyUpdated) onPropertyUpdated(updated);
+                            mobileApi.getPropertyTimeline(property.property_id).then((tl: any) => {
+                              if (tl) setPropTimeline(tl.events || tl.items || []);
+                            }).catch(() => {});
+                          } catch (err: any) {
+                            setProperty(prevProp);
+                            if (onPropertyUpdated) onPropertyUpdated(prevProp);
+                            Alert.alert('Checklist Error', err?.message || 'Could not update verification checklist.');
+                          }
+                        }}
+                      >
+                        <Ionicons
+                          name={entry.checked ? 'checkbox' : 'square-outline'}
+                          size={18}
+                          color={entry.checked ? '#16A34A' : '#64748B'}
+                        />
+                        <Text style={{ marginLeft: 8, fontSize: 13, color: '#0F172A' }}>
+                          {item.label}{entry.by_name ? ` (${entry.by_name})` : ''}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {isAdminOrSuper && (property as any).policy_plan === '15_days' && (
+                <View style={styles.tabContentCard}>
+                  <View style={{ padding: 12, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E40AF', marginBottom: 4 }}>
+                      15-DAY GUARANTEE POLICY (TO-DO)
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600', marginBottom: 8 }}>
+                      Agreement: {(property as any).policy_agreement_signed ? 'Signed (Top Priority)' : 'Pending'}
+                    </Text>
+                    {[
+                      { key: 'photos_collected', label: '1. Photos Collected' },
+                      { key: 'video_collected', label: '2. Live Video Collected' },
+                      { key: 'posted_listed', label: '3. Posted / Listed (15-Day Urgent)' },
+                    ].map((todo) => {
+                      const entry = checklist[todo.key] || {};
+                      return (
+                        <TouchableOpacity
+                          key={todo.key}
+                          style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}
+                          onPress={async () => {
+                            const prevProp = property;
+                            const nextChecked = !entry.checked;
+                            const nextChecklist = {
+                              ...checklist,
+                              [todo.key]: { ...entry, checked: nextChecked },
+                            };
+                            const optimisticProp = {
+                              ...property,
+                              verification_checklist: nextChecklist,
+                              is_verified: Boolean(
+                                nextChecklist.photos_collected?.checked &&
+                                nextChecklist.video_collected?.checked
+                              ),
+                            } as any;
+                            setProperty(optimisticProp);
+                            if (onPropertyUpdated) onPropertyUpdated(optimisticProp);
+                            try {
+                              const updated = await mobileApi.updatePropertyVerificationChecklist(property.property_id, {
+                                [todo.key]: nextChecked,
+                              });
+                              setProperty(updated);
+                              if (onPropertyUpdated) onPropertyUpdated(updated);
+                              mobileApi.getPropertyTimeline(property.property_id).then((tl: any) => {
+                                if (tl) setPropTimeline(tl.events || tl.items || []);
+                              }).catch(() => {});
+                            } catch (err: any) {
+                              setProperty(prevProp);
+                              if (onPropertyUpdated) onPropertyUpdated(prevProp);
+                              Alert.alert('Policy To-Do Error', err?.message || 'Could not update 15-Day Policy item.');
+                            }
+                          }}
+                        >
+                          <Ionicons
+                            name={entry.checked ? 'checkbox' : 'square-outline'}
+                            size={18}
+                            color={entry.checked ? '#1D4ED8' : '#64748B'}
+                          />
+                          <Text style={{ marginLeft: 8, fontSize: 13, color: '#0F172A' }}>
+                            {todo.label}{entry.by_name ? ` (${entry.by_name})` : ''}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
               )}
             </View>
-            {isAdminOrSuper && (
-              <TouchableOpacity
-                onPress={async () => {
-                  try {
-                    const nextVal = !((property as any).allow_owner_mobile ?? true);
-                    const updated = await mobileApi.updatePropertyMobileVisibility(property.property_id, nextVal);
-                    setProperty(updated);
-                    if (onPropertyUpdated) onPropertyUpdated(updated);
-                  } catch (err: any) {
-                    Alert.alert('Error', err?.message || 'Could not update mobile visibility');
-                  }
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, padding: 8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#BBF7D0' }}
-              >
-                <Ionicons name={((property as any).allow_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={18} color="#16A34A" />
-                <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>Show Owner Mobile to Field Staff</Text>
-              </TouchableOpacity>
-            )}
-            {userRole !== 'field_executive' && (
-              <View style={{ backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DCFCE7', marginBottom: 8, gap: 6 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Optional Media Links</Text>
-                <TextInput
-                  style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                  placeholder="Google Drive link (optional)..."
-                  value={driveLinkInput}
-                  onChangeText={setDriveLinkInput}
-                  autoCapitalize="none"
-                />
-                <TextInput
-                  style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                  placeholder="YouTube link (optional)..."
-                  value={youtubeLinkInput}
-                  onChangeText={setYoutubeLinkInput}
-                  autoCapitalize="none"
-                />
-                <TextInput
-                  style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                  placeholder="Instagram video link (optional)..."
-                  value={instagramLinkInput}
-                  onChangeText={setInstagramLinkInput}
-                  autoCapitalize="none"
-                />
-              </View>
-            )}
-            {[
-              { key: 'photos_collected', label: 'Photos Collected' },
-              { key: 'video_collected', label: 'Live Video Collected' },
-              ...(isAdminOrSuper && (property as any).policy_plan === '15_days' ? [{ key: 'posted_listed', label: 'Posted / Listed (15-Day Urgent)' }] : []),
-            ].map((item) => {
-              const entry = ((property as any).verification_checklist || {})[item.key] || {};
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}
-                  onPress={async () => {
-                    try {
-                      const updated = await mobileApi.updatePropertyVerificationChecklist(property.property_id, {
-                        [item.key]: !entry.checked,
-                        drive_link: driveLinkInput.trim(),
-                        youtube_link: youtubeLinkInput.trim(),
-                        instagram_link: instagramLinkInput.trim(),
-                      });
-                      setProperty(updated);
-                      if (onPropertyUpdated) onPropertyUpdated(updated);
-                      const tl = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
-                      if (tl?.items) setPropTimeline(tl.items);
-                    } catch (err: any) {
-                      Alert.alert('Checklist Error', err?.message || 'Could not update verification checklist.');
-                    }
-                  }}
-                >
-                  <Ionicons
-                    name={entry.checked ? 'checkbox' : 'square-outline'}
-                    size={18}
-                    color={entry.checked ? '#16A34A' : '#64748B'}
-                  />
-                  <Text style={{ marginLeft: 8, fontSize: 13, color: '#0F172A' }}>
-                    {item.label}{entry.by_name ? ` (${entry.by_name})` : ''}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-            <Text style={{ fontSize: 11, color: '#475569', marginTop: 6 }}>
-              Owner Giving Brokerage: {(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}
-              {(property as any).area_sqft ? ` • Built-up: ${(property as any).area_sqft} sq.ft` : ''}
-              {(property as any).furnishing ? ` • ${(property as any).furnishing}` : ''}
-              {(property as any).generated_via ? ` • Source: ${(property as any).generated_via}` : ''}
-            </Text>
-            {(property as any).generated_via === 'Other' && (property as any).generated_via_other && (
-              <Text style={{ fontSize: 11, color: '#0F172A', marginTop: 4 }}>
-                Other Source: {(property as any).generated_via_other.name || '—'} {(property as any).generated_via_other.phone ? `(${(property as any).generated_via_other.phone})` : ''} — {(property as any).generated_via_other.details || ''}
+          );
+        })()}
+
+        {/* TAB 4: PROPERTY TIMELINE */}
+        {activeDetailTab === 'timeline' && (
+          <View style={[styles.tabContentCard, { padding: 12 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B' }}>
+                PROPERTY TIMELINE
               </Text>
-            )}
-            {isAdminOrSuper && (property as any).policy_plan && (property as any).policy_plan !== 'none' && (
-              <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '700', marginTop: 4 }}>
-                15-Day Policy • Agreement: {(property as any).policy_agreement_signed ? 'Signed (Top Priority)' : 'Pending'}
+              <Text style={{ fontSize: 10, color: '#64748B' }}>{propTimeline.length} events</Text>
+            </View>
+            {propTimeline.length === 0 ? (
+              <Text style={{ fontSize: 11, color: '#94A3B8', textAlign: 'center', paddingVertical: 8 }}>
+                No activity timeline logged yet.
               </Text>
+            ) : (
+              propTimeline.map((ev, idx) => {
+                const evType = String(ev.event_type || '');
+                const isVisit = evType.startsWith('visit');
+                const isMeeting = evType.startsWith('meeting');
+                const isVerify = evType.includes('verify') || evType.includes('verification');
+                const borderColor = isVisit ? '#16A34A' : isMeeting ? '#2563EB' : isVerify ? '#D97706' : '#4338CA';
+                const bgColor = isVisit ? '#F0FDF4' : isMeeting ? '#EFF6FF' : isVerify ? '#FFFBEB' : '#F8FAFC';
+                const ts = ev.timestamp || ev.created_at;
+                const detailText =
+                  ev.details?.message ||
+                  ev.details?.remarks ||
+                  ev.details?.notes ||
+                  ev.details?.reason ||
+                  ev.details?.reschedule_reason ||
+                  ev.details?.outcome ||
+                  '';
+                return (
+                  <View
+                    key={ev.id || idx}
+                    style={{
+                      padding: 8,
+                      backgroundColor: bgColor,
+                      borderLeftWidth: 3,
+                      borderLeftColor: borderColor,
+                      borderRadius: 6,
+                      marginBottom: 6,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#1E293B', flex: 1 }}>
+                        {evType.replace(/\./g, ' • ').toUpperCase()}
+                      </Text>
+                      <Text style={{ fontSize: 9, color: '#64748B' }}>
+                        {ts ? new Date(ts).toLocaleString() : ''}
+                      </Text>
+                    </View>
+                    {detailText ? (
+                      <Text style={{ fontSize: 11, color: '#334155', marginTop: 2 }}>{detailText}</Text>
+                    ) : null}
+                    <Text style={{ fontSize: 10, color: '#64748B', marginTop: 3 }}>
+                      By: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{ev.actor_name || 'System'}</Text>
+                      {ev.actor_role ? ` (${ev.actor_role.replace('_', ' ')})` : ''}
+                    </Text>
+                  </View>
+                );
+              })
             )}
           </View>
-
-          {propTimeline.length > 0 && (
-            <View style={{ marginTop: 14, padding: 12, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0' }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', marginBottom: 8 }}>
-                PROPERTY ACTIVITY LOG ({propTimeline.length})
-              </Text>
-              {propTimeline.map((ev) => (
-                <View key={ev.id} style={{ paddingVertical: 6, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>
-                    {ev.event_type} • {new Date(ev.created_at).toLocaleString()}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: '#475569' }}>
-                    By {ev.actor_name}{ev.details?.message ? ` — ${ev.details.message}` : ''}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
+        )}
 
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -768,7 +974,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           activeOpacity={0.85}
         >
           <Ionicons name="calendar-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
-          <Text style={styles.bottomScheduleBtnText}>Visit</Text>
+          <Text style={styles.bottomScheduleBtnText} numberOfLines={1}>Visit</Text>
         </TouchableOpacity>
 
         {userRole !== 'field_executive' && (
@@ -783,13 +989,13 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             activeOpacity={0.85}
           >
             <Ionicons name="briefcase-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
-            <Text style={styles.bottomScheduleBtnText}>Meeting</Text>
+            <Text style={styles.bottomScheduleBtnText} numberOfLines={1}>Meeting</Text>
           </TouchableOpacity>
         )}
 
         <TouchableOpacity style={styles.bottomWaBtn} onPress={handleWhatsAppShare} activeOpacity={0.85}>
           <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
-          <Text style={styles.bottomWaBtnText}>Share</Text>
+          <Text style={styles.bottomWaBtnText} numberOfLines={1}>Share</Text>
         </TouchableOpacity>
       </View>
 
@@ -824,8 +1030,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     setProperty(updated);
                     if (onPropertyUpdated) onPropertyUpdated(updated);
                     setRevertModalVisible(false);
-                    const tl = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
-                    if (tl?.items) setPropTimeline(tl.items);
+                    const tl: any = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
+                    if (tl) setPropTimeline(tl.events || tl.items || []);
                     Alert.alert('Reverted', 'Verification status reset to pending.');
                   } catch (err: any) {
                     Alert.alert('Error', err?.message || 'Failed to revert verification');
@@ -958,7 +1164,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       )}
       {/* Modal: Log Owner Conversation & Follow-up */}
       {ownerNoteModalVisible && (
-        <Modal visible={ownerNoteModalVisible} animationType="slide" transparent>
+        <Modal visible={ownerNoteModalVisible} animationType="slide" transparent onRequestClose={() => setOwnerNoteModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
@@ -1603,10 +1809,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     elevation: 0,
     shadowColor: 'transparent',
     shadowOpacity: 0,
@@ -1614,12 +1820,13 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
   },
   bottomScheduleBtn: {
-    flex: 2,
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#1D4ED8',
     paddingVertical: 12,
+    paddingHorizontal: 6,
     borderRadius: 8,
   },
   bottomScheduleBtnText: {
@@ -1634,6 +1841,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#25D366',
     paddingVertical: 12,
+    paddingHorizontal: 6,
     borderRadius: 8,
   },
   bottomWaBtnText: {

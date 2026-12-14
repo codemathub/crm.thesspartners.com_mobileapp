@@ -361,7 +361,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') fetchDirectory();
     });
-    return () => sub.remove();
+    const timer = setInterval(() => {
+      fetchDirectory();
+    }, 15000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, [activeChip]);
 
   const onRefresh = () => {
@@ -544,12 +550,12 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       <View style={styles.searchHeader}>
         <View style={styles.headerTitleRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Customer Directory</Text>
+            <Text style={styles.headerTitle}>Enquiries</Text>
             <Text style={styles.headerSubtitle}>
-              {enquiries.length} active enquiries · {customers.length} clients
+              {enquiries.length} active enquiries
             </Text>
           </View>
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             {canCreateEnquiry && (
               <TouchableOpacity
                 style={styles.headerAddBtn}
@@ -557,15 +563,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                 activeOpacity={0.85}
               >
                 <Ionicons name="add" size={16} color="#FFFFFF" />
-                <Text style={styles.headerAddBtnText}>New Lead</Text>
+                <Text style={styles.headerAddBtnText}>New Enquiry</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity
-              style={styles.checkDuplicateHeaderBtn}
-              onPress={() => setDuplicateModalVisible(true)}
-            >
-              <Ionicons name="copy-outline" size={14} color="#0F172A" />
-            </TouchableOpacity>
             <TouchableOpacity
               style={[
                 styles.sortBtn,
@@ -588,7 +588,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
           <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search customer, phone, #ENQ, society..."
+            placeholder="Search enquiry, name, phone, #ENQ, society..."
             value={searchQuery}
             onChangeText={handleSearchTextChange}
             onSubmitEditing={fetchDirectory}
@@ -670,7 +670,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
             { id: 'All', label: `Active (${customers.length})` },
-            { id: 'Unclaimed', label: `Unclaimed Pool (${unclaimedCount})` },
+            { id: 'Unclaimed', label: `Open Pool (${unclaimedCount})` },
             { id: 'New', label: 'New' },
             { id: 'Follow-up', label: 'Follow-up' },
             { id: 'Visit Scheduled', label: 'Visit Scheduled' },
@@ -921,7 +921,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
       {/* Modal 1: Add Customer & Enquiry with 100% Options Parity matching Web Super Admin Console */}
       {addModalVisible && (
-        <Modal visible={addModalVisible} animationType="slide" transparent>
+        <Modal visible={addModalVisible} animationType="slide" transparent onRequestClose={() => setAddModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '90%' }]}>
@@ -1250,10 +1250,10 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Tenant Preference (Only for Rent) */}
+                {/* Tenant Type (Only for Rent) */}
                 {transactionType === 'rent' && (
                   <>
-                    <Text style={styles.formLabel}>Tenant Preference</Text>
+                    <Text style={styles.formLabel}>Tenant Type</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                       {['Family Only', 'Bachelor', 'Family + Bachelor'].map((pref) => (
                         <TouchableOpacity
@@ -1324,7 +1324,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
       {/* Modal 2: Society Selector Modal */}
       {societyModalVisible && (
-        <Modal visible={societyModalVisible} animationType="fade" transparent>
+        <Modal visible={societyModalVisible} animationType="fade" transparent onRequestClose={() => setSocietyModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 400 }]}>
@@ -1395,7 +1395,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
       {/* Modal 3: Deterministic Matching Bottom Sheet (Stitch Image 4) */}
       {matchesModalVisible && (
-        <Modal visible={matchesModalVisible} animationType="slide" transparent>
+        <Modal visible={matchesModalVisible} animationType="slide" transparent onRequestClose={() => setMatchesModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
@@ -1585,7 +1585,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
       {/* Full Screen Customer 360 & Timeline Dossier */}
       {customer360Id && (
-        <Modal visible={!!customer360Id} animationType="slide">
+        <Modal visible={!!customer360Id} animationType="slide" onRequestClose={() => setCustomer360Id(null)}>
           <CustomerDetailScreen
             customerId={customer360Id}
             userRole={userRole}
@@ -1998,7 +1998,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
       {/* Modal: Close Deal Prompt */}
       {closeDealVisible && (
-        <Modal visible={closeDealVisible} animationType="fade" transparent>
+        <Modal visible={closeDealVisible} animationType="fade" transparent onRequestClose={() => setCloseDealVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '85%' }]}>
@@ -2091,7 +2091,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
       {/* Modal: Abort Enquiry Prompt */}
       {abortVisible && (
-        <Modal visible={abortVisible} animationType="fade" transparent>
+        <Modal visible={abortVisible} animationType="fade" transparent onRequestClose={() => setAbortVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 300 }]}>
@@ -2208,7 +2208,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                             setCloseDealVisible(true);
                           }}
                         >
-                          <Text style={styles.modalSubmitBtnText}>Deal Close</Text>
+                          <Text style={styles.modalSubmitBtnText}>Closing Deal</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#DC2626', paddingVertical: 6 }]}
@@ -2242,7 +2242,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             <View style={[styles.modalContent, { maxHeight: 440 }]}>
               <View style={styles.modalHeader}>
                 <View>
-                  <Text style={styles.modalTitle}>Sort Customer Directory</Text>
+                  <Text style={styles.modalTitle}>Sort Enquiries</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
                     Order customer leads and pipeline accounts
                   </Text>

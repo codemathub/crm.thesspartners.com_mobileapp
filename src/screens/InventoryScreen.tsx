@@ -192,13 +192,21 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         items = items.filter((p) => (p.expected_amount || 0) > 100000);
       }
 
-      // Sort
+      // Sort (keep 15-Day Policy / Top Priority at top by default for Admin)
+      const isTop15 = (p: any) => p.policy_plan === '15_days' || p.priority_status === 'top_priority';
       if (sortBy === 'price_asc') {
         items.sort((a, b) => (a.expected_amount || 0) - (b.expected_amount || 0));
       } else if (sortBy === 'price_desc') {
         items.sort((a, b) => (b.expected_amount || 0) - (a.expected_amount || 0));
       } else if (sortBy === 'newest') {
-        items.sort((a, b) => new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime());
+        items.sort((a, b) => {
+          if (canModifyInventory) {
+            const aTop = isTop15(a) ? 1 : 0;
+            const bTop = isTop15(b) ? 1 : 0;
+            if (aTop !== bTop) return bTop - aTop;
+          }
+          return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
+        });
       }
 
       setProperties(items);
@@ -242,8 +250,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') fetchProperties();
     });
-    return () => sub.remove();
-  }, []);
+    const timer = setInterval(() => {
+      fetchProperties();
+    }, 15000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [statusFilter, filterBhk, filterPriceRange, sortBy]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -574,14 +588,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         </ScrollView>
       </View>
 
-      {/* Portfolio Subheader matching Stitch Image 1 */}
-      <View style={styles.subHeaderRow}>
-        <Text style={styles.subHeaderLeft}>
-          <Text style={{ color: themeTokens.colors.primaryDark }}>●</Text> Portfolio: {properties.length} Properties
-        </Text>
-        <Text style={styles.subHeaderRight}>Active Pipeline: {pipelineStr}</Text>
-      </View>
-
       {/* Property Cards List */}
       {loading ? (
         <View style={styles.centered}>
@@ -605,12 +611,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             properties.map((item) => {
               const vc = (item as any).verification_checklist || {};
               const is15Day = (item as any).policy_plan === '15_days' || Boolean((item as any).policy_15_day);
-              const totalReq = is15Day ? 3 : 2;
-              const doneCount =
-                (vc.photos_collected ? 1 : 0) +
-                (vc.video_collected ? 1 : 0) +
-                (is15Day && vc.posted_listed ? 1 : 0);
-              const isVerified = Boolean((item as any).is_verified || doneCount >= totalReq);
+              const photosDone = Boolean(vc.photos_collected?.checked);
+              const videoDone = Boolean(vc.video_collected?.checked);
+              const listedDone = Boolean(vc.posted_listed?.checked);
+              const isVerified = Boolean(photosDone && videoDone);
               const areaStr = (item as any).area_sqft ? `${(item as any).area_sqft} Sq.ft` : null;
               const furnStr = (item as any).furnishing ? `${(item as any).furnishing}` : null;
               const specLine = [areaStr, furnStr, item.location].filter(Boolean).join(' · ');
@@ -626,16 +630,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   <View style={styles.stitchCardTop}>
                     <View style={{ flex: 1, gap: 4 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                        <Text style={styles.propIdText}>#{item.property_id}</Text>
                         {canModifyInventory && is15Day && (
-                          <View style={[styles.statusBadge, { backgroundColor: '#FEF3C7' }]}>
-                            <Text style={[styles.statusBadgeText, { color: '#D97706' }]}>
-                              {(item as any).policy_agreement_signed || (item as any).priority_status === 'top_priority'
-                                ? 'Top Priority · 15D'
-                                : '15-Day Policy'}
+                          <View style={[styles.statusBadge, { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B' }]}>
+                            <Text style={[styles.statusBadgeText, { color: '#B45309' }]}>
+                              15-Day Policy • Top Priority
                             </Text>
                           </View>
                         )}
+                        <Text style={styles.propIdText}>#{item.property_id}</Text>
                         <View
                           style={[
                             styles.statusBadge,
@@ -673,6 +675,39 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     </View>
                   </View>
 
+                  {/* 15-Day Policy 3-Step To-Do Strip (Admin Only) */}
+                  {canModifyInventory && is15Day && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                      {[
+                        { label: 'Photos', done: photosDone },
+                        { label: 'Video', done: videoDone },
+                        { label: 'Listed', done: listedDone },
+                      ].map((step) => (
+                        <View
+                          key={step.label}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 99,
+                            backgroundColor: step.done ? '#DCFCE7' : '#FEF3C7',
+                          }}
+                        >
+                          <Ionicons
+                            name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={12}
+                            color={step.done ? '#16A34A' : '#D97706'}
+                          />
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: step.done ? '#166534' : '#92400E' }}>
+                            {step.label}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
                   {/* Hairline Footer */}
                   <View style={styles.stitchCardFooter}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -685,7 +720,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                         }}
                       />
                       <Text style={styles.verifiedLabel}>
-                        {isVerified ? `Verified (${doneCount}/${totalReq})` : `Verification (${doneCount}/${totalReq})`}
+                        {isVerified ? 'Verified' : 'Pending Verification'}
                       </Text>
                     </View>
 
@@ -737,27 +772,26 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         </Modal>
       )}
 
-      {/* Modal 2: Add Property Modal matching Web Super Admin Console (Image media_1795160289257_d0eb551f.png) */}
-      {addModalVisible && (
-        <Modal visible={addModalVisible} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <View>
+      {/* Full-Screen Add Property Inventory Page */}
+      {addModalVisible && canModifyInventory && (
+        <Modal visible={addModalVisible} animationType="slide" transparent={false} onRequestClose={() => setAddModalVisible(false)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={{ flex: 1, paddingTop: Platform.OS === 'android' ? 28 : 44 }}>
+              <View style={[styles.modalHeader, { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: themeTokens.colors.border }]}>
+                <TouchableOpacity onPress={() => setAddModalVisible(false)} style={{ paddingRight: 12, paddingVertical: 4 }}>
+                  <Ionicons name="arrow-back" size={22} color={themeTokens.colors.textPrimary} />
+                </TouchableOpacity>
+                <View style={{ flex: 1 }}>
                   <Text style={styles.modalTitle}>Add Property Inventory</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
                     Direct unit provisioning into active portfolio
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setAddModalVisible(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
               </View>
 
-              <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
-                {/* SECTION 1: Property Specifications */}
-                <Text style={styles.sectionHeadingText}>1. Property Specifications</Text>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+                {/* SECTION 1: Identification & Classification */}
+                <Text style={styles.sectionHeadingText}>1. Identification & Classification</Text>
 
                 <View style={styles.formRow}>
                   <Text style={styles.formLabel}>Transaction Type *</Text>
@@ -783,29 +817,27 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
                 {/* Configuration / BHK Chips */}
                 <Text style={styles.formLabel}>Property Type / Configuration *</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => (
-                      <TouchableOpacity
-                        key={bhk}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => (
+                    <TouchableOpacity
+                      key={bhk}
+                      style={[
+                        styles.chipOption,
+                        formPropertyType === bhk && styles.chipOptionActive,
+                      ]}
+                      onPress={() => setFormPropertyType(bhk)}
+                    >
+                      <Text
                         style={[
-                          styles.chipOption,
-                          formPropertyType === bhk && styles.chipOptionActive,
+                          styles.chipOptionText,
+                          formPropertyType === bhk && styles.chipOptionTextActive,
                         ]}
-                        onPress={() => setFormPropertyType(bhk)}
                       >
-                        <Text
-                          style={[
-                            styles.chipOptionText,
-                            formPropertyType === bhk && styles.chipOptionTextActive,
-                          ]}
-                        >
-                          {bhk}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </ScrollView>
+                        {bhk}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
 
                 {/* Society Selector matching Web */}
                 <Text style={styles.formLabel}>Society *</Text>
@@ -1118,7 +1150,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 </View>
               </ScrollView>
 
-              <View style={styles.modalFooter}>
+              <View style={[styles.modalFooter, { paddingHorizontal: 16, paddingBottom: 16, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: themeTokens.colors.border }]}>
                 <TouchableOpacity
                   style={styles.modalCancelBtn}
                   onPress={() => setAddModalVisible(false)}
@@ -1142,14 +1174,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 </TouchableOpacity>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal 3: Society Selector Modal */}
       {societyModalVisible && (
-        <Modal visible={societyModalVisible} animationType="fade" transparent>
+        <Modal visible={societyModalVisible} animationType="fade" transparent onRequestClose={() => setSocietyModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: 400 }]}>
@@ -1192,7 +1223,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
       {/* Modal 4: Add Additional Charge Mini-Modal */}
       {showAddChargeModal && (
-        <Modal visible={showAddChargeModal} animationType="fade" transparent>
+        <Modal visible={showAddChargeModal} animationType="fade" transparent onRequestClose={() => setShowAddChargeModal(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalBox, { width: '85%' }]}>
@@ -1264,7 +1295,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
       {/* Real Filter Modal */}
       {filterModalVisible && (
-        <Modal visible={filterModalVisible} animationType="slide" transparent>
+        <Modal visible={filterModalVisible} animationType="slide" transparent onRequestClose={() => setFilterModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalBox, { width: '90%', maxHeight: '80%' }]}>
@@ -1390,7 +1421,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
       {/* Real Sort Modal */}
       {sortModalVisible && (
-        <Modal visible={sortModalVisible} animationType="fade" transparent>
+        <Modal visible={sortModalVisible} animationType="fade" transparent onRequestClose={() => setSortModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={[styles.modalBox, { width: '85%' }]}>

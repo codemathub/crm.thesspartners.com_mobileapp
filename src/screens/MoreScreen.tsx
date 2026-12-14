@@ -441,7 +441,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           OPERATIONAL SUBMODULE MODALS (REAL WORKING DATA & LIVE ACTIONS)
       ========================================================================= */}
       {activeModal && (
-        <Modal visible={Boolean(activeModal)} animationType="slide" transparent>
+        <Modal visible={Boolean(activeModal)} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
@@ -449,7 +449,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>
                   {activeModal === 'TASKS'
-                    ? 'Assigned Tasks & Directives'
+                    ? 'Assigned Tasks'
                     : activeModal === 'NOTIFICATIONS'
                     ? 'Notification Center'
                     : activeModal === 'USER_MGMT'
@@ -617,7 +617,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                     onPress={() => setNewRole('field_executive')}
                                   >
                                     <Text style={newRole === 'field_executive' ? styles.roleOptionTextActive : styles.roleOptionText}>
-                                      Field Sales
+                                      Field Executive
                                     </Text>
                                   </TouchableOpacity>
                                   {userRole === 'super_admin' && (
@@ -862,13 +862,13 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       )}
       </ScrollView>
 
-      <Modal visible={activeModal === 'DEALS'} animationType="slide">
+      <Modal visible={activeModal === 'DEALS'} animationType="slide" onRequestClose={() => setActiveModal(null)}>
         <DealsPipelineScreen userRole={userRole} onClose={() => setActiveModal(null)} />
       </Modal>
-      <Modal visible={activeModal === 'MEETINGS'} animationType="slide">
+      <Modal visible={activeModal === 'MEETINGS'} animationType="slide" onRequestClose={() => setActiveModal(null)}>
         <MeetingsScreen userRole={userRole} onClose={() => setActiveModal(null)} />
       </Modal>
-      <Modal visible={activeModal === 'ACTIVITY_LOG'} animationType="slide">
+      <Modal visible={activeModal === 'ACTIVITY_LOG'} animationType="slide" onRequestClose={() => setActiveModal(null)}>
         <ActivityLogScreen onClose={() => setActiveModal(null)} />
       </Modal>
     </View>

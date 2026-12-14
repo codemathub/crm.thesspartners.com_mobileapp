@@ -97,9 +97,9 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
     try {
       await mobileApi.acknowledgeTask(taskId);
       setAcknowledgedTaskIds((prev) => [...prev, taskId]);
-      Alert.alert('Task Acknowledged', `Task #${taskId} locked to your profile. Great work!`);
+      Alert.alert('Task Accepted', `Task #${taskId} is now in progress.`);
     } catch (err: any) {
-      Alert.alert('Notice', err.message || 'Task acknowledged.');
+      Alert.alert('Notice', err.message || 'Could not update task.');
     }
   };
 
@@ -386,13 +386,13 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
                               activeOpacity={0.88}
                             >
                               <Ionicons name="checkmark-circle" size={14} color="#FFFFFF" />
-                              <Text style={styles.primaryActionBtnText}>Acknowledge Task</Text>
+                              <Text style={styles.primaryActionBtnText}>Accept Task</Text>
                             </TouchableOpacity>
                           </View>
                         ) : (
                           <View style={styles.acknowledgedNoticeBox}>
                             <Ionicons name="checkmark-circle" size={16} color="#16A34A" />
-                            <Text style={styles.acknowledgedNoticeText}>Task Acknowledged</Text>
+                            <Text style={styles.acknowledgedNoticeText}>Task Accepted</Text>
                           </View>
                         )}
                       </TouchableOpacity>

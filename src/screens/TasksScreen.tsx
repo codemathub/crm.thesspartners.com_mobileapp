@@ -21,9 +21,10 @@ import { themeTokens } from '../theme/tokens';
 import {
   mobileApi,
   MobileTask,
-  MobileAnnouncement,
 } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
+import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
+import { formatRoleLabel } from '../utils/terminology';
 
 interface TasksScreenProps {
   onClose?: () => void;
@@ -31,6 +32,7 @@ interface TasksScreenProps {
   initialTaskId?: string;
   onClearInitialTaskId?: () => void;
   userRole?: string;
+  currentUserId?: string;
 }
 
 export const TasksScreen: React.FC<TasksScreenProps> = ({
@@ -39,11 +41,12 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   initialTaskId,
   onClearInitialTaskId,
   userRole = 'executive',
+  currentUserId,
 }) => {
   const isAdminOrSuper = userRole === 'super_admin' || userRole === 'admin';
-  const [activeTab, setActiveTab] = useState<'TASKS' | 'ANNOUNCEMENTS'>('TASKS');
+  const [effectiveUserId, setEffectiveUserId] = useState<string>(currentUserId || '');
+  const [activeTab, setActiveTab] = useState<'TASKS'>('TASKS');
   const [tasks, setTasks] = useState<MobileTask[]>([]);
-  const [announcements, setAnnouncements] = useState<MobileAnnouncement[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -52,10 +55,18 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const [staffUsers, setStaffUsers] = useState<any[]>([]);
   const [staffQuery, setStaffQuery] = useState('');
   const [newTitle, setNewTitle] = useState('');
+  const [newTaskType, setNewTaskType] = useState('lead_assignment');
+  const [newPriority, setNewPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
+  const [newSlaMinutes, setNewSlaMinutes] = useState('30');
   const [newDesc, setNewDesc] = useState('');
   const [newAssigneeId, setNewAssigneeId] = useState('');
   const [newEnquiryId, setNewEnquiryId] = useState('');
+  const [newTargetClientName, setNewTargetClientName] = useState('');
+  const [newTargetClientPhone, setNewTargetClientPhone] = useState('');
   const [newPropertyId, setNewPropertyId] = useState('');
+  const [newMonthlyBudget, setNewMonthlyBudget] = useState('');
+  const [newAssetPref, setNewAssetPref] = useState('');
+  const [newLockboxTag, setNewLockboxTag] = useState('');
   const [creatingTask, setCreatingTask] = useState(false);
 
   // Complete modal
@@ -69,12 +80,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [tasksRes, noticesRes] = await Promise.all([
+      const [tasksRes, meRes] = await Promise.all([
         mobileApi.getTasks(),
-        mobileApi.getAnnouncements(),
+        currentUserId ? Promise.resolve(null) : mobileApi.me().catch(() => null),
       ]);
+      if (meRes && (meRes.id || meRes._id)) {
+        setEffectiveUserId(String(meRes.id || meRes._id));
+      }
       setTasks(tasksRes.items || []);
-      setAnnouncements(noticesRes || []);
       if (isAdminOrSuper) {
         mobileApi.getUsers().then((u) => {
           setStaffUsers((u || []).filter((x: any) => ['executive', 'field_executive'].includes(x.role) && x.account_status === 'active'));
@@ -82,7 +95,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       }
     } catch (err: any) {
       // In case of error, show friendly warning
-      console.warn('Failed to load tasks and directives:', err.message);
+      console.warn('Failed to load tasks:', err.message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -115,7 +128,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const handleAcknowledge = async (task: MobileTask) => {
     try {
       const updated = await mobileApi.acknowledgeTask(task.task_id);
-      Alert.alert('Acknowledged', `Task #${task.task_id} marked as acknowledged. Response SLA met!`);
+      Alert.alert('Task Accepted', `Task #${task.task_id} is now in progress.`);
       setTasks((prev) => prev.map((t) => (t.task_id === task.task_id ? updated : t)));
     } catch (err: any) {
       Alert.alert('Acknowledgment Error', err.message);
@@ -127,7 +140,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     setSubmittingComplete(true);
     try {
       const updated = await mobileApi.completeTask(completingTask.task_id, completionRemarks.trim() || undefined);
-      Alert.alert('Task Completed', `Directive #${completingTask.task_id} successfully marked as resolved.`);
+      Alert.alert('Task Completed', `Task #${completingTask.task_id} marked as done.`);
       setTasks((prev) => prev.map((t) => (t.task_id === completingTask.task_id ? updated : t)));
       setCompletingTask(null);
       setCompletionRemarks('');
@@ -142,24 +155,40 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 
   const handleCreateTask = async () => {
     if (!newTitle.trim() || !newAssigneeId) {
-      Alert.alert('Required', 'Please enter a task title and select an Executive or Field Agent.');
+      Alert.alert('Required', 'Please enter a task title and select an Executive or Field Executive.');
       return;
     }
     setCreatingTask(true);
     try {
       await mobileApi.createTask({
         title: newTitle.trim(),
-        description: newDesc.trim() || undefined,
+        task_type: newTaskType,
+        priority: newPriority,
+        sla_minutes: Number(newSlaMinutes) || 30,
+        instructions: newDesc.trim() || undefined,
         assigned_to: newAssigneeId,
         enquiry_id: newEnquiryId.trim() || undefined,
+        target_client_name: newTargetClientName.trim() || undefined,
+        target_client_phone: newTargetClientPhone.trim() || undefined,
         property_id: newPropertyId.trim() || undefined,
+        monthly_budget: newMonthlyBudget.trim() || undefined,
+        asset_preference: newAssetPref.trim() || undefined,
+        lockbox_tag: newLockboxTag.trim() || undefined,
       } as any);
       setCreateOpen(false);
       setNewTitle('');
+      setNewTaskType('lead_assignment');
+      setNewPriority('medium');
+      setNewSlaMinutes('30');
       setNewDesc('');
       setNewAssigneeId('');
       setNewEnquiryId('');
+      setNewTargetClientName('');
+      setNewTargetClientPhone('');
       setNewPropertyId('');
+      setNewMonthlyBudget('');
+      setNewAssetPref('');
+      setNewLockboxTag('');
       loadData();
       Alert.alert('Task Assigned', 'Task created and assigned successfully.');
     } catch (err: any) {
@@ -217,29 +246,6 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           <ActivityIndicator size="small" color={themeTokens.colors.primaryDark} style={{ marginVertical: 20 }} />
         )}
 
-        {/* 1. BRANCH NOTICE CARD matching Stitch Image 8 */}
-        {announcements.length > 0 && (
-          <View style={styles.branchNoticeCard}>
-            <View style={styles.noticeHeaderRow}>
-              <View style={styles.noticeIconBox}>
-                <Ionicons name="megaphone" size={16} color="#1D4ED8" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={styles.noticeKickerRow}>
-                  <Text style={styles.noticeKicker}>BRANCH NOTICE</Text>
-                  <Text style={styles.noticeDate}>Today • All Executives</Text>
-                </View>
-                <Text style={styles.noticeHeadline}>{announcements[0].title}</Text>
-              </View>
-            </View>
-            <Text style={styles.noticeBody}>{announcements[0].body}</Text>
-            <TouchableOpacity style={styles.noticeLinkRow} onPress={() => setActiveTab('ANNOUNCEMENTS')}>
-              <Text style={styles.noticeLinkText}>View All Notices</Text>
-              <Ionicons name="arrow-forward" size={13} color="#1D4ED8" />
-            </TouchableOpacity>
-          </View>
-        )}
-
         {/* TAB CONTENT: TASKS */}
         {activeTab === 'TASKS' && (
           <View style={{ gap: 14 }}>
@@ -249,13 +255,13 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                 <Text style={styles.sectionTitle}>ASSIGNED TASKS</Text>
                 <View style={styles.liveDot} />
               </View>
-              <Text style={styles.slaWatchText}>Priority Tasks</Text>
+              <Text style={styles.slaWatchText}>Assigned Tasks</Text>
             </View>
 
             {tasks.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Ionicons name="checkbox-outline" size={32} color="#9CA3AF" />
-                <Text style={styles.emptyTitle}>No Operational Tasks Assigned</Text>
+                <Text style={styles.emptyTitle}>No Tasks Assigned</Text>
                 <Text style={styles.emptySubtitle}>You are all caught up with your assigned tasks.</Text>
               </View>
             ) : (
@@ -263,6 +269,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                 const isPending = task.status === 'pending';
                 const isAck = task.status === 'acknowledged';
                 const isDone = task.status === 'completed';
+                const isAssignedToMe = Boolean(effectiveUserId && String(task.assigned_to || '') === String(effectiveUserId));
 
                 return (
                   <View key={task.id} style={styles.directiveCard}>
@@ -282,7 +289,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                       {task.title}
                     </Text>
 
-                    {/* Status Pill & SLA Badge */}
+                    {/* Status Pill */}
                     <View style={styles.statusSlaRow}>
                       <View
                         style={[
@@ -306,18 +313,19 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                           ]}
                         >
                           {isPending
-                            ? 'Pending Acknowledgement'
+                            ? 'Pending'
                             : isAck
-                            ? 'Acknowledged'
+                            ? 'Accepted'
                             : isDone
-                            ? 'Completed'
+                            ? 'Done'
                             : task.status}
                         </Text>
                       </View>
-
-                      <Text style={styles.slaLabelText}>
-                        Standard {task.sla_minutes}m response SLA
-                      </Text>
+                      {task.assigned_name ? (
+                        <Text style={styles.slaLabelText}>
+                          For: {task.assigned_name}
+                        </Text>
+                      ) : null}
                     </View>
 
                     {/* Target Client & Budget Table */}
@@ -355,27 +363,27 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                       </View>
                     )}
 
-                    {/* Action Buttons matching Stitch Image 8 */}
+                    {/* Action Buttons */}
                     <View style={styles.actionButtonsCol}>
-                      {isPending && (
+                      {isAssignedToMe && isPending && (
                         <TouchableOpacity
                           style={styles.primaryActionButton}
                           onPress={() => handleAcknowledge(task)}
                           activeOpacity={0.8}
                         >
-                          <Ionicons name="eye-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
-                          <Text style={styles.primaryActionText}>Acknowledge Task</Text>
+                          <Ionicons name="checkmark-circle-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+                          <Text style={styles.primaryActionText}>Accept Task</Text>
                         </TouchableOpacity>
                       )}
 
-                      {isAck && (
+                      {isAssignedToMe && isAck && (
                         <TouchableOpacity
                           style={[styles.primaryActionButton, { backgroundColor: '#059669' }]}
                           onPress={() => setCompletingTask(task)}
                           activeOpacity={0.8}
                         >
                           <Ionicons name="checkmark-done" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
-                          <Text style={styles.primaryActionText}>Mark Task Completed</Text>
+                          <Text style={styles.primaryActionText}>Mark Done</Text>
                         </TouchableOpacity>
                       )}
 
@@ -385,7 +393,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                         activeOpacity={0.8}
                       >
                         <Ionicons name="information-circle-outline" size={17} color="#1D4ED8" style={{ marginRight: 6 }} />
-                        <Text style={styles.secondaryActionText}>View Lead Details</Text>
+                        <Text style={styles.secondaryActionText}>View Details</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -394,40 +402,11 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
             )}
           </View>
         )}
-
-        {/* TAB CONTENT: ANNOUNCEMENTS */}
-        {activeTab === 'ANNOUNCEMENTS' && (
-          <View style={{ gap: 12 }}>
-            {announcements.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="megaphone-outline" size={32} color="#9CA3AF" />
-                <Text style={styles.emptyTitle}>No Branch Announcements</Text>
-                <Text style={styles.emptySubtitle}>Check back later for company updates.</Text>
-              </View>
-            ) : (
-              announcements.map((a) => (
-                <View key={a.id} style={styles.announcementFullCard}>
-                  <View style={styles.announcementHeader}>
-                    <Text style={styles.announcementAudience}>FOR: {a.audience.toUpperCase()}</Text>
-                    <Text style={styles.announcementDate}>
-                      {new Date(a.created_at).toLocaleDateString()}
-                    </Text>
-                  </View>
-                  <Text style={styles.announcementTitle}>{a.title}</Text>
-                  <Text style={styles.announcementBody}>{a.body}</Text>
-                  <Text style={styles.announcementAuthor}>
-                    Posted by {a.created_by_name || 'Admin Management'}
-                  </Text>
-                </View>
-              ))
-            )}
-          </View>
-        )}
       </ScrollView>
 
       {/* MODAL: Complete Task */}
       {completingTask && (
-        <Modal visible={Boolean(completingTask)} animationType="fade" transparent>
+        <Modal visible={Boolean(completingTask)} animationType="fade" transparent onRequestClose={() => setCompletingTask(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalBox}>
@@ -478,7 +457,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 
       {/* MODAL: View Lead / Task Details */}
       {viewingTask && (
-        <Modal visible={Boolean(viewingTask)} animationType="slide" transparent>
+        <Modal visible={Boolean(viewingTask)} animationType="slide" transparent onRequestClose={() => setViewingTask(null)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalBox}>
@@ -495,10 +474,6 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                 <View style={styles.detailRow}>
                   <Text style={styles.detailKey}>Type:</Text>
                   <Text style={styles.detailVal}>{viewingTask.task_type}</Text>
-                </View>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailKey}>Target Response Time:</Text>
-                  <Text style={styles.detailVal}>{viewingTask.sla_minutes} Minutes</Text>
                 </View>
                 <View style={styles.detailRow}>
                   <Text style={styles.detailKey}>Status:</Text>
@@ -561,7 +536,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
             <Text style={styles.topBarTitle}>Assign New Task</Text>
             <View style={{ width: 32 }} />
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
             <Text style={styles.inputLabel}>Task Title *</Text>
             <TextInput
               style={[styles.modalTextInput, { minHeight: 44, marginBottom: 12 }]}
@@ -569,52 +544,165 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
               value={newTitle}
               onChangeText={setNewTitle}
             />
-            <Text style={styles.inputLabel}>Assign To (Search Executive / Field Agent) *</Text>
-            <TextInput
-              style={[styles.modalTextInput, { minHeight: 40, marginBottom: 8 }]}
-              placeholder="Type name or email to filter..."
-              value={staffQuery}
-              onChangeText={setStaffQuery}
-            />
+            <Text style={styles.inputLabel}>Task Type</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-              {staffUsers
-                .filter((u) => !staffQuery.trim() || `${u.full_name} ${u.email}`.toLowerCase().includes(staffQuery.trim().toLowerCase()))
-                .map((u) => {
-                  const uid = String(u.id || u._id);
-                  const sel = newAssigneeId === uid;
-                  return (
+              {[
+                { id: 'lead_assignment', label: 'Lead Assignment' },
+                { id: 'followup_check', label: 'Follow-up Check' },
+                { id: 'lockbox_audit', label: 'Lockbox Audit' },
+                { id: 'key_handover', label: 'Key Handover' },
+                { id: 'general', label: 'General' },
+              ].map((t) => (
+                <TouchableOpacity
+                  key={t.id}
+                  onPress={() => setNewTaskType(t.id)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: newTaskType === t.id ? '#1D4ED8' : '#CBD5E1',
+                    backgroundColor: newTaskType === t.id ? '#EFF6FF' : '#FFFFFF',
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: newTaskType === t.id ? '#1D4ED8' : '#334155' }}>
+                    {t.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Priority Level</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {(['low', 'medium', 'high', 'urgent'] as const).map((p) => (
                     <TouchableOpacity
-                      key={uid}
-                      onPress={() => setNewAssigneeId(uid)}
+                      key={p}
+                      onPress={() => setNewPriority(p)}
                       style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 7,
+                        paddingHorizontal: 8,
+                        paddingVertical: 6,
                         borderRadius: 8,
                         borderWidth: 1,
-                        borderColor: sel ? '#1D4ED8' : '#CBD5E1',
-                        backgroundColor: sel ? '#EFF6FF' : '#FFFFFF',
+                        borderColor: newPriority === p ? '#1D4ED8' : '#CBD5E1',
+                        backgroundColor: newPriority === p ? '#EFF6FF' : '#FFFFFF',
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: sel ? '#1D4ED8' : '#334155' }}>
-                        {u.full_name} ({u.role === 'field_executive' ? 'Field' : 'Exec'})
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: newPriority === p ? '#1D4ED8' : '#334155' }}>
+                        {p.toUpperCase()}
                       </Text>
                     </TouchableOpacity>
-                  );
-                })}
+                  ))}
+                </View>
+              </View>
+              <View style={{ width: 110 }}>
+                <Text style={styles.inputLabel}>Response (Min)</Text>
+                <TextInput
+                  style={[styles.modalTextInput, { minHeight: 40 }]}
+                  keyboardType="numeric"
+                  value={newSlaMinutes}
+                  onChangeText={setNewSlaMinutes}
+                  placeholder="30"
+                />
+              </View>
             </View>
-            <AutocompleteIdInput
-              label="Linked Enquiry (Optional)"
-              placeholder="Search enquiry or client..."
-              value={newEnquiryId}
-              onChangeId={setNewEnquiryId}
-              entityType="enquiry"
+
+            <SearchableSelectDropdown
+              label="Assign To *"
+              placeholder="Select Executive or Field Executive..."
+              value={newAssigneeId}
+              searchPlaceholder="Search by name or email..."
+              options={staffUsers.map((u) => ({
+                value: String(u.id || u._id),
+                label: `${u.full_name} (${formatRoleLabel(u.role)})`,
+                subtitle: u.email,
+              }))}
+              onSelect={(val) => setNewAssigneeId(val)}
             />
             <AutocompleteIdInput
-              label="Linked Property (Optional)"
+              label="Target Client / Enquiry (Optional)"
+              placeholder="Search enquiry or client..."
+              value={newEnquiryId}
+              onChangeId={(id, suggestion) => {
+                setNewEnquiryId(id);
+                if (suggestion?.title) setNewTargetClientName(suggestion.title);
+                if (id) {
+                  mobileApi.getEnquiry(id).then((enq: any) => {
+                    if (enq?.customer_name) setNewTargetClientName(enq.customer_name);
+                    if (enq?.customer_phone) setNewTargetClientPhone(enq.customer_phone);
+                  }).catch(() => {});
+                }
+              }}
+              entityType="enquiry"
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 6, marginBottom: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Client Name</Text>
+                <TextInput
+                  style={[styles.modalTextInput, { minHeight: 40 }]}
+                  placeholder="Client name"
+                  value={newTargetClientName}
+                  onChangeText={setNewTargetClientName}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Client Phone</Text>
+                <TextInput
+                  style={[styles.modalTextInput, { minHeight: 40 }]}
+                  placeholder="Phone number"
+                  keyboardType="phone-pad"
+                  value={newTargetClientPhone}
+                  onChangeText={setNewTargetClientPhone}
+                />
+              </View>
+            </View>
+
+            <AutocompleteIdInput
+              label="Property & Asset Reference (Optional)"
               placeholder="Search property ID or society..."
               value={newPropertyId}
-              onChangeId={setNewPropertyId}
+              onChangeId={(id, suggestion) => {
+                setNewPropertyId(id);
+                if (suggestion?.title) setNewAssetPref(suggestion.title);
+                if (id) {
+                  mobileApi.getProperty(id).then((prop: any) => {
+                    if (prop?.expected_amount) setNewMonthlyBudget(`₹${Number(prop.expected_amount).toLocaleString('en-IN')}`);
+                    if (prop?.property_type || prop?.society_name) {
+                      setNewAssetPref(`${prop.property_type || ''} ${prop.society_name || ''}`.trim());
+                    }
+                  }).catch(() => {});
+                }
+              }}
               entityType="property"
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 6, marginBottom: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Budget</Text>
+                <TextInput
+                  style={[styles.modalTextInput, { minHeight: 40 }]}
+                  placeholder="e.g. ₹28,000/mo"
+                  value={newMonthlyBudget}
+                  onChangeText={setNewMonthlyBudget}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Asset Spec</Text>
+                <TextInput
+                  style={[styles.modalTextInput, { minHeight: 40 }]}
+                  placeholder="e.g. 3 BHK Semi"
+                  value={newAssetPref}
+                  onChangeText={setNewAssetPref}
+                />
+              </View>
+            </View>
+
+            <Text style={styles.inputLabel}>Lockbox Tag (Optional)</Text>
+            <TextInput
+              style={[styles.modalTextInput, { minHeight: 40, marginBottom: 10 }]}
+              placeholder="e.g. LB-104"
+              value={newLockboxTag}
+              onChangeText={setNewLockboxTag}
             />
             <Text style={[styles.inputLabel, { marginTop: 10 }]}>Instructions / Details</Text>
             <TextInput
