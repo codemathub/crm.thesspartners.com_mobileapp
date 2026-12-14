@@ -62,8 +62,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     .toUpperCase()
     .slice(0, 2);
 
-  // ---------------------------------------------------------------------------
-  // User Management State
+  const [userSearchQuery, setUserSearchQuery] = useState('');
   // ---------------------------------------------------------------------------
   const [usersList, setUsersList] = useState<MobileUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
@@ -531,10 +530,17 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                       </View>
                     ) : (
                       <>
+                        {/* Search Users */}
+                        <TextInput
+                          style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, paddingHorizontal: 12, height: 40, fontSize: 13, backgroundColor: '#FFFFFF', marginBottom: 10 }}
+                          placeholder="Search staff by name, email, or role..."
+                          value={userSearchQuery}
+                          onChangeText={setUserSearchQuery}
+                        />
                         {/* Top Action Bar */}
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <View style={{ flexDirection: 'row', gap: 6 }}>
-                            {['All', 'Executive', 'Admin'].map((r) => (
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                            {['All', 'Executive', 'Field_Executive', 'Admin'].map((r) => (
                               <TouchableOpacity
                                 key={r}
                                 onPress={() => setUserRoleFilter(r)}
@@ -691,7 +697,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                             No users found for this filter.
                           </Text>
                         ) : (
-                          usersList.map((u) => {
+                          usersList
+                            .filter((u) => !userSearchQuery.trim() || `${u.full_name} ${u.email} ${u.role}`.toLowerCase().includes(userSearchQuery.trim().toLowerCase()))
+                            .map((u) => {
                             const uInit = u.full_name
                               .split(' ')
                               .map((n) => n[0])

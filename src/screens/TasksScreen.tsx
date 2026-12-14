@@ -22,14 +22,15 @@ import {
   mobileApi,
   MobileTask,
   MobileAnnouncement,
-  MobileNotification,
 } from '../services/api';
+import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 
 interface TasksScreenProps {
   onClose?: () => void;
   onNavigateTab?: (tab: string) => void;
   initialTaskId?: string;
   onClearInitialTaskId?: () => void;
+  userRole?: string;
 }
 
 export const TasksScreen: React.FC<TasksScreenProps> = ({
@@ -37,13 +38,25 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   onNavigateTab,
   initialTaskId,
   onClearInitialTaskId,
+  userRole = 'executive',
 }) => {
-  const [activeTab, setActiveTab] = useState<'NOTIFICATIONS' | 'TASKS' | 'ANNOUNCEMENTS'>('TASKS');
+  const isAdminOrSuper = userRole === 'super_admin' || userRole === 'admin';
+  const [activeTab, setActiveTab] = useState<'TASKS' | 'ANNOUNCEMENTS'>('TASKS');
   const [tasks, setTasks] = useState<MobileTask[]>([]);
   const [announcements, setAnnouncements] = useState<MobileAnnouncement[]>([]);
-  const [notifications, setNotifications] = useState<MobileNotification[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Admin Create & Assign Task
+  const [createOpen, setCreateOpen] = useState(false);
+  const [staffUsers, setStaffUsers] = useState<any[]>([]);
+  const [staffQuery, setStaffQuery] = useState('');
+  const [newTitle, setNewTitle] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [newAssigneeId, setNewAssigneeId] = useState('');
+  const [newEnquiryId, setNewEnquiryId] = useState('');
+  const [newPropertyId, setNewPropertyId] = useState('');
+  const [creatingTask, setCreatingTask] = useState(false);
 
   // Complete modal
   const [completingTask, setCompletingTask] = useState<MobileTask | null>(null);
@@ -56,14 +69,17 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [tasksRes, noticesRes, notifsRes] = await Promise.all([
+      const [tasksRes, noticesRes] = await Promise.all([
         mobileApi.getTasks(),
         mobileApi.getAnnouncements(),
-        mobileApi.getNotifications(),
       ]);
       setTasks(tasksRes.items || []);
       setAnnouncements(noticesRes || []);
-      setNotifications(notifsRes.items || []);
+      if (isAdminOrSuper) {
+        mobileApi.getUsers().then((u) => {
+          setStaffUsers((u || []).filter((x: any) => ['executive', 'field_executive'].includes(x.role) && x.account_status === 'active'));
+        }).catch(() => {});
+      }
     } catch (err: any) {
       // In case of error, show friendly warning
       console.warn('Failed to load tasks and directives:', err.message);
@@ -122,57 +138,71 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     }
   };
 
-  const handleMarkNotificationRead = async (notifId: string) => {
+  const pendingTasksCount = tasks.filter((t) => t.status === 'pending' || t.status === 'acknowledged').length;
+
+  const handleCreateTask = async () => {
+    if (!newTitle.trim() || !newAssigneeId) {
+      Alert.alert('Required', 'Please enter a task title and select an Executive or Field Agent.');
+      return;
+    }
+    setCreatingTask(true);
     try {
-      await mobileApi.markNotificationRead(notifId);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notifId ? { ...n, is_read: true } : n))
-      );
-    } catch (err) {
-      console.warn(err);
+      await mobileApi.createTask({
+        title: newTitle.trim(),
+        description: newDesc.trim() || undefined,
+        assigned_to: newAssigneeId,
+        enquiry_id: newEnquiryId.trim() || undefined,
+        property_id: newPropertyId.trim() || undefined,
+      } as any);
+      setCreateOpen(false);
+      setNewTitle('');
+      setNewDesc('');
+      setNewAssigneeId('');
+      setNewEnquiryId('');
+      setNewPropertyId('');
+      loadData();
+      Alert.alert('Task Assigned', 'Task created and assigned successfully.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Could not assign task.');
+    } finally {
+      setCreatingTask(false);
     }
   };
 
-  const pendingTasksCount = tasks.filter((t) => t.status === 'pending' || t.status === 'acknowledged').length;
-  const unreadNotifsCount = notifications.filter((n) => !n.is_read).length;
-
   return (
     <View style={styles.container}>
-      {/* Top Header if used as modal or full screen */}
-      {onClose && (
-        <View style={styles.topBar}>
+      {/* Top Header */}
+      <View style={styles.topBar}>
+        {onClose ? (
           <TouchableOpacity onPress={onClose} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={20} color={themeTokens.colors.primaryDark} />
           </TouchableOpacity>
-          <Text style={styles.topBarTitle}>Tasks & Notifications</Text>
+        ) : (
           <View style={{ width: 32 }} />
-        </View>
-      )}
+        )}
+        <Text style={styles.topBarTitle}>{isAdminOrSuper ? 'Tasks & Assign' : 'My Tasks'}</Text>
+        {isAdminOrSuper ? (
+          <TouchableOpacity
+            onPress={() => setCreateOpen(true)}
+            style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+          >
+            <Ionicons name="add" size={16} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Assign</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 32 }} />
+        )}
+      </View>
 
-      {/* Tabs Row matching Stitch Image 8 */}
+      {/* Tabs Row (Tasks + Announcements only — Notifications has its own center) */}
       <View style={styles.tabsRow}>
-        <TouchableOpacity
-          style={[styles.tabPill, activeTab === 'NOTIFICATIONS' && styles.tabPillActive]}
-          onPress={() => setActiveTab('NOTIFICATIONS')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.tabPillText, activeTab === 'NOTIFICATIONS' && styles.tabPillTextActive]}>
-            All Notifications
-          </Text>
-          <View style={[styles.tabCountBadge, activeTab === 'NOTIFICATIONS' && styles.tabCountBadgeActive]}>
-            <Text style={[styles.tabCountText, activeTab === 'NOTIFICATIONS' && styles.tabCountTextActive]}>
-              {notifications.length}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
         <TouchableOpacity
           style={[styles.tabPill, activeTab === 'TASKS' && styles.tabPillActive]}
           onPress={() => setActiveTab('TASKS')}
           activeOpacity={0.7}
         >
           <Text style={[styles.tabPillText, activeTab === 'TASKS' && styles.tabPillTextActive]}>
-            Assigned Tasks
+            {isAdminOrSuper ? 'All Tasks' : 'Assigned Tasks'}
           </Text>
           <View style={[styles.tabCountBadge, activeTab === 'TASKS' && styles.tabCountBadgeActive]}>
             <Text style={[styles.tabCountText, activeTab === 'TASKS' && styles.tabCountTextActive]}>
@@ -379,39 +409,6 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           </View>
         )}
 
-        {/* TAB CONTENT: NOTIFICATIONS */}
-        {activeTab === 'NOTIFICATIONS' && (
-          <View style={{ gap: 10 }}>
-            {notifications.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="notifications-off-outline" size={32} color="#9CA3AF" />
-                <Text style={styles.emptyTitle}>No Notifications</Text>
-                <Text style={styles.emptySubtitle}>You have no pending alerts.</Text>
-              </View>
-            ) : (
-              notifications.map((n) => (
-                <TouchableOpacity
-                  key={n.id}
-                  style={[styles.notificationCard, !n.is_read && styles.notificationCardUnread]}
-                  onPress={() => handleMarkNotificationRead(n.id)}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.notifTopRow}>
-                    <View style={styles.notifTypePill}>
-                      <Text style={styles.notifTypeText}>{n.notification_type.toUpperCase()}</Text>
-                    </View>
-                    <Text style={styles.notifTime}>
-                      {new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </Text>
-                  </View>
-                  <Text style={styles.notifTitle}>{n.title}</Text>
-                  <Text style={styles.notifBody}>{n.body}</Text>
-                </TouchableOpacity>
-              ))
-            )}
-          </View>
-        )}
-
         {/* TAB CONTENT: ANNOUNCEMENTS */}
         {activeTab === 'ANNOUNCEMENTS' && (
           <View style={{ gap: 12 }}>
@@ -567,6 +564,90 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         </KeyboardAvoidingView>
         </Modal>
       )}
+
+      {/* FULL-SCREEN: Admin Create & Assign Task */}
+      <Modal visible={createOpen} animationType="slide" onRequestClose={() => setCreateOpen(false)}>
+        <View style={styles.container}>
+          <View style={styles.topBar}>
+            <TouchableOpacity onPress={() => setCreateOpen(false)} style={styles.backBtn}>
+              <Ionicons name="arrow-back" size={20} color={themeTokens.colors.primaryDark} />
+            </TouchableOpacity>
+            <Text style={styles.topBarTitle}>Assign New Task</Text>
+            <View style={{ width: 32 }} />
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+            <Text style={styles.inputLabel}>Task Title *</Text>
+            <TextInput
+              style={[styles.modalTextInput, { minHeight: 44, marginBottom: 12 }]}
+              placeholder="e.g. Follow up with client or collect keys"
+              value={newTitle}
+              onChangeText={setNewTitle}
+            />
+            <Text style={styles.inputLabel}>Assign To (Search Executive / Field Agent) *</Text>
+            <TextInput
+              style={[styles.modalTextInput, { minHeight: 40, marginBottom: 8 }]}
+              placeholder="Type name or email to filter..."
+              value={staffQuery}
+              onChangeText={setStaffQuery}
+            />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+              {staffUsers
+                .filter((u) => !staffQuery.trim() || `${u.full_name} ${u.email}`.toLowerCase().includes(staffQuery.trim().toLowerCase()))
+                .map((u) => {
+                  const uid = String(u.id || u._id);
+                  const sel = newAssigneeId === uid;
+                  return (
+                    <TouchableOpacity
+                      key={uid}
+                      onPress={() => setNewAssigneeId(uid)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 7,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: sel ? '#1D4ED8' : '#CBD5E1',
+                        backgroundColor: sel ? '#EFF6FF' : '#FFFFFF',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: sel ? '#1D4ED8' : '#334155' }}>
+                        {u.full_name} ({u.role === 'field_executive' ? 'Field' : 'Exec'})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+            </View>
+            <AutocompleteIdInput
+              label="Linked Enquiry (Optional)"
+              placeholder="Search enquiry or client..."
+              value={newEnquiryId}
+              onChangeId={setNewEnquiryId}
+              entityType="enquiry"
+            />
+            <AutocompleteIdInput
+              label="Linked Property (Optional)"
+              placeholder="Search property ID or society..."
+              value={newPropertyId}
+              onChangeId={setNewPropertyId}
+              entityType="property"
+            />
+            <Text style={[styles.inputLabel, { marginTop: 10 }]}>Instructions / Details</Text>
+            <TextInput
+              style={styles.modalTextInput}
+              placeholder="Task notes or instructions..."
+              value={newDesc}
+              onChangeText={setNewDesc}
+              multiline
+            />
+            <TouchableOpacity
+              disabled={creatingTask}
+              style={[styles.modalSubmitBtn, { marginTop: 16 }]}
+              onPress={handleCreateTask}
+            >
+              <Text style={styles.modalSubmitText}>{creatingTask ? 'Assigning...' : 'Create & Assign Task'}</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 };

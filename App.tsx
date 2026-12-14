@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -8,6 +8,7 @@ import {
   Modal,
   Platform,
   Image,
+  BackHandler,
   StatusBar as RNStatusBar,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -92,6 +93,33 @@ export default function App() {
     }
     setActiveTab(target);
   };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (searchModalVisible) {
+        setSearchModalVisible(false);
+        return true;
+      }
+      if (notifModalVisible) {
+        setNotifModalVisible(false);
+        return true;
+      }
+      if (tasksModalVisible) {
+        setTasksModalVisible(false);
+        return true;
+      }
+      if (meetingsModalVisible) {
+        setMeetingsModalVisible(false);
+        return true;
+      }
+      if (activeTab !== 'Home') {
+        setActiveTab('Home');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [activeTab, searchModalVisible, notifModalVisible, tasksModalVisible, meetingsModalVisible]);
 
   /**
    * Unified notification click navigator:
@@ -725,9 +753,10 @@ export default function App() {
       />
 
       {/* Operational Directives & Assigned Tasks Screen matching Stitch Image 8 */}
-      <Modal visible={tasksModalVisible} animationType="slide">
+      <Modal visible={tasksModalVisible} animationType="slide" onRequestClose={() => { setTargetTaskId(null); setTasksModalVisible(false); }}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
           <TasksScreen
+            userRole={currentUser?.role}
             initialTaskId={targetTaskId || undefined}
             onClearInitialTaskId={() => setTargetTaskId(null)}
             onClose={() => {

@@ -115,10 +115,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [societyModalVisible, setSocietyModalVisible] = useState(false);
   const [executivesList, setExecutivesList] = useState<any[]>([]);
   const [assignExecId, setAssignExecId] = useState<string>('');
+  const [execSearchQuery, setExecSearchQuery] = useState('');
 
   useEffect(() => {
     if (canCreateEnquiry) {
-      mobileApi.getUsers('executive').then((r: any) => setExecutivesList(r?.items || r || [])).catch(() => {});
+      mobileApi.getUsers().then((r: any) => {
+        const list = (r?.items || r || []).filter((u: any) => ['executive', 'admin'].includes(u.role) && u.account_status === 'active');
+        setExecutivesList(list);
+      }).catch(() => {});
     }
   }, [canCreateEnquiry]);
 
@@ -161,7 +165,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [custPhone, setCustPhone] = useState('');
   const [custAltPhone, setCustAltPhone] = useState('');
   const [custWaPhone, setCustWaPhone] = useState('');
-  const [customerType, setCustomerType] = useState<'tenant' | 'buyer' | 'agent' | 'owner'>('tenant');
+  const [customerType, setCustomerType] = useState<'tenant' | 'buyer' | 'agent'>('tenant');
   const [custPriority, setCustPriority] = useState<'immediate' | 'urgent' | 'flexible'>('urgent');
   const [leadSource, setLeadSource] = useState('Phone Call');
   const [referralSource, setReferralSource] = useState('');
@@ -176,7 +180,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [preferredSocietyId, setPreferredSocietyId] = useState('OTHER');
   const [preferredSocietyName, setPreferredSocietyName] = useState('Other');
   const [preferredLoc, setPreferredLoc] = useState('');
-  const [budgetMin, setBudgetMin] = useState('5000');
+  const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
   const [tenantPreference, setTenantPreference] = useState('Family Only');
   const [expectedMoveInDate, setExpectedMoveInDate] = useState('');
@@ -483,7 +487,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       setPreferredSocietyId('OTHER');
       setPreferredSocietyName('Other');
       setPreferredLoc('');
-      setBudgetMin('5000');
+      setBudgetMin('');
       setBudgetMax('');
       setExpectedMoveInDate('');
       setEnqNotes('');
@@ -1028,7 +1032,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                 {/* Client Type Chips */}
                 <Text style={styles.formLabel}>Client Type</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                  {(['tenant', 'buyer', 'agent', 'owner'] as const).map((t) => (
+                  {(['tenant', 'buyer', 'agent'] as const).map((t) => (
                     <TouchableOpacity
                       key={t}
                       style={[styles.chipOption, customerType === t && styles.chipOptionActive]}
@@ -1131,7 +1135,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     onPress={() => setTransactionType('sale')}
                   >
                     <Text style={[styles.segmentBtnText, transactionType === 'sale' && styles.segmentBtnTextActive]}>
-                      For Sale
+                      To Buy
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1246,21 +1250,25 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Tenant Preference */}
-                <Text style={styles.formLabel}>Tenant Preference</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                  {['Family Only', 'Bachelor', 'Family + Bachelor', 'Corporate'].map((pref) => (
-                    <TouchableOpacity
-                      key={pref}
-                      style={[styles.chipOption, tenantPreference === pref && styles.chipOptionActive]}
-                      onPress={() => setTenantPreference(pref)}
-                    >
-                      <Text style={[styles.chipOptionText, tenantPreference === pref && styles.chipOptionTextActive]}>
-                        {pref}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                {/* Tenant Preference (Only for Rent) */}
+                {transactionType === 'rent' && (
+                  <>
+                    <Text style={styles.formLabel}>Tenant Preference</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                      {['Family Only', 'Bachelor', 'Family + Bachelor'].map((pref) => (
+                        <TouchableOpacity
+                          key={pref}
+                          style={[styles.chipOption, tenantPreference === pref && styles.chipOptionActive]}
+                          onPress={() => setTenantPreference(pref)}
+                        >
+                          <Text style={[styles.chipOptionText, tenantPreference === pref && styles.chipOptionTextActive]}>
+                            {pref}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
 
                 {/* SECTION 3: Notes & Action */}
                 <Text style={[styles.sectionHeadingText, { marginTop: 12 }]}>3. Notes & Additional Info</Text>
@@ -1740,9 +1748,17 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   </View>
                   {selectedEnquiry.preferred_locations && selectedEnquiry.preferred_locations.length > 0 && (
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: 12, color: '#64748B' }}>Locations:</Text>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Preferred Area:</Text>
                       <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155', flex: 1, textAlign: 'right' }}>
                         {selectedEnquiry.preferred_locations.join(', ')}
+                      </Text>
+                    </View>
+                  )}
+                  {(selectedEnquiry as any).preferred_societies && (selectedEnquiry as any).preferred_societies.length > 0 && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Preferred Society:</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155', flex: 1, textAlign: 'right' }}>
+                        {(selectedEnquiry as any).preferred_societies.join(', ')}
                       </Text>
                     </View>
                   )}
@@ -1873,32 +1889,41 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   {canCreateEnquiry && executivesList.length > 0 && (
                     <View style={{ marginBottom: 10 }}>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
-                        Assign / Reassign Executive (Admin)
+                        Assign / Reassign Executive or Admin
                       </Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 36 }}>
-                        {executivesList.map((ex: any) => {
-                          const eid = String(ex.id || ex._id);
-                          const isCurr = (selectedEnquiry as any).claimed_by === eid || (selectedEnquiry as any).assigned_to === eid;
-                          return (
-                            <TouchableOpacity
-                              key={eid}
-                              style={[styles.chipOption, isCurr && styles.chipOptionActive, { marginRight: 6 }]}
-                              onPress={async () => {
-                                try {
-                                  await mobileApi.reassignEnquiry(selectedEnquiry.enquiry_id, eid);
-                                  Alert.alert('Assigned', `Lead assigned to ${ex.full_name || ex.email}.`);
-                                  fetchDirectory();
-                                } catch (err: any) {
-                                  Alert.alert('Error', err?.message || 'Failed to assign lead');
-                                }
-                              }}
-                            >
-                              <Text style={[styles.chipOptionText, isCurr && styles.chipOptionTextActive]}>
-                                {ex.full_name || ex.email}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
+                      <TextInput
+                        style={[styles.formInput, { marginBottom: 6, height: 38 }]}
+                        placeholder="Search executive or admin by name/email..."
+                        value={execSearchQuery}
+                        onChangeText={setExecSearchQuery}
+                        placeholderTextColor="#9CA3AF"
+                      />
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38 }}>
+                        {executivesList
+                          .filter((ex: any) => !execSearchQuery.trim() || `${ex.full_name} ${ex.email}`.toLowerCase().includes(execSearchQuery.trim().toLowerCase()))
+                          .map((ex: any) => {
+                            const eid = String(ex.id || ex._id);
+                            const isCurr = (selectedEnquiry as any).claimed_by === eid || (selectedEnquiry as any).assigned_to === eid;
+                            return (
+                              <TouchableOpacity
+                                key={eid}
+                                style={[styles.chipOption, isCurr && styles.chipOptionActive, { marginRight: 6 }]}
+                                onPress={async () => {
+                                  try {
+                                    await mobileApi.reassignEnquiry(selectedEnquiry.enquiry_id, eid);
+                                    Alert.alert('Assigned', `Lead assigned to ${ex.full_name || ex.email}.`);
+                                    fetchDirectory();
+                                  } catch (err: any) {
+                                    Alert.alert('Error', err?.message || 'Failed to assign lead');
+                                  }
+                                }}
+                              >
+                                <Text style={[styles.chipOptionText, isCurr && styles.chipOptionTextActive]}>
+                                  {ex.full_name || ex.email} ({ex.role === 'admin' ? 'Admin' : 'Exec'})
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
                       </ScrollView>
                     </View>
                   )}

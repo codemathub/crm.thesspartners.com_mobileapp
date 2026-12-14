@@ -9,7 +9,11 @@ import {
   ScrollView,
   ActivityIndicator,
   StyleSheet,
+  Platform,
+  StatusBar as RNStatusBar,
 } from 'react-native';
+
+const STATUSBAR_HEIGHT = Platform.OS === 'android' ? Math.max(RNStatusBar.currentHeight || 0, 28) : 0;
 import { Ionicons } from '@expo/vector-icons';
 import { mobileApi } from '../services/api';
 
@@ -150,7 +154,7 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
         )}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow} contentContainerStyle={{ paddingHorizontal: 14, gap: 6 }}>
+      <View style={styles.filterWrap}>
         {CATEGORIES.map((c) => {
           const active = category === c.id;
           return (
@@ -163,7 +167,7 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
 
       {loading ? (
         <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 40 }} />
@@ -245,7 +249,7 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1, backgroundColor: '#F8FAFC', paddingTop: STATUSBAR_HEIGHT },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -271,9 +275,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchInput: { flex: 1, height: 40, fontSize: 13, color: '#0F172A' },
-  filterRow: { maxHeight: 42, marginBottom: 6 },
+  filterWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 14,
+    paddingBottom: 8,
+    gap: 6,
+  },
   chip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 99,
     backgroundColor: '#FFFFFF',
