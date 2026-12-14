@@ -22,6 +22,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
 import { mobileApi, MobileProperty } from '../services/api';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
+import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { formatDateTime } from '../utils/dateUtils';
 
 interface PropertyDetailScreenProps {
@@ -58,6 +59,18 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const [savingOwnerNote, setSavingOwnerNote] = useState(false);
 
   const [propTimeline, setPropTimeline] = useState<any[]>([]);
+  const isAdminOrSuper = userRole === 'super_admin' || userRole === 'admin';
+  const [photoProofInput, setPhotoProofInput] = useState('');
+  const [videoProofInput, setVideoProofInput] = useState('');
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [revertModalVisible, setRevertModalVisible] = useState(false);
+  const [revertReason, setRevertReason] = useState('');
+  const [reverting, setReverting] = useState(false);
+  const [meetingModalVisible, setMeetingModalVisible] = useState(false);
+  const [meetingEnquiryId, setMeetingEnquiryId] = useState('');
+  const [meetingScheduledAt, setMeetingScheduledAt] = useState('');
+  const [meetingNotes, setMeetingNotes] = useState('');
+  const [schedulingMeeting, setSchedulingMeeting] = useState(false);
 
   const fetchPropertyData = async () => {
     try {
@@ -598,15 +611,80 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             </View>
           ) : null}
 
-          {/* Verification Checklist & Policy Summary */}
+          {/* Verification Checklist */}
           <View style={{ marginTop: 16, padding: 12, backgroundColor: '#F0FDF4', borderRadius: 10, borderWidth: 1, borderColor: '#BBF7D0' }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534', marginBottom: 8 }}>
-              VERIFICATION CHECKLIST {(property as any).is_verified ? '• VERIFIED' : ''}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>
+                VERIFICATION CHECKLIST {(property as any).is_verified ? '• VERIFIED' : '• PENDING'}
+              </Text>
+              {isAdminOrSuper && Boolean((property as any).is_verified) && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setRevertReason('');
+                    setRevertModalVisible(true);
+                  }}
+                  style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Revert Verification</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <Text style={{ fontSize: 11, color: '#334155', marginBottom: 6 }}>
+              Uploaded Photos: {((property as any).property_images || []).length}
+              {(property as any).live_video_recorded ? ' • Live Video Attached' : ''}
             </Text>
+            {userRole !== 'field_executive' && (
+              <View style={{ backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DCFCE7', marginBottom: 8, gap: 6 }}>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                  placeholder="Verification Photo URL / Proof Link..."
+                  value={photoProofInput}
+                  onChangeText={setPhotoProofInput}
+                />
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                  placeholder="Live Video URL / Link (optional)..."
+                  value={videoProofInput}
+                  onChangeText={setVideoProofInput}
+                />
+                <TouchableOpacity
+                  disabled={uploadingProof}
+                  style={{ backgroundColor: '#16A34A', paddingVertical: 8, borderRadius: 6, alignItems: 'center' }}
+                  onPress={async () => {
+                    if (!photoProofInput.trim() && !videoProofInput.trim()) {
+                      Alert.alert('Proof Required', 'Enter a verification photo or video URL/link.');
+                      return;
+                    }
+                    try {
+                      setUploadingProof(true);
+                      const updated = await mobileApi.uploadVerificationMedia(property.property_id, {
+                        photos: photoProofInput.trim() ? [photoProofInput.trim()] : [],
+                        video_url: videoProofInput.trim() || undefined,
+                      });
+                      setProperty(updated);
+                      if (onPropertyUpdated) onPropertyUpdated(updated);
+                      setPhotoProofInput('');
+                      setVideoProofInput('');
+                      const tl = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
+                      if (tl?.items) setPropTimeline(tl.items);
+                      Alert.alert('Uploaded', 'Verification proof saved.');
+                    } catch (err: any) {
+                      Alert.alert('Upload Error', err?.message || 'Failed to upload verification proof');
+                    } finally {
+                      setUploadingProof(false);
+                    }
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                    {uploadingProof ? 'Uploading...' : 'Upload Verification Proof'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {[
               { key: 'photos_collected', label: 'Photos Collected' },
               { key: 'video_collected', label: 'Live Video Collected' },
-              ...(((property as any).policy_plan === '15_days') ? [{ key: 'posted_listed', label: 'Posted / Listed (15-Day Urgent)' }] : []),
+              ...(isAdminOrSuper && (property as any).policy_plan === '15_days' ? [{ key: 'posted_listed', label: 'Posted / Listed (15-Day Urgent)' }] : []),
             ].map((item) => {
               const entry = ((property as any).verification_checklist || {})[item.key] || {};
               return (
@@ -647,7 +725,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 Other Source: {(property as any).generated_via_other.name || '—'} {(property as any).generated_via_other.phone ? `(${(property as any).generated_via_other.phone})` : ''} — {(property as any).generated_via_other.details || ''}
               </Text>
             )}
-            {(property as any).policy_plan && (property as any).policy_plan !== 'none' && (
+            {isAdminOrSuper && (property as any).policy_plan && (property as any).policy_plan !== 'none' && (
               <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '700', marginTop: 4 }}>
                 15-Day Policy • Agreement: {(property as any).policy_agreement_signed ? 'Signed (Top Priority)' : 'Pending'}
               </Text>
@@ -688,15 +766,141 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           }}
           activeOpacity={0.85}
         >
-          <Ionicons name="calendar-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-          <Text style={styles.bottomScheduleBtnText}>Schedule Visit</Text>
+          <Ionicons name="calendar-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
+          <Text style={styles.bottomScheduleBtnText}>Visit</Text>
         </TouchableOpacity>
 
+        {userRole !== 'field_executive' && (
+          <TouchableOpacity
+            style={[styles.bottomScheduleBtn, { backgroundColor: '#2563EB' }]}
+            onPress={() => {
+              setMeetingEnquiryId('');
+              setMeetingScheduledAt('');
+              setMeetingNotes('');
+              setMeetingModalVisible(true);
+            }}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="briefcase-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
+            <Text style={styles.bottomScheduleBtnText}>Meeting</Text>
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity style={styles.bottomWaBtn} onPress={handleWhatsAppShare} activeOpacity={0.85}>
-          <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+          <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
           <Text style={styles.bottomWaBtnText}>Share</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Admin Revert Verification Modal */}
+      <Modal visible={revertModalVisible} animationType="fade" transparent>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Revert Verification</Text>
+                <TouchableOpacity onPress={() => setRevertModalVisible(false)}>
+                  <Ionicons name="close" size={20} color="#374151" />
+                </TouchableOpacity>
+              </View>
+              <TextInput
+                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, minHeight: 70, textAlignVertical: 'top', marginBottom: 12 }}
+                placeholder="Mandatory reason to revert verification..."
+                value={revertReason}
+                onChangeText={setRevertReason}
+                multiline
+              />
+              <TouchableOpacity
+                disabled={reverting}
+                style={{ backgroundColor: '#DC2626', paddingVertical: 11, borderRadius: 8, alignItems: 'center' }}
+                onPress={async () => {
+                  if (revertReason.trim().length < 3) {
+                    Alert.alert('Reason Required', 'Please enter a reason.');
+                    return;
+                  }
+                  try {
+                    setReverting(true);
+                    const updated = await mobileApi.revertPropertyVerification(property.property_id, revertReason.trim());
+                    setProperty(updated);
+                    if (onPropertyUpdated) onPropertyUpdated(updated);
+                    setRevertModalVisible(false);
+                    const tl = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
+                    if (tl?.items) setPropTimeline(tl.items);
+                    Alert.alert('Reverted', 'Verification status reset to pending.');
+                  } catch (err: any) {
+                    Alert.alert('Error', err?.message || 'Failed to revert verification');
+                  } finally {
+                    setReverting(false);
+                  }
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{reverting ? 'Reverting...' : 'Confirm Revert'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Schedule Meeting Modal from Inventory Detail */}
+      <Modal visible={meetingModalVisible} animationType="slide" onRequestClose={() => setMeetingModalVisible(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setMeetingModalVisible(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.modalTitle}>Schedule Meeting — #{property.property_id}</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
+            <AutocompleteIdInput
+              label="Target Enquiry / Client"
+              placeholder="Search enquiry ID, client name, or phone..."
+              value={meetingEnquiryId}
+              onChangeId={setMeetingEnquiryId}
+              entityType="enquiry"
+              required
+            />
+            <DateTimePickerField
+              label="Meeting Date & Time"
+              value={meetingScheduledAt}
+              onChangeValue={setMeetingScheduledAt}
+            />
+            <TextInput
+              style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, backgroundColor: '#FFFFFF', marginTop: 10, minHeight: 70, textAlignVertical: 'top' }}
+              placeholder="Meeting notes / agenda..."
+              value={meetingNotes}
+              onChangeText={setMeetingNotes}
+              multiline
+            />
+            <TouchableOpacity
+              disabled={schedulingMeeting}
+              style={{ backgroundColor: '#2563EB', paddingVertical: 12, borderRadius: 10, alignItems: 'center', marginTop: 16 }}
+              onPress={async () => {
+                if (!meetingEnquiryId.trim()) {
+                  Alert.alert('Required', 'Please select an Enquiry / Client.');
+                  return;
+                }
+                try {
+                  setSchedulingMeeting(true);
+                  await mobileApi.scheduleMeeting({
+                    enquiry_id: meetingEnquiryId.trim(),
+                    property_id: property.property_id,
+                    scheduled_at: meetingScheduledAt || new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
+                    notes: meetingNotes.trim() || undefined,
+                  });
+                  setMeetingModalVisible(false);
+                  Alert.alert('Scheduled', `Meeting scheduled for ${property.property_id}.`);
+                } catch (err: any) {
+                  Alert.alert('Cannot Schedule Meeting', err?.message || 'Could not schedule meeting');
+                } finally {
+                  setSchedulingMeeting(false);
+                }
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{schedulingMeeting ? 'Scheduling...' : 'Confirm Meeting'}</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
 
       {/* Interactive Status Changer Modal */}
       {statusModalVisible && (

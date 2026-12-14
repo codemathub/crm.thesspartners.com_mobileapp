@@ -821,6 +821,10 @@ export const mobileApi = {
     request<any>(`/enquiries/${enquiryId}/close-deal`, { method: 'POST', body: JSON.stringify(data) }),
   verifyProperty: (propertyId: string, verified: boolean) =>
     request<any>(`/properties/${propertyId}/verify`, { method: 'POST', body: JSON.stringify({ is_verified: verified }) }),
+  uploadVerificationMedia: (propertyId: string, data: { photos?: string[]; video_url?: string }) =>
+    request<any>(`/properties/${propertyId}/verification-media`, { method: 'POST', body: JSON.stringify(data) }),
+  revertPropertyVerification: (propertyId: string, reason: string) =>
+    request<any>(`/properties/${propertyId}/revert-verification`, { method: 'POST', body: JSON.stringify({ reason }) }),
   updatePropertyVerificationChecklist: (propertyId: string, data: { photos_collected?: boolean; video_collected?: boolean; posted_listed?: boolean }) =>
     request<any>(`/properties/${propertyId}/verify-checklist`, { method: 'POST', body: JSON.stringify(data) }),
   getPropertyTimeline: (propertyId: string) =>

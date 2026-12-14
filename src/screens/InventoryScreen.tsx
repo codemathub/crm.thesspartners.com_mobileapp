@@ -550,9 +550,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           {[
             { id: 'All', label: `All (${properties.length})` },
             { id: 'Available', label: 'Available' },
-            { id: 'Policy15', label: '15-Day Policy' },
-            { id: 'Rented', label: 'Rented' },
-            { id: 'Sold', label: 'Sold' },
+            ...(canModifyInventory
+              ? [
+                  { id: 'Policy15', label: '15-Day Policy' },
+                  { id: 'Rented', label: 'Rented' },
+                  { id: 'Sold', label: 'Sold' },
+                ]
+              : []),
             { id: 'Rent', label: 'For Rent' },
             { id: 'Sale', label: 'For Sale' },
           ].map((chip) => (
@@ -622,7 +626,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     <View style={{ flex: 1, gap: 4 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                         <Text style={styles.propIdText}>#{item.property_id}</Text>
-                        {is15Day && (
+                        {canModifyInventory && is15Day && (
                           <View style={[styles.statusBadge, { backgroundColor: '#FEF3C7' }]}>
                             <Text style={[styles.statusBadgeText, { color: '#D97706' }]}>
                               {(item as any).policy_agreement_signed || (item as any).priority_status === 'top_priority'

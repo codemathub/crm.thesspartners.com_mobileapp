@@ -561,7 +561,7 @@ export default function App() {
           <Text style={[styles.navLabel, activeTab === 'Home' && styles.navLabelActive]}>Home</Text>
         </TouchableOpacity>
 
-        {(currentUser?.role === 'super_admin' || currentUser?.role === 'admin') && (
+        {currentUser?.role !== 'field_executive' && (
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => setActiveTab('Inventory')}
