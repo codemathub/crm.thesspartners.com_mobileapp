@@ -59,8 +59,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   const [detailVisit, setDetailVisit] = useState<any | null>(null);
   const [detailVisitTimeline, setDetailVisitTimeline] = useState<any[]>([]);
   const isAdminOrSuper = userRole === 'super_admin' || userRole === 'admin';
-  const [allowCustomerMobile, setAllowCustomerMobile] = useState(false);
-  const [allowOwnerMobile, setAllowOwnerMobile] = useState(false);
+  const [externalOwnerName, setExternalOwnerName] = useState('');
+  const [externalOwnerPhone, setExternalOwnerPhone] = useState('');
+  const [externalFurnishing, setExternalFurnishing] = useState<'Semi' | 'Fully' | 'Raw'>('Semi');
+  const [allowExternalOwnerMobile, setAllowExternalOwnerMobile] = useState(true);
 
   useEffect(() => {
     if (initialTab) {
@@ -455,8 +457,11 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         external_property_source: isOtherProperty ? externalPropSource.trim() : undefined,
         external_property_id: isOtherProperty ? externalPropId.trim() || undefined : undefined,
         external_property_details: isOtherProperty ? externalPropDetails.trim() : undefined,
+        external_owner_name: isOtherProperty ? externalOwnerName.trim() || undefined : undefined,
+        external_owner_phone: isOtherProperty ? externalOwnerPhone.trim() || undefined : undefined,
+        external_furnishing: isOtherProperty ? externalFurnishing : undefined,
         notes: notes.trim() || undefined,
-        ...(isAdminOrSuper ? { allow_customer_mobile: allowCustomerMobile, allow_owner_mobile: allowOwnerMobile } : {}),
+        ...(isAdminOrSuper && isOtherProperty ? { allow_external_owner_mobile: allowExternalOwnerMobile } : {}),
       });
       if (created && (created as any).visit_id) {
         scheduleActivityReminder(
@@ -980,39 +985,23 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               Owner Mobile: {(item as any).owner_phone}
                             </Text>
                           )}
-                          {isAdminOrSuper && (
+                          {isAdminOrSuper && (item as any).property_id === 'OTHER' && (
                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                               <TouchableOpacity
                                 onPress={async () => {
                                   try {
                                     await mobileApi.updateVisitMobileVisibility(item.visit_id, {
-                                      allow_customer_mobile: !(item as any).allow_customer_mobile,
+                                      allow_external_owner_mobile: !((item as any).allow_external_owner_mobile ?? true),
                                     });
                                     fetchVisits();
                                   } catch (e: any) {
                                     Alert.alert('Error', e?.message || 'Could not update visibility');
                                   }
                                 }}
-                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: (item as any).allow_customer_mobile ? '#DCFCE7' : '#F1F5F9' }}
+                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: ((item as any).allow_external_owner_mobile ?? true) ? '#DCFCE7' : '#F1F5F9' }}
                               >
-                                <Ionicons name={(item as any).allow_customer_mobile ? 'checkbox' : 'square-outline'} size={14} color={(item as any).allow_customer_mobile ? '#16A34A' : '#64748B'} />
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#0F172A' }}>Field: Customer Mobile</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                onPress={async () => {
-                                  try {
-                                    await mobileApi.updateVisitMobileVisibility(item.visit_id, {
-                                      allow_owner_mobile: !(item as any).allow_owner_mobile,
-                                    });
-                                    fetchVisits();
-                                  } catch (e: any) {
-                                    Alert.alert('Error', e?.message || 'Could not update visibility');
-                                  }
-                                }}
-                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: (item as any).allow_owner_mobile ? '#DCFCE7' : '#F1F5F9' }}
-                              >
-                                <Ionicons name={(item as any).allow_owner_mobile ? 'checkbox' : 'square-outline'} size={14} color={(item as any).allow_owner_mobile ? '#16A34A' : '#64748B'} />
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#0F172A' }}>Field: Owner Mobile</Text>
+                                <Ionicons name={((item as any).allow_external_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={14} color={((item as any).allow_external_owner_mobile ?? true) ? '#16A34A' : '#64748B'} />
+                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#0F172A' }}>Field: External Owner Mobile</Text>
                               </TouchableOpacity>
                             </View>
                           )}
@@ -1470,6 +1459,39 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     onChangeText={setExternalPropId}
                   />
                   <TextInput
+                    style={styles.formInput}
+                    placeholder="External Owner / Contact Name"
+                    value={externalOwnerName}
+                    onChangeText={setExternalOwnerName}
+                  />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="External Owner Mobile (10 digits)"
+                    keyboardType="phone-pad"
+                    value={externalOwnerPhone}
+                    onChangeText={setExternalOwnerPhone}
+                  />
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {(['Semi', 'Fully', 'Raw'] as const).map((f) => (
+                      <TouchableOpacity
+                        key={f}
+                        style={[styles.segmentBtn, externalFurnishing === f && styles.segmentBtnActive]}
+                        onPress={() => setExternalFurnishing(f)}
+                      >
+                        <Text style={[styles.segmentBtnText, externalFurnishing === f && styles.segmentBtnTextActive]}>{f}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  {isAdminOrSuper && (
+                    <TouchableOpacity
+                      onPress={() => setAllowExternalOwnerMobile(!allowExternalOwnerMobile)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}
+                    >
+                      <Ionicons name={allowExternalOwnerMobile ? 'checkbox' : 'square-outline'} size={18} color="#2563EB" />
+                      <Text style={{ fontSize: 12, color: '#334155' }}>Show External Owner Mobile to Field Staff</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TextInput
                     style={[styles.formInput, { height: 55 }]}
                     placeholder="Full details for Field Agent (Society, Rent/Price, Keys) *"
                     value={externalPropDetails}
@@ -1496,26 +1518,6 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 onChangeText={setNotes}
                 placeholderTextColor={themeTokens.colors.textSecondary}
               />
-
-              {isAdminOrSuper && (
-                <View style={{ marginTop: 12, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Field Staff Mobile Visibility (Admin Only)</Text>
-                  <TouchableOpacity
-                    onPress={() => setAllowCustomerMobile(!allowCustomerMobile)}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                  >
-                    <Ionicons name={allowCustomerMobile ? 'checkbox' : 'square-outline'} size={18} color="#2563EB" />
-                    <Text style={{ fontSize: 12, color: '#334155' }}>Show Customer Mobile to Field Staff</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => setAllowOwnerMobile(!allowOwnerMobile)}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                  >
-                    <Ionicons name={allowOwnerMobile ? 'checkbox' : 'square-outline'} size={18} color="#2563EB" />
-                    <Text style={{ fontSize: 12, color: '#334155' }}>Show Owner Mobile to Field Staff</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
             </ScrollView>
 
             <View style={styles.modalFooter}>

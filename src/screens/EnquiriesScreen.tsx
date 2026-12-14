@@ -1846,6 +1846,25 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   </TouchableOpacity>
                   */}
 
+                  {canCreateEnquiry && (
+                    <TouchableOpacity
+                      onPress={async () => {
+                        try {
+                          const nextVal = !((selectedEnquiry as any).allow_customer_mobile ?? true);
+                          const updated = await mobileApi.updateEnquiryMobileVisibility(selectedEnquiry.enquiry_id, nextVal);
+                          setSelectedEnquiry(updated);
+                          fetchDirectory();
+                        } catch (err: any) {
+                          Alert.alert('Error', err?.message || 'Could not update mobile visibility');
+                        }
+                      }}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10, padding: 8, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}
+                    >
+                      <Ionicons name={((selectedEnquiry as any).allow_customer_mobile ?? true) ? 'checkbox' : 'square-outline'} size={18} color="#2563EB" />
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>Show Customer Mobile to Field Staff</Text>
+                    </TouchableOpacity>
+                  )}
+
                   {canCreateEnquiry && executivesList.length > 0 && (
                     <View style={{ marginBottom: 10 }}>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>

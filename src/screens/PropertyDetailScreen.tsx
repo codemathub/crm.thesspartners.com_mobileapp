@@ -633,6 +633,24 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 </TouchableOpacity>
               )}
             </View>
+            {isAdminOrSuper && (
+              <TouchableOpacity
+                onPress={async () => {
+                  try {
+                    const nextVal = !((property as any).allow_owner_mobile ?? true);
+                    const updated = await mobileApi.updatePropertyMobileVisibility(property.property_id, nextVal);
+                    setProperty(updated);
+                    if (onPropertyUpdated) onPropertyUpdated(updated);
+                  } catch (err: any) {
+                    Alert.alert('Error', err?.message || 'Could not update mobile visibility');
+                  }
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, padding: 8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#BBF7D0' }}
+              >
+                <Ionicons name={((property as any).allow_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={18} color="#16A34A" />
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>Show Owner Mobile to Field Staff</Text>
+              </TouchableOpacity>
+            )}
             {userRole !== 'field_executive' && (
               <View style={{ backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DCFCE7', marginBottom: 8, gap: 6 }}>
                 <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Optional Media Links</Text>
