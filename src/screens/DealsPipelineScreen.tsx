@@ -331,20 +331,26 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
         </ScrollView>
       </Modal>
 
-      {/* Abort Request Modal */}
-      <Modal visible={!!abortDeal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.headerTitle}>Request Deal Abort — {abortDeal?.deal_id}</Text>
+      {/* Abort Request Full-Screen View */}
+      <Modal visible={!!abortDeal} animationType="slide" onRequestClose={() => setAbortDeal(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setAbortDeal(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Request Deal Abort — {abortDeal?.deal_id}</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
             <Text style={styles.subText}>Routed to Admin for approval. Executives cannot abort directly.</Text>
             <TextInput
-              style={[styles.input, { marginTop: 10 }]}
+              style={[styles.input, { marginTop: 12, backgroundColor: '#fff', height: 100, textAlignVertical: 'top' }]}
               placeholder="Mandatory reason for abort request..."
               value={abortReason}
               onChangeText={setAbortReason}
+              multiline
             />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <TouchableOpacity style={[styles.tabBtn, { flex: 1 }]} onPress={() => setAbortDeal(null)}>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+              <TouchableOpacity style={[styles.tabBtn, { flex: 1, backgroundColor: '#fff' }]} onPress={() => setAbortDeal(null)}>
                 <Text>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -367,15 +373,23 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                 <Text style={{ color: '#fff', fontWeight: '700' }}>Submit Request</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
-      {/* Void Tenure Modal */}
-      <Modal visible={!!voidDeal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.headerTitle}>Void Tenure — {voidDeal?.deal_id}</Text>
+      {/* Void Tenure Full-Screen View */}
+      <Modal visible={!!voidDeal} animationType="slide" onRequestClose={() => setVoidDeal(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setVoidDeal(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Void Tenure — {voidDeal?.deal_id}</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
+            <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>
+              Voiding marks ONLY the linked Inventory back to Available. The Customer Enquiry remains closed/fulfilled.
+            </Text>
             <View style={{ flexDirection: 'row', gap: 8, marginVertical: 10 }}>
               <TouchableOpacity
                 style={[styles.tabBtn, voidType === 'before_lock_in' && styles.tabBtnActive]}
@@ -391,16 +405,12 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               </TouchableOpacity>
             </View>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: '#fff', height: 90, textAlignVertical: 'top' }]}
               placeholder="Reason for voiding tenure..."
               value={voidReason}
               onChangeText={setVoidReason}
               multiline
             />
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Re-log Enquiry to Pipeline</Text>
-              <Switch value={relogEnquiry} onValueChange={setRelogEnquiry} />
-            </View>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
               <TouchableOpacity style={[styles.tabBtn, { flex: 1 }]} onPress={() => setVoidDeal(null)}>
                 <Text style={styles.tabText}>Cancel</Text>
@@ -409,7 +419,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                 <Text style={styles.primaryBtnText}>Confirm Void</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </View>

@@ -244,19 +244,24 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
         />
       )}
 
-      <Modal visible={!!followupMeeting} transparent animationType="fade">
-        <View style={styles.overlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.headerTitle}>Meeting Follow-up Notes</Text>
+      <Modal visible={!!followupMeeting} animationType="slide" onRequestClose={() => setFollowupMeeting(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setFollowupMeeting(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Meeting Follow-up</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
             <Text style={styles.subText}>Record what happened in the meeting before progressing.</Text>
             <TextInput
-              style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
+              style={[styles.input, { height: 110, textAlignVertical: 'top', backgroundColor: '#fff' }]}
               placeholder="Mandatory meeting notes (client feedback, negotiation, next steps)..."
               value={followupNotes}
               onChangeText={setFollowupNotes}
               multiline
             />
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
               <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setFollowupMeeting(null)}>
                 <Text style={[styles.actionText, { color: '#475569' }]}>Cancel</Text>
               </TouchableOpacity>
@@ -279,22 +284,27 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                 <Text style={styles.actionText}>Save Follow-up</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
-      <Modal visible={!!reschedMeeting} transparent animationType="fade">
-        <View style={styles.overlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.headerTitle}>Reschedule Meeting</Text>
+      <Modal visible={!!reschedMeeting} animationType="slide" onRequestClose={() => setReschedMeeting(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setReschedMeeting(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Reschedule Meeting</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
             <DateTimePickerField label="New Date & Time *" mode="datetime" value={reschedAt} onChangeValue={setReschedAt} />
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: '#fff' }]}
               placeholder="Mandatory reschedule reason..."
               value={reschedReason}
               onChangeText={setReschedReason}
             />
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
               <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setReschedMeeting(null)}>
                 <Text style={[styles.actionText, { color: '#475569' }]}>Cancel</Text>
               </TouchableOpacity>
@@ -314,17 +324,22 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                   }
                 }}
               >
-                <Text style={styles.actionText}>Confirm</Text>
+                <Text style={styles.actionText}>Confirm Reschedule</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
-      <Modal visible={scheduleOpen} transparent animationType="fade">
-        <View style={styles.overlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.headerTitle}>Schedule Meeting</Text>
+      <Modal visible={scheduleOpen} animationType="slide" onRequestClose={() => setScheduleOpen(false)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setScheduleOpen(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Schedule Meeting</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
             <AutocompleteIdInput
               label="Target Enquiry / Client"
               placeholder="Search enquiry ID, client, or phone..."
@@ -385,21 +400,26 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                 <Text style={styles.actionText}>{saving ? 'Saving...' : 'Schedule'}</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
-      <Modal visible={!!dealMeeting} transparent animationType="slide">
-        <View style={styles.overlay}>
-          <ScrollView style={styles.modalCard}>
-            <Text style={styles.headerTitle}>Deal Close — {dealMeeting?.id}</Text>
-            <TextInput style={styles.input} placeholder="Owner Ask (₹)" keyboardType="numeric" value={ownerAsk} onChangeText={setOwnerAsk} />
-            <TextInput style={styles.input} placeholder="Customer Says (Offer/Notes)" value={customerSays} onChangeText={setCustomerSays} />
-            <TextInput style={styles.input} placeholder="Final Price (₹) *" keyboardType="numeric" value={finalPrice} onChangeText={setFinalPrice} />
-            <TextInput style={styles.input} placeholder="Token Amount (₹)" keyboardType="numeric" value={tokenAmount} onChangeText={setTokenAmount} />
-            <View style={{ padding: 10, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#1D4ED8', borderStyle: 'dashed', marginTop: 8, alignItems: 'center' }}>
-              <Text style={{ fontWeight: '700', fontSize: 12, color: '#0F172A' }}>Company Payment QR / UPI</Text>
-              <Text style={{ fontSize: 11, color: '#64748B' }}>Verify token payment via G² Brothers QR before ticking</Text>
+      <Modal visible={!!dealMeeting} animationType="slide" onRequestClose={() => setDealMeeting(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setDealMeeting(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Deal Close — {dealMeeting?.id}</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
+            <TextInput style={[styles.input, { backgroundColor: '#fff' }]} placeholder="Owner Ask (₹)" keyboardType="numeric" value={ownerAsk} onChangeText={setOwnerAsk} />
+            <TextInput style={[styles.input, { backgroundColor: '#fff' }]} placeholder="Customer Says (Offer/Notes)" value={customerSays} onChangeText={setCustomerSays} />
+            <TextInput style={[styles.input, { backgroundColor: '#fff' }]} placeholder="Final Price (₹) *" keyboardType="numeric" value={finalPrice} onChangeText={setFinalPrice} />
+            <TextInput style={[styles.input, { backgroundColor: '#fff' }]} placeholder="Token Amount (₹)" keyboardType="numeric" value={tokenAmount} onChangeText={setTokenAmount} />
+            <View style={{ padding: 14, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#2563EB', borderStyle: 'dashed', marginTop: 10, alignItems: 'center' }}>
+              <Text style={{ fontWeight: '700', fontSize: 13, color: '#0F172A' }}>Company Payment QR / UPI</Text>
+              <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Verify token payment via G² Brothers QR before ticking</Text>
             </View>
             <View style={styles.switchRow}>
               <Text>Token Payment Received</Text>
@@ -409,12 +429,12 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               <Text>Token Receipt Shared</Text>
               <Switch value={tokenReceiptShared} onValueChange={setTokenReceiptShared} />
             </View>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
               <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setDealMeeting(null)}>
                 <Text style={{ color: '#0F172A', fontWeight: '600' }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#16A34A' }]} onPress={handleConfirmDeal}>
-                <Text style={styles.actionText}>Closing Deals</Text>
+                <Text style={styles.actionText}>Move to Closing Deals</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
