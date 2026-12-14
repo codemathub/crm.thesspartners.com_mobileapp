@@ -792,19 +792,18 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Admin Revert Verification Modal */}
-      <Modal visible={revertModalVisible} animationType="fade" transparent>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Revert Verification</Text>
-                <TouchableOpacity onPress={() => setRevertModalVisible(false)}>
-                  <Ionicons name="close" size={20} color="#374151" />
-                </TouchableOpacity>
-              </View>
+      {/* Admin Revert Verification Full-Screen Page */}
+      <Modal visible={revertModalVisible} animationType="slide" onRequestClose={() => setRevertModalVisible(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setRevertModalVisible(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.modalTitle}>Revert Verification</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
               <TextInput
-                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, minHeight: 70, textAlignVertical: 'top', marginBottom: 12 }}
+                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, minHeight: 90, textAlignVertical: 'top', marginBottom: 14, backgroundColor: '#FFFFFF' }}
                 placeholder="Mandatory reason to revert verification..."
                 value={revertReason}
                 onChangeText={setRevertReason}
@@ -812,7 +811,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               />
               <TouchableOpacity
                 disabled={reverting}
-                style={{ backgroundColor: '#DC2626', paddingVertical: 11, borderRadius: 8, alignItems: 'center' }}
+                style={{ backgroundColor: '#DC2626', paddingVertical: 12, borderRadius: 8, alignItems: 'center' }}
                 onPress={async () => {
                   if (revertReason.trim().length < 3) {
                     Alert.alert('Reason Required', 'Please enter a reason.');
@@ -836,9 +835,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               >
                 <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{reverting ? 'Reverting...' : 'Confirm Revert'}</Text>
               </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
 
       {/* Schedule Meeting Modal from Inventory Detail */}
@@ -902,18 +900,17 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
         </SafeAreaView>
       </Modal>
 
-      {/* Interactive Status Changer Modal */}
+      {/* Interactive Status Changer Full-Screen Page */}
       {statusModalVisible && (
-        <Modal visible={statusModalVisible} animationType="fade" transparent>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
+        <Modal visible={statusModalVisible} animationType="slide" onRequestClose={() => setStatusModalVisible(false)}>
+          <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+            <View style={styles.modalHeader}>
+              <TouchableOpacity onPress={() => setStatusModalVisible(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="arrow-back" size={20} color="#0F172A" />
                 <Text style={styles.modalTitle}>Update Property Status</Text>
-                <TouchableOpacity onPress={() => setStatusModalVisible(false)}>
-                  <Ionicons name="close" size={20} color="#374151" />
-                </TouchableOpacity>
-              </View>
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 16 }}>
 
               <Text style={{ fontSize: 12, color: '#6B7280', marginBottom: 12 }}>
                 Select new live status for Property #{property.property_id}:
@@ -954,9 +951,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   <Text style={{ fontSize: 12, color: '#1D4ED8' }}>Saving status change...</Text>
                 </View>
               )}
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+            </ScrollView>
+          </SafeAreaView>
         </Modal>
       )}
       {/* Modal: Log Owner Conversation & Follow-up */}
