@@ -431,7 +431,7 @@ export default function App() {
           />
         );
       case 'Meetings':
-        return <MeetingsScreen />;
+        return <MeetingsScreen userRole={currentUser?.role} />;
       case 'More':
         return (
           <MoreScreen

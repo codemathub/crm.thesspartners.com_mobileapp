@@ -19,6 +19,7 @@ import { themeTokens } from '../theme/tokens';
 interface DealsPipelineScreenProps {
   onClose?: () => void;
   initialStage?: 'closing' | 'closed';
+  userRole?: string;
 }
 
 const DOC_LABELS: { key: string; label: string }[] = [
@@ -33,6 +34,7 @@ const DOC_LABELS: { key: string; label: string }[] = [
 export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
   onClose,
   initialStage = 'closing',
+  userRole = 'executive',
 }) => {
   const [stage, setStage] = useState<'closing' | 'closed'>(initialStage);
   const [deals, setDeals] = useState<any[]>([]);
@@ -212,9 +214,43 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               {item.owner_ask != null && <Text style={styles.subText}>Owner Ask: ₹{Number(item.owner_ask).toLocaleString()}</Text>}
               {item.customer_says && <Text style={styles.subText}>Customer Says: {item.customer_says}</Text>}
               {item.abort_request_status === 'pending' && (
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#D97706', marginTop: 4 }}>
-                  Abort Request Pending Admin Approval
-                </Text>
+                <View style={{ marginTop: 6, padding: 8, borderRadius: 10, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E' }}>
+                    Abort Request Pending Admin Approval{item.abort_request_reason ? `: ${item.abort_request_reason}` : ''}
+                  </Text>
+                  {(userRole === 'admin' || userRole === 'super_admin') && (
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#DC2626', paddingVertical: 6, borderRadius: 8, alignItems: 'center' }}
+                        onPress={async () => {
+                          try {
+                            await mobileApi.decideDealAbort(item.deal_id, true);
+                            Alert.alert('Approved', `Deal ${item.deal_id} aborted.`);
+                            loadDeals();
+                          } catch (e: any) {
+                            Alert.alert('Error', e?.message || 'Failed');
+                          }
+                        }}
+                      >
+                        <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Approve Abort</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', paddingVertical: 6, borderRadius: 8, alignItems: 'center' }}
+                        onPress={async () => {
+                          try {
+                            await mobileApi.decideDealAbort(item.deal_id, false);
+                            Alert.alert('Rejected', `Abort request rejected for ${item.deal_id}.`);
+                            loadDeals();
+                          } catch (e: any) {
+                            Alert.alert('Error', e?.message || 'Failed');
+                          }
+                        }}
+                      >
+                        <Text style={{ color: '#0F172A', fontSize: 11, fontWeight: '700' }}>Reject</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
               )}
               {stage === 'closing' ? (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>

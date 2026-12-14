@@ -437,28 +437,25 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
           </TouchableOpacity>
         )}
-        {/* Item 1: Follow-ups */}
-        {userRole !== 'field_executive' && (
-          <TouchableOpacity
-            style={styles.menuItemRow}
-            onPress={() => setActiveModal('MEETINGS')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
-              <Ionicons name="people" size={18} color="#1D4ED8" />
+        {/* Item 1: Meetings (All roles including Field Execs assigned to meetings) */}
+        <TouchableOpacity
+          style={styles.menuItemRow}
+          onPress={() => setActiveModal('MEETINGS')}
+          activeOpacity={0.7}
+        >
+          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF' }]}>
+            <Ionicons name="people" size={18} color="#1D4ED8" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.menuTitle}>{userRole === 'field_executive' ? 'Assigned Meetings' : 'Meetings Schedule'}</Text>
             </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.menuTitle}>Meetings Schedule</Text>
-                <View style={styles.newPill}>
-                  <Text style={styles.newPillText}>Executive</Text>
-                </View>
-              </View>
-              <Text style={styles.menuSubtitle}>Scheduled meetings, Deal Close & Meeting Fail</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-          </TouchableOpacity>
-        )}
+            <Text style={styles.menuSubtitle}>
+              {userRole === 'field_executive' ? 'View & reschedule meetings assigned to you' : 'Scheduled meetings, Follow-up, Deal Close & Fail'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+        </TouchableOpacity>
 
         {userRole !== 'field_executive' && (
           <TouchableOpacity
@@ -1024,10 +1021,10 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       </ScrollView>
 
       <Modal visible={activeModal === 'DEALS'} animationType="slide">
-        <DealsPipelineScreen onClose={() => setActiveModal(null)} />
+        <DealsPipelineScreen userRole={userRole} onClose={() => setActiveModal(null)} />
       </Modal>
       <Modal visible={activeModal === 'MEETINGS'} animationType="slide">
-        <MeetingsScreen onClose={() => setActiveModal(null)} />
+        <MeetingsScreen userRole={userRole} onClose={() => setActiveModal(null)} />
       </Modal>
     </View>
   );

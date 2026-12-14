@@ -731,28 +731,6 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.segmentBtn, activeTab === 'followups' && styles.segmentBtnActive]}
-            onPress={() => {
-              setFilterDate(null);
-              setActiveTab('followups');
-            }}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name="call"
-              size={13}
-              color={activeTab === 'followups' ? '#FFFFFF' : '#1D4ED8'}
-              style={{ marginRight: 4 }}
-            />
-            <Text
-              style={[styles.segmentBtnText, activeTab === 'followups' && styles.segmentBtnTextActive]}
-              numberOfLines={1}
-            >
-              Callbacks ({followupCount})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
             style={[styles.segmentBtn, activeTab === 'claim' && styles.segmentBtnActive]}
             onPress={() => {
               setFilterDate(null);

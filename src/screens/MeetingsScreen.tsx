@@ -19,9 +19,10 @@ import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 
 interface MeetingsScreenProps {
   onClose?: () => void;
+  userRole?: string;
 }
 
-export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
+export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRole = 'executive' }) => {
   const [meetings, setMeetings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -45,6 +46,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
   const [reschedMeeting, setReschedMeeting] = useState<any | null>(null);
   const [reschedAt, setReschedAt] = useState('');
   const [reschedReason, setReschedReason] = useState('');
+  const [staffUsers, setStaffUsers] = useState<any[]>([]);
+  const [respUserId, setRespUserId] = useState('');
+  const [respUserName, setRespUserName] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const loadMeetings = useCallback(async () => {
     setLoading(true);
@@ -60,27 +65,36 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
 
   useEffect(() => {
     loadMeetings();
+    mobileApi.getUsers('All').then((r: any) => setStaffUsers(r?.items || r || [])).catch(() => {});
   }, [loadMeetings]);
 
   const handleSchedule = async () => {
+    if (saving) return;
     if (!enqId.trim() || !propId.trim()) {
       Alert.alert('Required', 'Please enter Enquiry ID and Property ID');
       return;
     }
+    setSaving(true);
     try {
       await mobileApi.scheduleMeeting({
         enquiry_id: enqId.trim().toUpperCase(),
         property_id: propId.trim().toUpperCase(),
         scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
         notes: notes.trim() || undefined,
-      });
+        responsible_user_id: respUserId || undefined,
+        responsible_user_name: respUserName || undefined,
+      } as any);
       setScheduleOpen(false);
       setEnqId('');
       setPropId('');
       setNotes('');
+      setRespUserId('');
+      setRespUserName('');
       loadMeetings();
-    } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not schedule meeting');
+    } catch (e: any) {
+      Alert.alert('Cannot Schedule Meeting', e?.message || 'Failed to schedule meeting.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -119,10 +133,12 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
           <Text style={styles.headerSub}>One active meeting per Property + Customer</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setScheduleOpen(true)}>
-            <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Schedule</Text>
-          </TouchableOpacity>
+          {userRole !== 'field_executive' && (
+            <TouchableOpacity style={styles.addBtn} onPress={() => setScheduleOpen(true)}>
+              <Ionicons name="add" size={16} color="#FFFFFF" />
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Schedule</Text>
+            </TouchableOpacity>
+          )}
           {onClose && (
             <TouchableOpacity onPress={onClose}>
               <Ionicons name="close" size={22} color="#0F172A" />
@@ -324,12 +340,47 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
               required
             />
             <TextInput style={styles.input} placeholder="Notes / Location" value={notes} onChangeText={setNotes} />
+            {staffUsers.length > 0 && (
+              <View style={{ marginTop: 10 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
+                  Responsible Person (Admin / Executive / Agent)
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 36 }}>
+                  {staffUsers.map((u: any) => {
+                    const uid = String(u.id || u._id);
+                    const sel = respUserId === uid;
+                    return (
+                      <TouchableOpacity
+                        key={uid}
+                        onPress={() => {
+                          setRespUserId(sel ? '' : uid);
+                          setRespUserName(sel ? '' : (u.full_name || u.email));
+                        }}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 99,
+                          marginRight: 6,
+                          borderWidth: 1,
+                          borderColor: sel ? '#2563EB' : '#E2E8F0',
+                          backgroundColor: sel ? '#EFF6FF' : '#F8FAFC',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: sel ? '#2563EB' : '#475569' }}>
+                          {u.full_name || u.email} ({u.role})
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setScheduleOpen(false)}>
                 <Text style={{ color: '#0F172A', fontWeight: '600' }}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#1D4ED8' }]} onPress={handleSchedule}>
-                <Text style={styles.actionText}>Schedule</Text>
+              <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#1D4ED8' }, saving && { opacity: 0.6 }]} disabled={saving} onPress={handleSchedule}>
+                <Text style={styles.actionText}>{saving ? 'Saving...' : 'Schedule'}</Text>
               </TouchableOpacity>
             </View>
           </View>
