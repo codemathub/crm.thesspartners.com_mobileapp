@@ -372,20 +372,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           </TouchableOpacity>
         )}
 
-        {userRole !== 'field_executive' && (
-          <TouchableOpacity
-            style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
-            onPress={() => onNavigateTab('Schedule', 'followups')}
-            activeOpacity={0.75}
-          >
-            <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
-              <Ionicons name="call" size={18} color="#1D4ED8" />
-            </View>
-            <Text style={styles.menuTitle}>Client Callbacks & Agenda</Text>
-            <Text style={styles.menuSubtitle} numberOfLines={2}>Customer & property follow-ups</Text>
-          </TouchableOpacity>
-        )}
-
         <TouchableOpacity
           style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
           onPress={() => {
