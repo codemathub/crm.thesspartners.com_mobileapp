@@ -845,7 +845,7 @@ export const mobileApi = {
     request<any>('/meetings', { method: 'POST', body: JSON.stringify(data) }),
   rescheduleMeeting: (meetingId: string, data: { scheduled_at: string; reason: string }) =>
     request<any>(`/meetings/${meetingId}/reschedule`, { method: 'POST', body: JSON.stringify(data) }),
-  completeMeeting: (meetingId: string, data: { outcome: 'deal_closed' | 'meeting_fail'; reason?: string; notes?: string }) =>
+  completeMeeting: (meetingId: string, data: { outcome: 'deal_closed' | 'meeting_fail' | 'meeting_followup'; reason?: string; notes?: string; token_amount?: number; token_notes?: string }) =>
     request<any>(`/meetings/${meetingId}/complete`, { method: 'POST', body: JSON.stringify(data) }),
   getDeals: (params: { stage?: string; search?: string; page?: number; limit?: number } = {}) => {
     const sp = new URLSearchParams();
@@ -862,6 +862,10 @@ export const mobileApi = {
     request<any>(`/deals/${dealId}/finalize`, { method: 'POST' }),
   voidDealTenure: (dealId: string, data: { reason: string; void_type: 'before_lock_in' | 'after_lock_in'; relog_enquiry: boolean }) =>
     request<any>(`/deals/${dealId}/void-tenure`, { method: 'POST', body: JSON.stringify(data) }),
+  requestDealAbort: (dealId: string, reason: string) =>
+    request<any>(`/deals/${dealId}/abort-request`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  decideDealAbort: (dealId: string, approve: boolean, admin_notes?: string) =>
+    request<any>(`/deals/${dealId}/abort-approve`, { method: 'POST', body: JSON.stringify({ approve, admin_notes }) }),
   abortEnquiry: (enquiryId: string, data: { reason: string; final_remarks?: string; visit_id?: string }) =>
     request<any>(`/enquiries/${enquiryId}/abort`, { method: 'POST', body: JSON.stringify(data) }),
   closeVisitDeal: (visitId: string, data: { deal_amount?: number; final_remarks?: string } = {}) =>

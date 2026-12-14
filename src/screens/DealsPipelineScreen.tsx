@@ -53,6 +53,8 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
   const [voidDeal, setVoidDeal] = useState<any | null>(null);
   const [voidType, setVoidType] = useState<'before_lock_in' | 'after_lock_in'>('before_lock_in');
   const [voidReason, setVoidReason] = useState('');
+  const [abortDeal, setAbortDeal] = useState<any | null>(null);
+  const [abortReason, setAbortReason] = useState('');
   const [relogEnquiry, setRelogEnquiry] = useState(true);
 
   const loadDeals = useCallback(async () => {
@@ -209,10 +211,26 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               <Text style={styles.subText}>Final Price: ₹{Number(item.final_price ?? item.deal_amount ?? 0).toLocaleString()}</Text>
               {item.owner_ask != null && <Text style={styles.subText}>Owner Ask: ₹{Number(item.owner_ask).toLocaleString()}</Text>}
               {item.customer_says && <Text style={styles.subText}>Customer Says: {item.customer_says}</Text>}
+              {item.abort_request_status === 'pending' && (
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#D97706', marginTop: 4 }}>
+                  Abort Request Pending Admin Approval
+                </Text>
+              )}
               {stage === 'closing' ? (
-                <TouchableOpacity style={styles.primaryBtn} onPress={() => openChecklist(item)}>
-                  <Text style={styles.primaryBtnText}>Documentation & Finalize</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <TouchableOpacity style={[styles.primaryBtn, { flex: 1.5, marginTop: 0 }]} onPress={() => openChecklist(item)}>
+                    <Text style={styles.primaryBtnText}>Docs &amp; Finalize</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.warnBtn, { flex: 1, marginTop: 0 }]}
+                    onPress={() => {
+                      setAbortDeal(item);
+                      setAbortReason('');
+                    }}
+                  >
+                    <Text style={styles.warnBtnText}>Abort Req</Text>
+                  </TouchableOpacity>
+                </View>
               ) : (
                 <TouchableOpacity style={styles.warnBtn} onPress={() => setVoidDeal(item)}>
                   <Text style={styles.warnBtnText}>Void Tenure / Re-open</Text>
@@ -273,6 +291,46 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
             <Text style={styles.primaryBtnText}>Move to Closed Deals</Text>
           </TouchableOpacity>
         </ScrollView>
+      </Modal>
+
+      {/* Abort Request Modal */}
+      <Modal visible={!!abortDeal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.headerTitle}>Request Deal Abort — {abortDeal?.deal_id}</Text>
+            <Text style={styles.subText}>Routed to Admin for approval. Executives cannot abort directly.</Text>
+            <TextInput
+              style={[styles.input, { marginTop: 10 }]}
+              placeholder="Mandatory reason for abort request..."
+              value={abortReason}
+              onChangeText={setAbortReason}
+            />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <TouchableOpacity style={[styles.tabBtn, { flex: 1 }]} onPress={() => setAbortDeal(null)}>
+                <Text>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, { flex: 1, backgroundColor: '#DC2626', borderColor: '#DC2626' }]}
+                onPress={async () => {
+                  if (!abortDeal || abortReason.trim().length < 3) {
+                    Alert.alert('Required', 'Please enter an abort request reason.');
+                    return;
+                  }
+                  try {
+                    await mobileApi.requestDealAbort(abortDeal.deal_id, abortReason.trim());
+                    Alert.alert('Sent to Admin', 'Abort request submitted for Admin approval.');
+                    setAbortDeal(null);
+                    loadDeals();
+                  } catch (e: any) {
+                    Alert.alert('Error', e?.message || 'Failed to submit abort request');
+                  }
+                }}
+              >
+                <Text style={{ color: '#fff', fontWeight: '700' }}>Submit Request</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* Void Tenure Modal */}

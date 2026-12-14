@@ -13,6 +13,7 @@ import {
   Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { mobileApi } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 
@@ -39,6 +40,11 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
   const [tokenAmount, setTokenAmount] = useState('');
   const [tokenReceived, setTokenReceived] = useState(false);
   const [tokenReceiptShared, setTokenReceiptShared] = useState(false);
+  const [followupMeeting, setFollowupMeeting] = useState<any | null>(null);
+  const [followupNotes, setFollowupNotes] = useState('');
+  const [reschedMeeting, setReschedMeeting] = useState<any | null>(null);
+  const [reschedAt, setReschedAt] = useState('');
+  const [reschedReason, setReschedReason] = useState('');
 
   const loadMeetings = useCallback(async () => {
     setLoading(true);
@@ -130,6 +136,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
           {[
             { id: 'all', label: 'All' },
             { id: 'scheduled', label: 'Active' },
+            { id: 'meeting_followup', label: 'Follow-up' },
             { id: 'deal_closed', label: 'Deal Close' },
             { id: 'meeting_fail', label: 'Failed' },
           ].map((t) => (
@@ -162,10 +169,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
               <Text style={styles.subText}>Property: {item.property_label || item.property_id}</Text>
               <Text style={styles.subText}>When: {new Date(item.scheduled_at).toLocaleString()}</Text>
               <Text style={styles.subText}>By: {item.scheduled_by_name}</Text>
-              {(item.status === 'scheduled' || item.status === 'rescheduled') && (
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              {(item.status === 'scheduled' || item.status === 'rescheduled' || item.status === 'meeting_followup') && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
                   <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#16A34A', flex: 1 }]}
+                    style={[styles.actionBtn, { backgroundColor: '#16A34A', flex: 1, minWidth: '45%' }]}
                     onPress={async () => {
                       setDealMeeting(item);
                       setOwnerAsk('');
@@ -185,7 +192,26 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
                     <Text style={styles.actionText}>Deal Close</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1 }]}
+                    style={[styles.actionBtn, { backgroundColor: '#2563EB', flex: 1, minWidth: '45%' }]}
+                    onPress={() => {
+                      setFollowupMeeting(item);
+                      setFollowupNotes('');
+                    }}
+                  >
+                    <Text style={styles.actionText}>Follow-up</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: '#D97706', flex: 1, minWidth: '45%' }]}
+                    onPress={() => {
+                      setReschedMeeting(item);
+                      setReschedAt('');
+                      setReschedReason('');
+                    }}
+                  >
+                    <Text style={styles.actionText}>Reschedule</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1, minWidth: '45%' }]}
                     onPress={async () => {
                       await mobileApi.completeMeeting(item.id, { outcome: 'meeting_fail', reason: 'Client declined in meeting' });
                       loadMeetings();
@@ -199,6 +225,83 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose }) => {
           )}
         />
       )}
+
+      <Modal visible={!!followupMeeting} transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.headerTitle}>Meeting Follow-up Notes</Text>
+            <Text style={styles.subText}>Record what happened in the meeting before progressing.</Text>
+            <TextInput
+              style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
+              placeholder="Mandatory meeting notes (client feedback, negotiation, next steps)..."
+              value={followupNotes}
+              onChangeText={setFollowupNotes}
+              multiline
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setFollowupMeeting(null)}>
+                <Text style={[styles.actionText, { color: '#475569' }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { flex: 1, backgroundColor: '#2563EB' }]}
+                onPress={async () => {
+                  if (!followupMeeting || followupNotes.trim().length < 3) {
+                    Alert.alert('Required', 'Please enter meeting notes.');
+                    return;
+                  }
+                  try {
+                    await mobileApi.completeMeeting(followupMeeting.id, { outcome: 'meeting_followup', notes: followupNotes.trim() });
+                    setFollowupMeeting(null);
+                    loadMeetings();
+                  } catch (e: any) {
+                    Alert.alert('Error', e?.message || 'Failed to update meeting follow-up');
+                  }
+                }}
+              >
+                <Text style={styles.actionText}>Save Follow-up</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!reschedMeeting} transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.headerTitle}>Reschedule Meeting</Text>
+            <DateTimePickerField label="New Date & Time *" mode="datetime" value={reschedAt} onChangeValue={setReschedAt} />
+            <TextInput
+              style={styles.input}
+              placeholder="Mandatory reschedule reason..."
+              value={reschedReason}
+              onChangeText={setReschedReason}
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setReschedMeeting(null)}>
+                <Text style={[styles.actionText, { color: '#475569' }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { flex: 1, backgroundColor: '#D97706' }]}
+                onPress={async () => {
+                  if (!reschedMeeting || !reschedAt || !reschedReason.trim()) {
+                    Alert.alert('Required', 'New date/time and reason are required.');
+                    return;
+                  }
+                  try {
+                    await mobileApi.rescheduleMeeting(reschedMeeting.id, { scheduled_at: reschedAt, reason: reschedReason.trim() });
+                    setReschedMeeting(null);
+                    loadMeetings();
+                  } catch (e: any) {
+                    Alert.alert('Error', e?.message || 'Failed to reschedule meeting');
+                  }
+                }}
+              >
+                <Text style={styles.actionText}>Confirm</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={scheduleOpen} transparent animationType="fade">
         <View style={styles.overlay}>
