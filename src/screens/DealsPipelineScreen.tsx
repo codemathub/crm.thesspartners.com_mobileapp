@@ -43,6 +43,22 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
 
   // Checklist modal
   const [selectedDeal, setSelectedDeal] = useState<any | null>(null);
+  const [timelineDeal, setTimelineDeal] = useState<any | null>(null);
+  const [timelineEvents, setTimelineEvents] = useState<any[]>([]);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+
+  const openDealTimeline = async (deal: any) => {
+    setTimelineDeal(deal);
+    setTimelineLoading(true);
+    try {
+      const res = await mobileApi.getDealTimeline(deal.deal_id);
+      setTimelineEvents(res.items || []);
+    } catch {
+      setTimelineEvents([]);
+    } finally {
+      setTimelineLoading(false);
+    }
+  };
   const [docChecklist, setDocChecklist] = useState<Record<string, boolean>>({});
   const [tokenChecklist, setTokenChecklist] = useState<Record<string, boolean>>({});
   const [firstPartyName, setFirstPartyName] = useState('');
@@ -293,11 +309,21 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                   >
                     <Text style={styles.warnBtnText}>Abort Req</Text>
                   </TouchableOpacity>
+                  <TouchableOpacity style={[styles.warnBtn, { flex: 1, marginTop: 0 }]} onPress={() => openDealTimeline(item)}>
+                    <Text style={styles.warnBtnText}>Timeline</Text>
+                  </TouchableOpacity>
                 </View>
               ) : (
-                <TouchableOpacity style={styles.warnBtn} onPress={() => setVoidDeal(item)}>
-                  <Text style={styles.warnBtnText}>Void Tenure / Re-open</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <TouchableOpacity style={[styles.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => openDealTimeline(item)}>
+                    <Text style={styles.primaryBtnText}>Timeline</Text>
+                  </TouchableOpacity>
+                  {(userRole === 'super_admin' || userRole === 'admin') && (
+                    <TouchableOpacity style={[styles.warnBtn, { flex: 1, marginTop: 0 }]} onPress={() => setVoidDeal(item)}>
+                      <Text style={styles.warnBtnText}>Void Tenure / Re-open</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               )}
             </View>
           )}
@@ -305,6 +331,41 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
       )}
 
       {/* Documentation Checklist Modal */}
+      <Modal visible={!!timelineDeal} animationType="slide" onRequestClose={() => setTimelineDeal(null)}>
+        <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setTimelineDeal(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Deal Timeline — {timelineDeal?.deal_id}</Text>
+            </TouchableOpacity>
+          </View>
+          {timelineLoading ? (
+            <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 40 }} />
+          ) : (
+            <ScrollView contentContainerStyle={{ padding: 16 }}>
+              {timelineEvents.length === 0 ? (
+                <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 30 }}>No timeline events yet.</Text>
+              ) : (
+                timelineEvents.map((ev, idx) => (
+                  <View key={idx} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: '#16A34A' }]}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <Text style={{ fontWeight: '700', color: '#1D4ED8', fontSize: 12 }}>{ev.event_type}</Text>
+                      <Text style={{ fontSize: 11, color: '#64748B' }}>
+                        {ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F172A' }}>{ev.message}</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                      By: {ev.actor_name || 'Staff'} {ev.actor_role ? `(${ev.actor_role})` : ''}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
+
       <Modal visible={!!selectedDeal} animationType="slide">
         <ScrollView style={{ flex: 1, backgroundColor: '#fff', padding: 16 }}>
           <View style={styles.header}>

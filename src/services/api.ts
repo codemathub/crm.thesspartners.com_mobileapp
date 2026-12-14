@@ -880,6 +880,28 @@ export const mobileApi = {
     request<any>(`/visits/${visitId}`, { method: 'DELETE' }),
   deleteMeeting: (meetingId: string) =>
     request<any>(`/meetings/${meetingId}`, { method: 'DELETE' }),
+  getMeetingTimeline: (meetingId: string) =>
+    request<{ meeting_id: string; items: any[] }>(`/meetings/${meetingId}/timeline`),
+  getDealTimeline: (dealId: string) =>
+    request<{ deal_id: string; items: any[] }>(`/deals/${dealId}/timeline`),
+  getAuditLogs: (params: {
+    search?: string;
+    category?: string;
+    entity_type?: string;
+    entity_id?: string;
+    limit?: number;
+    skip?: number;
+  } = {}) => {
+    const sp = new URLSearchParams();
+    if (params.search) sp.append('search', params.search);
+    if (params.category) sp.append('category', params.category);
+    if (params.entity_type) sp.append('entity_type', params.entity_type);
+    if (params.entity_id) sp.append('entity_id', params.entity_id);
+    if (params.limit) sp.append('limit', String(params.limit));
+    if (params.skip) sp.append('skip', String(params.skip));
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{ items: any[]; total: number }>(`/audit${qs}`);
+  },
   abortEnquiry: (enquiryId: string, data: { reason: string; final_remarks?: string; visit_id?: string }) =>
     request<any>(`/enquiries/${enquiryId}/abort`, { method: 'POST', body: JSON.stringify(data) }),
   closeVisitDeal: (visitId: string, data: { deal_amount?: number; final_remarks?: string } = {}) =>

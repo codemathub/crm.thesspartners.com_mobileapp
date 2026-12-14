@@ -50,6 +50,22 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
   const [respUserId, setRespUserId] = useState('');
   const [respUserName, setRespUserName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [timelineMeeting, setTimelineMeeting] = useState<any | null>(null);
+  const [timelineEvents, setTimelineEvents] = useState<any[]>([]);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+
+  const openMeetingTimeline = async (m: any) => {
+    setTimelineMeeting(m);
+    setTimelineLoading(true);
+    try {
+      const res = await mobileApi.getMeetingTimeline(m.id);
+      setTimelineEvents(res.items || []);
+    } catch {
+      setTimelineEvents([]);
+    } finally {
+      setTimelineLoading(false);
+    }
+  };
 
   const loadMeetings = useCallback(async () => {
     setLoading(true);
@@ -183,6 +199,9 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                 <Text style={styles.idText}>{item.id}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <Text style={styles.statusText}>{item.status?.replace('_', ' ').toUpperCase()}</Text>
+                  <TouchableOpacity onPress={() => openMeetingTimeline(item)}>
+                    <Ionicons name="time-outline" size={16} color="#2563EB" />
+                  </TouchableOpacity>
                   {(userRole === 'super_admin' || userRole === 'admin') && (
                     <TouchableOpacity
                       onPress={() => {
@@ -469,6 +488,39 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               </TouchableOpacity>
             </View>
           </ScrollView>
+        </View>
+      </Modal>
+
+      <Modal visible={!!timelineMeeting} animationType="slide" onRequestClose={() => setTimelineMeeting(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setTimelineMeeting(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Meeting Timeline — {timelineMeeting?.id}</Text>
+            </TouchableOpacity>
+          </View>
+          {timelineLoading ? (
+            <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 40 }} />
+          ) : (
+            <ScrollView contentContainerStyle={{ padding: 16 }}>
+              {timelineEvents.length === 0 ? (
+                <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 30 }}>No timeline events yet.</Text>
+              ) : (
+                timelineEvents.map((ev, idx) => (
+                  <View key={idx} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: '#2563EB' }]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.idText}>{ev.event_type}</Text>
+                      <Text style={{ fontSize: 11, color: '#64748B' }}>
+                        {ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}
+                      </Text>
+                    </View>
+                    <Text style={styles.nameText}>{ev.message}</Text>
+                    <Text style={styles.subText}>By: {ev.actor_name || 'Staff'} {ev.actor_role ? `(${ev.actor_role})` : ''}</Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          )}
         </View>
       </Modal>
     </View>

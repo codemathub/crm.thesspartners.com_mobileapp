@@ -29,6 +29,7 @@ import {
 } from '../services/biometrics';
 import { DealsPipelineScreen } from './DealsPipelineScreen';
 import { MeetingsScreen } from './MeetingsScreen';
+import { ActivityLogScreen } from './ActivityLogScreen';
 
 interface MoreScreenProps {
   currentUser?: any;
@@ -559,7 +560,23 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           </View>
 
           <View style={styles.menuGroupCard}>
-            {/* Item 1: User Management */}
+            {/* Item 1: Activity Log (Admin & Super Admin) */}
+            <TouchableOpacity
+              style={styles.menuItemRow}
+              onPress={() => setActiveModal('ACTIVITY_LOG')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.menuIconBox, { backgroundColor: '#F3E8FF' }]}>
+                <Ionicons name="time-outline" size={18} color="#7C3AED" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuTitle}>Activity Log</Text>
+                <Text style={styles.menuSubtitle}>Real audit trail & start-to-end record timelines</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+            </TouchableOpacity>
+
+            {/* Item 2: User Management */}
             <TouchableOpacity
               style={[styles.menuItemRow, { borderBottomWidth: 0 }]}
               onPress={() => setActiveModal('USER_MGMT')}
@@ -1026,6 +1043,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       </Modal>
       <Modal visible={activeModal === 'MEETINGS'} animationType="slide">
         <MeetingsScreen userRole={userRole} onClose={() => setActiveModal(null)} />
+      </Modal>
+      <Modal visible={activeModal === 'ACTIVITY_LOG'} animationType="slide">
+        <ActivityLogScreen onClose={() => setActiveModal(null)} />
       </Modal>
     </View>
   );
