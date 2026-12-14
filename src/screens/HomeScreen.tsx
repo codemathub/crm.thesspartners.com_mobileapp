@@ -372,6 +372,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <Modal visible={!!customer360Id} animationType="slide">
           <CustomerDetailScreen
             customerId={customer360Id}
+            userRole={userRole}
             onClose={() => {
               setCustomer360Id(null);
               fetchDashboardData();

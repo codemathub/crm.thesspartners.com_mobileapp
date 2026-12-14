@@ -1575,6 +1575,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         <Modal visible={!!customer360Id} animationType="slide">
           <CustomerDetailScreen
             customerId={customer360Id}
+            userRole={userRole}
             onClose={() => {
               setCustomer360Id(null);
               if (onClearTargetCustomerId) onClearTargetCustomerId();
@@ -1898,6 +1899,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   <TouchableOpacity
                     style={[styles.modalSubmitBtn, { backgroundColor: '#0F172A' }]}
                     onPress={async () => {
+                      if (onOpenMeetings) {
+                        setSelectedEnquiry(null);
+                        onOpenMeetings();
+                        return;
+                      }
                       setMeetingModalVisible(true);
                       try {
                         const res = await mobileApi.getMeetings({ enquiry_id: selectedEnquiry.enquiry_id });

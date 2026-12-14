@@ -31,6 +31,7 @@ interface CustomerDetailScreenProps {
   customerId: string;
   onClose: () => void;
   onScheduleVisit?: (customer: MobileCustomer, enquiry?: MobileEnquiry) => void;
+  userRole?: string;
 }
 
 type TabMode = 'requirements' | 'visits' | 'notes' | 'timeline' | 'matches';
@@ -39,6 +40,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   customerId,
   onClose,
   onScheduleVisit,
+  userRole = 'executive',
 }) => {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<{
@@ -221,6 +223,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [schedulingVisit, setSchedulingVisit] = useState(false);
 
   const openScheduleVisitModal = (prop?: any, enq?: MobileEnquiry) => {
+    if (!prop && onScheduleVisit && data?.customer) {
+      onScheduleVisit(data.customer, enq || data.enquiries?.[0]);
+      return;
+    }
     setScheduleTargetProp(prop || null);
     if (enq) {
       setScheduleSelectedEnquiryId(enq.enquiry_id);
@@ -555,10 +561,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </Text>
         </View>
 
-        {/* Quick Edit Profile Button */}
-        <TouchableOpacity onPress={() => setEditProfileVisible(true)} style={styles.editBtn}>
-          <Ionicons name="create-outline" size={20} color={themeTokens.colors.primaryDark} />
-        </TouchableOpacity>
+        {/* Quick Edit Profile Button (Admin / Super Admin Only — Read-Only for Executives) */}
+        {(userRole === 'super_admin' || userRole === 'admin') && (
+          <TouchableOpacity onPress={() => setEditProfileVisible(true)} style={styles.editBtn}>
+            <Ionicons name="create-outline" size={20} color={themeTokens.colors.primaryDark} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Action Bar (Call, WhatsApp, Add Requirement) */}
