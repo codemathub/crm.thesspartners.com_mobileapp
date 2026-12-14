@@ -507,6 +507,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       const custEnquiries = enquiries.filter((e: any) => {
         if (e.customer_id !== c.customer_id) return false;
         if (activeChip === 'Unclaimed') return !e.claimed_by && !e.assigned_to && e.status !== 'aborted' && e.status !== 'deal_closed';
+        if (activeChip === 'New') return e.status === 'new';
+        if (activeChip === 'Follow-up') return e.status === 'follow_up' || e.status === 'contacted';
+        if (activeChip === 'Visit Scheduled') return e.status === 'visit_scheduled';
+        if (activeChip === 'Hot') return e.priority === 'immediate' || e.priority === 'hot';
+        if (activeChip === 'History') return e.status === 'deal_closed' || e.status === 'aborted' || e.status === 'fulfilled';
         return true;
       });
       return {
@@ -514,7 +519,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         enquiriesList: custEnquiries,
       };
     })
-    .filter((c) => (activeChip === 'Unclaimed' ? c.enquiriesList.length > 0 : true));
+    .filter((c) => (activeChip !== 'All' ? c.enquiriesList.length > 0 : true));
 
   if (sortBy === 'name_asc') {
     groupedCustomers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));

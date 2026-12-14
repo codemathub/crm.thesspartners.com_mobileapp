@@ -563,10 +563,11 @@ export const mobileApi = {
       }),
     }),
 
-  getProperties: (search?: string, transactionType?: string) => {
+  getProperties: (search?: string, transactionType?: string, statusFilter?: string) => {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (transactionType && transactionType !== 'All') params.append('transaction_type', transactionType.toLowerCase());
+    if (statusFilter) params.append('status', statusFilter.toLowerCase());
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<{ items: MobileProperty[]; total: number }>(`/properties${qs}`);
   },

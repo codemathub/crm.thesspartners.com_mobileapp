@@ -170,7 +170,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     try {
       const q = queryText !== undefined ? queryText : searchQuery;
       const typeFilter = statusFilter === 'Rent' ? 'rent' : statusFilter === 'Sale' ? 'sale' : undefined;
-      const res = await mobileApi.getProperties(q.trim() || undefined, typeFilter);
+      const apiStatus = statusFilter === 'Rented' ? 'rented' : statusFilter === 'Sold' ? 'sold' : statusFilter === 'Available' ? 'available' : undefined;
+      const res = await mobileApi.getProperties(q.trim() || undefined, typeFilter, apiStatus);
       let items = res.items || [];
       if (statusFilter === 'Available') items = items.filter((p) => p.status === 'available');
       if (statusFilter === 'Policy15') items = items.filter((p: any) => p.policy_plan === '15_days' || p.priority_status === 'top_priority');
