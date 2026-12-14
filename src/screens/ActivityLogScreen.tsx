@@ -113,6 +113,9 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
       details.outcome && `Outcome: ${details.outcome}`,
       details.token_notes && `Token: ${details.token_notes}`,
       details.final_remarks && `Closing: ${details.final_remarks}`,
+      details.external_property_source && `External Source: ${details.external_property_source}`,
+      details.external_property_id && `External Unit: ${details.external_property_id}`,
+      details.external_property_details && `External Details: ${details.external_property_details}`,
     ].filter(Boolean);
     if (noteFields.length === 0) return null;
     return noteFields.join(' • ');

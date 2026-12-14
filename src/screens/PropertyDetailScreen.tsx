@@ -60,9 +60,9 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
   const [propTimeline, setPropTimeline] = useState<any[]>([]);
   const isAdminOrSuper = userRole === 'super_admin' || userRole === 'admin';
-  const [photoProofInput, setPhotoProofInput] = useState('');
-  const [videoProofInput, setVideoProofInput] = useState('');
-  const [uploadingProof, setUploadingProof] = useState(false);
+  const [driveLinkInput, setDriveLinkInput] = useState((initialProperty as any)?.verification_links?.drive_link || '');
+  const [youtubeLinkInput, setYoutubeLinkInput] = useState((initialProperty as any)?.verification_links?.youtube_link || '');
+  const [instagramLinkInput, setInstagramLinkInput] = useState((initialProperty as any)?.verification_links?.instagram_link || '');
   const [revertModalVisible, setRevertModalVisible] = useState(false);
   const [revertReason, setRevertReason] = useState('');
   const [reverting, setReverting] = useState(false);
@@ -77,6 +77,10 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       setLoading(true);
       const res = await mobileApi.getProperty(propertyId);
       setProperty(res);
+      const vl = (res as any)?.verification_links || {};
+      setDriveLinkInput(vl.drive_link || '');
+      setYoutubeLinkInput(vl.youtube_link || '');
+      setInstagramLinkInput(vl.instagram_link || '');
       if (onPropertyUpdated) onPropertyUpdated(res);
     } catch (err: any) {
       Alert.alert('Load Error', err.message || 'Could not load property details');
@@ -629,56 +633,30 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 </TouchableOpacity>
               )}
             </View>
-            <Text style={{ fontSize: 11, color: '#334155', marginBottom: 6 }}>
-              Uploaded Photos: {((property as any).property_images || []).length}
-              {(property as any).live_video_recorded ? ' • Live Video Attached' : ''}
-            </Text>
             {userRole !== 'field_executive' && (
               <View style={{ backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DCFCE7', marginBottom: 8, gap: 6 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Optional Media Links</Text>
                 <TextInput
                   style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                  placeholder="Verification Photo URL / Proof Link..."
-                  value={photoProofInput}
-                  onChangeText={setPhotoProofInput}
+                  placeholder="Google Drive link (optional)..."
+                  value={driveLinkInput}
+                  onChangeText={setDriveLinkInput}
+                  autoCapitalize="none"
                 />
                 <TextInput
                   style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                  placeholder="Live Video URL / Link (optional)..."
-                  value={videoProofInput}
-                  onChangeText={setVideoProofInput}
+                  placeholder="YouTube link (optional)..."
+                  value={youtubeLinkInput}
+                  onChangeText={setYoutubeLinkInput}
+                  autoCapitalize="none"
                 />
-                <TouchableOpacity
-                  disabled={uploadingProof}
-                  style={{ backgroundColor: '#16A34A', paddingVertical: 8, borderRadius: 6, alignItems: 'center' }}
-                  onPress={async () => {
-                    if (!photoProofInput.trim() && !videoProofInput.trim()) {
-                      Alert.alert('Proof Required', 'Enter a verification photo or video URL/link.');
-                      return;
-                    }
-                    try {
-                      setUploadingProof(true);
-                      const updated = await mobileApi.uploadVerificationMedia(property.property_id, {
-                        photos: photoProofInput.trim() ? [photoProofInput.trim()] : [],
-                        video_url: videoProofInput.trim() || undefined,
-                      });
-                      setProperty(updated);
-                      if (onPropertyUpdated) onPropertyUpdated(updated);
-                      setPhotoProofInput('');
-                      setVideoProofInput('');
-                      const tl = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
-                      if (tl?.items) setPropTimeline(tl.items);
-                      Alert.alert('Uploaded', 'Verification proof saved.');
-                    } catch (err: any) {
-                      Alert.alert('Upload Error', err?.message || 'Failed to upload verification proof');
-                    } finally {
-                      setUploadingProof(false);
-                    }
-                  }}
-                >
-                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
-                    {uploadingProof ? 'Uploading...' : 'Upload Verification Proof'}
-                  </Text>
-                </TouchableOpacity>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                  placeholder="Instagram video link (optional)..."
+                  value={instagramLinkInput}
+                  onChangeText={setInstagramLinkInput}
+                  autoCapitalize="none"
+                />
               </View>
             )}
             {[
@@ -693,13 +671,18 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}
                   onPress={async () => {
                     try {
-                      const updated = await mobileApi.updatePropertyVerificationChecklist(property.property_id, { [item.key]: !entry.checked });
+                      const updated = await mobileApi.updatePropertyVerificationChecklist(property.property_id, {
+                        [item.key]: !entry.checked,
+                        drive_link: driveLinkInput.trim(),
+                        youtube_link: youtubeLinkInput.trim(),
+                        instagram_link: instagramLinkInput.trim(),
+                      });
                       setProperty(updated);
                       if (onPropertyUpdated) onPropertyUpdated(updated);
                       const tl = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
                       if (tl?.items) setPropTimeline(tl.items);
                     } catch (err: any) {
-                      Alert.alert('Checklist Error', err?.message || 'Could not update verification checklist. Ensure backend is updated & redeployed.');
+                      Alert.alert('Checklist Error', err?.message || 'Could not update verification checklist.');
                     }
                   }}
                 >

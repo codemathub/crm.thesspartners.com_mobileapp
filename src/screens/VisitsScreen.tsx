@@ -58,6 +58,9 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   const [historySearch, setHistorySearch] = useState('');
   const [detailVisit, setDetailVisit] = useState<any | null>(null);
   const [detailVisitTimeline, setDetailVisitTimeline] = useState<any[]>([]);
+  const isAdminOrSuper = userRole === 'super_admin' || userRole === 'admin';
+  const [allowCustomerMobile, setAllowCustomerMobile] = useState(false);
+  const [allowOwnerMobile, setAllowOwnerMobile] = useState(false);
 
   useEffect(() => {
     if (initialTab) {
@@ -453,6 +456,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         external_property_id: isOtherProperty ? externalPropId.trim() || undefined : undefined,
         external_property_details: isOtherProperty ? externalPropDetails.trim() : undefined,
         notes: notes.trim() || undefined,
+        ...(isAdminOrSuper ? { allow_customer_mobile: allowCustomerMobile, allow_owner_mobile: allowOwnerMobile } : {}),
       });
       if (created && (created as any).visit_id) {
         scheduleActivityReminder(
@@ -955,29 +959,87 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                           <Text style={styles.claimReqText}>
                             {item.property_bhk || 'Residential'} • ₹{safeLocale(item.property_amount)} ({item.property_transaction_type?.toUpperCase() || 'RENT'})
                           </Text>
+                          {((item as any).unit_number || (item as any).furnishing || (item as any).area_sqft) && (
+                            <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                              {(item as any).unit_number ? `Unit: ${(item as any).unit_number}` : ''}
+                              {(item as any).furnishing ? ` • ${(item as any).furnishing}` : ''}
+                              {(item as any).area_sqft ? ` • ${(item as any).area_sqft} sq.ft` : ''}
+                            </Text>
+                          )}
+                          {(item as any).property_id === 'OTHER' && ((item as any).external_property_source || (item as any).external_property_details) && (
+                            <Text style={{ fontSize: 11, color: '#92400E', marginTop: 2 }}>
+                              External: {(item as any).external_property_source || 'Outside'} {(item as any).external_property_id ? `(${(item as any).external_property_id})` : ''} — {(item as any).external_property_details || ''}
+                            </Text>
+                          )}
                           <Text style={styles.customerName}>Client: {item.customer_name}</Text>
+                          {!item.customer_phone && userRole === 'field_executive' && (
+                            <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Customer Mobile: Hidden by Admin</Text>
+                          )}
+                          {(item as any).owner_phone && (
+                            <Text style={{ fontSize: 11, color: '#0F172A', marginTop: 2 }}>
+                              Owner Mobile: {(item as any).owner_phone}
+                            </Text>
+                          )}
+                          {isAdminOrSuper && (
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                              <TouchableOpacity
+                                onPress={async () => {
+                                  try {
+                                    await mobileApi.updateVisitMobileVisibility(item.visit_id, {
+                                      allow_customer_mobile: !(item as any).allow_customer_mobile,
+                                    });
+                                    fetchVisits();
+                                  } catch (e: any) {
+                                    Alert.alert('Error', e?.message || 'Could not update visibility');
+                                  }
+                                }}
+                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: (item as any).allow_customer_mobile ? '#DCFCE7' : '#F1F5F9' }}
+                              >
+                                <Ionicons name={(item as any).allow_customer_mobile ? 'checkbox' : 'square-outline'} size={14} color={(item as any).allow_customer_mobile ? '#16A34A' : '#64748B'} />
+                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#0F172A' }}>Field: Customer Mobile</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                onPress={async () => {
+                                  try {
+                                    await mobileApi.updateVisitMobileVisibility(item.visit_id, {
+                                      allow_owner_mobile: !(item as any).allow_owner_mobile,
+                                    });
+                                    fetchVisits();
+                                  } catch (e: any) {
+                                    Alert.alert('Error', e?.message || 'Could not update visibility');
+                                  }
+                                }}
+                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: (item as any).allow_owner_mobile ? '#DCFCE7' : '#F1F5F9' }}
+                              >
+                                <Ionicons name={(item as any).allow_owner_mobile ? 'checkbox' : 'square-outline'} size={14} color={(item as any).allow_owner_mobile ? '#16A34A' : '#64748B'} />
+                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#0F172A' }}>Field: Owner Mobile</Text>
+                              </TouchableOpacity>
+                            </View>
+                          )}
                         </View>
 
-                        {/* Direct Call / WhatsApp Buttons */}
-                        <View style={{ gap: 4 }}>
-                          <TouchableOpacity
-                            style={styles.directCallBtn}
-                            onPress={() => Linking.openURL(`tel:${item.customer_phone}`).catch(() => {})}
-                          >
-                            <Ionicons name="call" size={11} color="#FFFFFF" />
-                            <Text style={styles.directCallBtnText}>Call</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.directWaBtn}
-                            onPress={() => {
-                              const cleanPhone = (item.customer_phone || '').replace(/[^0-9]/g, '');
-                              Linking.openURL(`https://wa.me/91${cleanPhone}`).catch(() => {});
-                            }}
-                          >
-                            <Ionicons name="logo-whatsapp" size={11} color="#FFFFFF" />
-                            <Text style={styles.directCallBtnText}>WhatsApp</Text>
-                          </TouchableOpacity>
-                        </View>
+                        {/* Direct Call / WhatsApp Buttons (only when mobile is visible) */}
+                        {Boolean(item.customer_phone) && (
+                          <View style={{ gap: 4 }}>
+                            <TouchableOpacity
+                              style={styles.directCallBtn}
+                              onPress={() => Linking.openURL(`tel:${item.customer_phone}`).catch(() => {})}
+                            >
+                              <Ionicons name="call" size={11} color="#FFFFFF" />
+                              <Text style={styles.directCallBtnText}>Call</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.directWaBtn}
+                              onPress={() => {
+                                const cleanPhone = (item.customer_phone || '').replace(/[^0-9]/g, '');
+                                Linking.openURL(`https://wa.me/91${cleanPhone}`).catch(() => {});
+                              }}
+                            >
+                              <Ionicons name="logo-whatsapp" size={11} color="#FFFFFF" />
+                              <Text style={styles.directCallBtnText}>WhatsApp</Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
                       </View>
 
                       {/* Rescheduled Notice */}
@@ -1434,6 +1496,26 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 onChangeText={setNotes}
                 placeholderTextColor={themeTokens.colors.textSecondary}
               />
+
+              {isAdminOrSuper && (
+                <View style={{ marginTop: 12, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Field Staff Mobile Visibility (Admin Only)</Text>
+                  <TouchableOpacity
+                    onPress={() => setAllowCustomerMobile(!allowCustomerMobile)}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                  >
+                    <Ionicons name={allowCustomerMobile ? 'checkbox' : 'square-outline'} size={18} color="#2563EB" />
+                    <Text style={{ fontSize: 12, color: '#334155' }}>Show Customer Mobile to Field Staff</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setAllowOwnerMobile(!allowOwnerMobile)}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                  >
+                    <Ionicons name={allowOwnerMobile ? 'checkbox' : 'square-outline'} size={18} color="#2563EB" />
+                    <Text style={{ fontSize: 12, color: '#334155' }}>Show Owner Mobile to Field Staff</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </ScrollView>
 
             <View style={styles.modalFooter}>

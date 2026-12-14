@@ -854,7 +854,10 @@ export const mobileApi = {
     request<any>(`/properties/${propertyId}/verification-media`, { method: 'POST', body: JSON.stringify(data) }),
   revertPropertyVerification: (propertyId: string, reason: string) =>
     request<any>(`/properties/${propertyId}/revert-verification`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  updatePropertyVerificationChecklist: (propertyId: string, data: { photos_collected?: boolean; video_collected?: boolean; posted_listed?: boolean }) =>
+  updatePropertyVerificationChecklist: (
+    propertyId: string,
+    data: { photos_collected?: boolean; video_collected?: boolean; posted_listed?: boolean; drive_link?: string; youtube_link?: string; instagram_link?: string }
+  ) =>
     request<any>(`/properties/${propertyId}/verify-checklist`, { method: 'POST', body: JSON.stringify(data) }),
   getPropertyTimeline: (propertyId: string) =>
     request<{ property_id: string; items: any[]; total: number }>(`/properties/${propertyId}/timeline`),
@@ -909,6 +912,8 @@ export const mobileApi = {
     request<any>(`/enquiries/${enquiryId}`, { method: 'DELETE' }),
   reassignVisit: (visitId: string, newAssignedTo: string) =>
     request<any>(`/visits/${visitId}/reassign`, { method: 'POST', body: JSON.stringify({ new_assigned_to: newAssignedTo }) }),
+  updateVisitMobileVisibility: (visitId: string, data: { allow_customer_mobile?: boolean; allow_owner_mobile?: boolean }) =>
+    request<any>(`/visits/${visitId}/mobile-visibility`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteVisit: (visitId: string) =>
     request<any>(`/visits/${visitId}`, { method: 'DELETE' }),
   deleteMeeting: (meetingId: string) =>
