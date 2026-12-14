@@ -1622,14 +1622,42 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         }}
       />
 
-      {/* Modal 5: Overhauled Full Enquiry Detail & Timeline Modal */}
+      {/* Full-Screen Enquiry Detail & Timeline Page */}
       {selectedEnquiry && (
-        <Modal visible={Boolean(selectedEnquiry)} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: '88%' }]}>
+        <Modal
+          visible={Boolean(selectedEnquiry)}
+          animationType="slide"
+          transparent={false}
+          onRequestClose={() => {
+            setSelectedEnquiry(null);
+            if (onClearTargetEnquiryId) onClearTargetEnquiryId();
+          }}
+        >
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={{ flex: 1, backgroundColor: '#F8FAFC', paddingTop: Platform.OS === 'android' ? 28 : 44 }}>
               {/* Header */}
-              <View style={styles.modalHeader}>
+              <View
+                style={[
+                  styles.modalHeader,
+                  {
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                    backgroundColor: '#FFFFFF',
+                    borderBottomWidth: 1,
+                    borderBottomColor: themeTokens.colors.border,
+                    marginBottom: 0,
+                  },
+                ]}
+              >
+                <TouchableOpacity
+                  onPress={() => {
+                    setSelectedEnquiry(null);
+                    if (onClearTargetEnquiryId) onClearTargetEnquiryId();
+                  }}
+                  style={{ paddingRight: 12, paddingVertical: 4 }}
+                >
+                  <Ionicons name="arrow-back" size={24} color={themeTokens.colors.textPrimary} />
+                </TouchableOpacity>
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Text style={styles.modalTitle}>Enquiry #{selectedEnquiry.enquiry_id}</Text>
@@ -1666,12 +1694,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     Created: {selectedEnquiry.created_at ? formatDateTime(selectedEnquiry.created_at) : 'Earlier'}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setSelectedEnquiry(null)}>
-                  <Ionicons name="close" size={22} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
               </View>
 
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 6 }}>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingVertical: 12, paddingBottom: 32 }}>
                 {/* Client Contact Quick Action Card */}
                 <View style={{ backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderColor: '#E2E8F0', borderWidth: 1 }}>
                   <Text style={{ fontSize: 10, fontWeight: '800', color: '#64748B', letterSpacing: 0.5 }}>CLIENT CONTACT</Text>
@@ -1966,19 +1991,8 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   </TouchableOpacity>
                 </View>
               </ScrollView>
-
-              <TouchableOpacity
-                style={[styles.modalCancelBtn, { marginTop: 6 }]}
-                onPress={() => {
-                  setSelectedEnquiry(null);
-                  if (onClearTargetEnquiryId) onClearTargetEnquiryId();
-                }}
-              >
-                <Text style={styles.modalCancelBtnText}>Dismiss</Text>
-              </TouchableOpacity>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
