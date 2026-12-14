@@ -329,33 +329,21 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {userRole === 'executive' && (
+        {userRole !== 'executive' && (
           <TouchableOpacity
             style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
-            onPress={() => onNavigateTab('Inventory')}
+            onPress={() => setActiveModal('MEETINGS')}
             activeOpacity={0.75}
           >
             <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
-              <Ionicons name="business" size={18} color="#2563EB" />
+              <Ionicons name="people" size={18} color="#1D4ED8" />
             </View>
-            <Text style={styles.menuTitle}>Inventory</Text>
-            <Text style={styles.menuSubtitle} numberOfLines={2}>Active units & verification</Text>
+            <Text style={styles.menuTitle}>{userRole === 'field_executive' ? 'Assigned Meetings' : 'Meetings'}</Text>
+            <Text style={styles.menuSubtitle} numberOfLines={2}>
+              {userRole === 'field_executive' ? 'View & reschedule meetings' : 'Schedule, notes & token'}
+            </Text>
           </TouchableOpacity>
         )}
-
-        <TouchableOpacity
-          style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
-          onPress={() => setActiveModal('MEETINGS')}
-          activeOpacity={0.75}
-        >
-          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
-            <Ionicons name="people" size={18} color="#1D4ED8" />
-          </View>
-          <Text style={styles.menuTitle}>{userRole === 'field_executive' ? 'Assigned Meetings' : 'Meetings'}</Text>
-          <Text style={styles.menuSubtitle} numberOfLines={2}>
-            {userRole === 'field_executive' ? 'View & reschedule meetings' : 'Schedule, notes & token'}
-          </Text>
-        </TouchableOpacity>
 
         {userRole !== 'field_executive' && (
           <TouchableOpacity
@@ -384,21 +372,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           </View>
           <Text style={styles.menuTitle}>Tasks</Text>
           <Text style={styles.menuSubtitle} numberOfLines={2}>My tasks & assignments</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
-          onPress={() => {
-            if (onOpenNotifications) onOpenNotifications();
-            else setActiveModal('NOTIFICATIONS');
-          }}
-          activeOpacity={0.75}
-        >
-          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
-            <Ionicons name="notifications-outline" size={18} color="#1D4ED8" />
-          </View>
-          <Text style={styles.menuTitle}>Notifications</Text>
-          <Text style={styles.menuSubtitle} numberOfLines={2}>Alerts, visits & updates</Text>
         </TouchableOpacity>
       </View>
 

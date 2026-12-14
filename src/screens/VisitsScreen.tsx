@@ -1075,19 +1075,21 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       <View style={styles.actionBtnRow}>
                         {item.status !== 'completed' && item.status !== 'cancelled' ? (
                           <>
-                            <TouchableOpacity
-                              style={styles.primaryActionBtn}
-                              onPress={() => {
-                                setCompleteModalItem(item);
-                                setOutcome('Ready for Meeting');
-                                setDealAmount(item.property_amount ? String(item.property_amount) : '');
-                                setRemarks('');
-                              }}
-                              activeOpacity={0.85}
-                            >
-                              <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
-                              <Text style={styles.primaryActionBtnText}>Complete / Outcome</Text>
-                            </TouchableOpacity>
+                            {userRole !== 'executive' && (
+                              <TouchableOpacity
+                                style={styles.primaryActionBtn}
+                                onPress={() => {
+                                  setCompleteModalItem(item);
+                                  setOutcome('Ready for Meeting');
+                                  setDealAmount(item.property_amount ? String(item.property_amount) : '');
+                                  setRemarks('');
+                                }}
+                                activeOpacity={0.85}
+                              >
+                                <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
+                                <Text style={styles.primaryActionBtnText}>Complete / Outcome</Text>
+                              </TouchableOpacity>
+                            )}
 
                             <TouchableOpacity
                               style={styles.secondaryActionBtn}

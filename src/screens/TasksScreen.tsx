@@ -194,32 +194,18 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         )}
       </View>
 
-      {/* Tabs Row (Tasks + Announcements only — Notifications has its own center) */}
+      {/* Tasks Summary Bar */}
       <View style={styles.tabsRow}>
-        <TouchableOpacity
-          style={[styles.tabPill, activeTab === 'TASKS' && styles.tabPillActive]}
-          onPress={() => setActiveTab('TASKS')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.tabPillText, activeTab === 'TASKS' && styles.tabPillTextActive]}>
-            {isAdminOrSuper ? 'All Tasks' : 'Assigned Tasks'}
+        <View style={[styles.tabPill, styles.tabPillActive]}>
+          <Text style={[styles.tabPillText, styles.tabPillTextActive]}>
+            {isAdminOrSuper ? 'All Assigned Tasks' : 'My Assigned Tasks'}
           </Text>
-          <View style={[styles.tabCountBadge, activeTab === 'TASKS' && styles.tabCountBadgeActive]}>
-            <Text style={[styles.tabCountText, activeTab === 'TASKS' && styles.tabCountTextActive]}>
+          <View style={[styles.tabCountBadge, styles.tabCountBadgeActive]}>
+            <Text style={[styles.tabCountText, styles.tabCountTextActive]}>
               {pendingTasksCount}
             </Text>
           </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabPill, activeTab === 'ANNOUNCEMENTS' && styles.tabPillActive]}
-          onPress={() => setActiveTab('ANNOUNCEMENTS')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.tabPillText, activeTab === 'ANNOUNCEMENTS' && styles.tabPillTextActive]}>
-            Announcements
-          </Text>
-        </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
