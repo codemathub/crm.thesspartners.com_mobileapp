@@ -866,6 +866,20 @@ export const mobileApi = {
     request<any>(`/deals/${dealId}/abort-request`, { method: 'POST', body: JSON.stringify({ reason }) }),
   decideDealAbort: (dealId: string, approve: boolean, admin_notes?: string) =>
     request<any>(`/deals/${dealId}/abort-approve`, { method: 'POST', body: JSON.stringify({ approve, admin_notes }) }),
+  deleteDeal: (dealId: string) =>
+    request<any>(`/deals/${dealId}`, { method: 'DELETE' }),
+  deleteProperty: (propertyId: string) =>
+    request<any>(`/properties/${propertyId}`, { method: 'DELETE' }),
+  updateEnquiry: (enquiryId: string, data: any) =>
+    request<any>(`/enquiries/${enquiryId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteEnquiry: (enquiryId: string) =>
+    request<any>(`/enquiries/${enquiryId}`, { method: 'DELETE' }),
+  reassignVisit: (visitId: string, newAssignedTo: string) =>
+    request<any>(`/visits/${visitId}/reassign`, { method: 'POST', body: JSON.stringify({ new_assigned_to: newAssignedTo }) }),
+  deleteVisit: (visitId: string) =>
+    request<any>(`/visits/${visitId}`, { method: 'DELETE' }),
+  deleteMeeting: (meetingId: string) =>
+    request<any>(`/meetings/${meetingId}`, { method: 'DELETE' }),
   abortEnquiry: (enquiryId: string, data: { reason: string; final_remarks?: string; visit_id?: string }) =>
     request<any>(`/enquiries/${enquiryId}/abort`, { method: 'POST', body: JSON.stringify(data) }),
   closeVisitDeal: (visitId: string, data: { deal_amount?: number; final_remarks?: string } = {}) =>

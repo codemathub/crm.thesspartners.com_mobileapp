@@ -204,10 +204,35 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
             <View style={styles.card}>
               <View style={styles.cardTop}>
                 <Text style={styles.dealId}>{item.deal_id}</Text>
-                <View style={[styles.badge, { backgroundColor: stage === 'closing' ? '#FEF3C7' : '#DCFCE7' }]}>
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: stage === 'closing' ? '#92400E' : '#166534' }}>
-                    {stage.toUpperCase()}
-                  </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={[styles.badge, { backgroundColor: stage === 'closing' ? '#FEF3C7' : '#DCFCE7' }]}>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: stage === 'closing' ? '#92400E' : '#166534' }}>
+                      {stage.toUpperCase()}
+                    </Text>
+                  </View>
+                  {(userRole === 'super_admin' || userRole === 'admin') && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        Alert.alert('Delete Deal', `Delete deal ${item.deal_id}?`, [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: async () => {
+                              try {
+                                await mobileApi.deleteDeal(item.deal_id);
+                                loadDeals();
+                              } catch (e: any) {
+                                Alert.alert('Error', e?.message || 'Failed to delete');
+                              }
+                            },
+                          },
+                        ]);
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
               <Text style={styles.customerName}>{item.customer_name}</Text>

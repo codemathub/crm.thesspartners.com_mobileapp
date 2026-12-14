@@ -181,7 +181,32 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
             <View style={styles.card}>
               <View style={styles.rowBetween}>
                 <Text style={styles.idText}>{item.id}</Text>
-                <Text style={styles.statusText}>{item.status?.replace('_', ' ').toUpperCase()}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Text style={styles.statusText}>{item.status?.replace('_', ' ').toUpperCase()}</Text>
+                  {(userRole === 'super_admin' || userRole === 'admin') && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        Alert.alert('Delete Meeting', `Delete meeting ${item.id}?`, [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: async () => {
+                              try {
+                                await mobileApi.deleteMeeting(item.id);
+                                loadMeetings();
+                              } catch (e: any) {
+                                Alert.alert('Error', e?.message || 'Failed to delete');
+                              }
+                            },
+                          },
+                        ]);
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
               <Text style={styles.nameText}>{item.customer_name || item.enquiry_id}</Text>
               <Text style={styles.subText}>Property: {item.property_label || item.property_id}</Text>

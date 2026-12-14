@@ -886,7 +886,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                   </View>
                                 </View>
 
-                                {userRole === 'super_admin' && u.role !== 'super_admin' ? (
+                                {((userRole === 'super_admin' && u.role !== 'super_admin') ||
+                                  (userRole === 'admin' && (u.role === 'executive' || (u.role as string) === 'field_executive'))) ? (
                                   <View style={[styles.userActionRow, { gap: 6 }]}>
                                     {u.account_status === 'active' ? (
                                       <TouchableOpacity

@@ -30,6 +30,7 @@ interface PropertyDetailScreenProps {
   onClose: () => void;
   onScheduleVisit?: (propertyId: string) => void;
   onPropertyUpdated?: (updated: MobileProperty) => void;
+  userRole?: string;
 }
 
 export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
@@ -38,6 +39,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   onClose,
   onScheduleVisit,
   onPropertyUpdated,
+  userRole = 'executive',
 }) => {
   const [property, setProperty] = useState<MobileProperty | null>(initialProperty || null);
   const [loading, setLoading] = useState(!initialProperty);
@@ -249,6 +251,31 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
         </View>
 
         <View style={styles.topBarRight}>
+          {(userRole === 'super_admin' || userRole === 'admin') && (
+            <TouchableOpacity
+              style={[styles.iconCircleBtn, { backgroundColor: '#FEF2F2' }]}
+              onPress={() => {
+                Alert.alert('Delete Property', `Permanently delete #${property.property_id}?`, [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                      try {
+                        await mobileApi.deleteProperty(property.property_id);
+                        onPropertyUpdated?.(property);
+                        onClose();
+                      } catch (e: any) {
+                        Alert.alert('Error', e?.message || 'Could not delete property');
+                      }
+                    },
+                  },
+                ]);
+              }}
+            >
+              <Ionicons name="trash-outline" size={18} color="#DC2626" />
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={styles.iconCircleBtn} onPress={handleShareBrochure}>
             <Ionicons name="share-social-outline" size={18} color="#1D4ED8" />
           </TouchableOpacity>

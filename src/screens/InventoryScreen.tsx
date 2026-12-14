@@ -709,6 +709,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           onRequestClose={() => setDetailProperty(null)}
         >
           <PropertyDetailScreen
+            userRole={userRole}
             propertyId={detailProperty.property_id}
             initialProperty={detailProperty}
             onClose={() => {

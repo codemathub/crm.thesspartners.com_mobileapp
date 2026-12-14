@@ -918,6 +918,29 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                             {item.assigned_name || 'Assigned to You'}
                           </Text>
                         </View>
+                        {(userRole === 'super_admin' || userRole === 'admin') && (
+                          <TouchableOpacity
+                            onPress={() => {
+                              Alert.alert('Delete Visit', `Delete visit #${item.visit_id}?`, [
+                                { text: 'Cancel', style: 'cancel' },
+                                {
+                                  text: 'Delete',
+                                  style: 'destructive',
+                                  onPress: async () => {
+                                    try {
+                                      await mobileApi.deleteVisit(item.visit_id);
+                                      fetchVisits();
+                                    } catch (e: any) {
+                                      Alert.alert('Error', e?.message || 'Could not delete visit');
+                                    }
+                                  },
+                                },
+                              ]);
+                            }}
+                          >
+                            <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                          </TouchableOpacity>
+                        )}
                       </View>
 
                       {/* Property & Client Info */}
