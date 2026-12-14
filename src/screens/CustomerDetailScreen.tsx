@@ -2022,19 +2022,8 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                   )}
                 </View>
 
-                {/* Action Suite Buttons (Identical to Enquiries Screen) */}
+                {/* Action Suite Buttons */}
                 <View style={{ gap: 6, marginTop: 4 }}>
-                  <TouchableOpacity
-                    style={[styles.modalSubmitBtn, { backgroundColor: '#4338CA' }]}
-                    onPress={() => {
-                      const enq = selectedEnquiry;
-                      setSelectedEnquiry(null);
-                      openMatchesModal(enq);
-                    }}
-                  >
-                    <Text style={styles.modalSubmitBtnText}>✨ View Smart Property Matches</Text>
-                  </TouchableOpacity>
-
                   <TouchableOpacity
                     style={[styles.modalSubmitBtn, { backgroundColor: themeTokens.colors.primaryDark }]}
                     onPress={() => {
