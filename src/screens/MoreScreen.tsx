@@ -449,7 +449,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.menuTitle}>{userRole === 'field_executive' ? 'Assigned Meetings' : 'Meetings Schedule'}</Text>
+              <Text style={styles.menuTitle}>{userRole === 'field_executive' ? 'Assigned Meetings' : 'Meetings'}</Text>
             </View>
             <Text style={styles.menuSubtitle}>
               {userRole === 'field_executive' ? 'View & reschedule meetings assigned to you' : 'Scheduled meetings, Follow-up, Deal Close & Fail'}

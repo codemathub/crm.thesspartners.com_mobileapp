@@ -211,15 +211,44 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({ detail: 'Request failed' }));
+    const errorBody = await response.json().catch(() => null);
     const rawDetail = errorBody?.detail;
-    let msg = `HTTP Error ${response.status}`;
-    if (typeof rawDetail === 'string') {
-      msg = rawDetail;
-    } else if (Array.isArray(rawDetail)) {
-      msg = rawDetail.map((e: any) => (e?.msg ? `${(e.loc || []).slice(-1)[0] || 'Field'}: ${e.msg}` : JSON.stringify(e))).join('; ');
-    } else if (rawDetail && typeof rawDetail === 'object') {
-      msg = rawDetail.message || JSON.stringify(rawDetail);
+    let msg = 'Please check the entered details and try again.';
+    if (response.status >= 500) {
+      msg = 'Something went wrong on our end. Please try again in a moment.';
+    } else if (response.status === 401) {
+      msg = 'Your session has expired. Please sign in again.';
+    } else if (typeof rawDetail === 'string' && rawDetail.trim()) {
+      msg = rawDetail.trim();
+    } else if (Array.isArray(rawDetail) && rawDetail.length > 0) {
+      const fieldMap: Record<string, string> = {
+        first_party_phone: '1st Party Mobile',
+        second_party_phone: '2nd Party Mobile',
+        customer_phone: 'Customer Mobile',
+        owner_phone: 'Owner Mobile',
+        agent_phone: 'Agent Mobile',
+        scheduled_at: 'Date & Time',
+        new_scheduled_at: 'New Date & Time',
+        reason: 'Reason',
+        remarks: 'Notes',
+        notes: 'Notes',
+      };
+      msg = rawDetail
+        .map((e: any) => {
+          const rawKey = String((e?.loc || []).slice(-1)[0] || '');
+          const label = fieldMap[rawKey] || (rawKey ? rawKey.replace(/_/g, ' ') : 'Input');
+          const cleanMsg = String(e?.msg || 'is invalid').replace(/^Value error,\s*/i, '');
+          return `${label}: ${cleanMsg}`;
+        })
+        .join('; ');
+    } else if (rawDetail && typeof rawDetail === 'object' && rawDetail.message) {
+      msg = String(rawDetail.message);
+    } else if (response.status === 403) {
+      msg = 'You do not have permission to perform this action.';
+    } else if (response.status === 404) {
+      msg = 'The requested record could not be found.';
+    } else if (response.status === 409) {
+      msg = 'This action conflicts with an existing record. Please refresh and try again.';
     }
     throw new Error(msg);
   }

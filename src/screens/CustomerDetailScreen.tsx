@@ -2002,7 +2002,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                         >
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                             <Text style={{ fontSize: 11, fontWeight: '700', color: '#1E293B' }}>
-                              {item.type === 'visit' ? 'Site Showing' : item.type === 'followup' ? 'Follow-up' : item.event_type || 'Activity'}
+                              {item.type === 'visit' ? 'Visit' : item.type === 'followup' ? 'Follow-up' : item.event_type || 'Activity'}
                             </Text>
                             <Text style={{ fontSize: 9, color: '#64748B' }}>
                               {item.created_at || item.scheduled_at

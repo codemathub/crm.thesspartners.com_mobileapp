@@ -169,7 +169,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Deals Pipeline</Text>
+          <Text style={styles.headerTitle}>Closing &amp; Closed Deals</Text>
           <Text style={styles.headerSub}>1. Token ✓ → 2. Closing Docs → 3. Closed Deal</Text>
         </View>
         {onClose && (
