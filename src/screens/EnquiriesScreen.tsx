@@ -113,6 +113,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   // Add Customer / Enquiry Modal State
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [societyModalVisible, setSocietyModalVisible] = useState(false);
+  const [executivesList, setExecutivesList] = useState<any[]>([]);
+  const [assignExecId, setAssignExecId] = useState<string>('');
+
+  useEffect(() => {
+    if (canCreateEnquiry) {
+      mobileApi.getUsers('executive').then((r: any) => setExecutivesList(r?.items || r || [])).catch(() => {});
+    }
+  }, [canCreateEnquiry]);
 
   useEffect(() => {
     if (initialAction === 'new' || initialAction === 'ADD_ENQUIRY') {
@@ -437,7 +445,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       }
 
       // Create linked enquiry with full parameters
-      await mobileApi.createEnquiry({
+      const createdEnq = await mobileApi.createEnquiry({
         customer_id: targetCustomerId,
         transaction_type: transactionType,
         looking_for: lookingFor.trim(),
@@ -458,8 +466,15 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         notes: finalEnqNotes || undefined,
       });
 
+      if (canCreateEnquiry && assignExecId && createdEnq?.enquiry_id) {
+        try {
+          await mobileApi.reassignEnquiry(createdEnq.enquiry_id, assignExecId);
+        } catch {}
+      }
+
       Alert.alert('Success', 'Customer profile and enquiry registered successfully.');
       setAddModalVisible(false);
+      setAssignExecId('');
       setCustName('');
       setCustPhone('');
       setCustAltPhone('');
@@ -1163,6 +1178,34 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                 </TouchableOpacity>
 
                 {/* Preferred Location */}
+                {canCreateEnquiry && executivesList.length > 0 && (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={styles.formLabel}>Assign Lead To (Admin)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38 }}>
+                      <TouchableOpacity
+                        style={[styles.chipOption, !assignExecId && styles.chipOptionActive, { marginRight: 6 }]}
+                        onPress={() => setAssignExecId('')}
+                      >
+                        <Text style={[styles.chipOptionText, !assignExecId && styles.chipOptionTextActive]}>Open Pool (Unclaimed)</Text>
+                      </TouchableOpacity>
+                      {executivesList.map((ex: any) => {
+                        const eid = String(ex.id || ex._id);
+                        const sel = assignExecId === eid;
+                        return (
+                          <TouchableOpacity
+                            key={eid}
+                            style={[styles.chipOption, sel && styles.chipOptionActive, { marginRight: 6 }]}
+                            onPress={() => setAssignExecId(eid)}
+                          >
+                            <Text style={[styles.chipOptionText, sel && styles.chipOptionTextActive]}>
+                              {ex.full_name || ex.email}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
                 <Text style={styles.formLabel}>Preferred Sector / Area</Text>
                 <TextInput
                   style={styles.formInput}
@@ -1801,6 +1844,39 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     <Text style={styles.modalSubmitBtnText}>✨ View Smart Property Matches</Text>
                   </TouchableOpacity>
                   */}
+
+                  {canCreateEnquiry && executivesList.length > 0 && (
+                    <View style={{ marginBottom: 10 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
+                        Assign / Reassign Executive (Admin)
+                      </Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 36 }}>
+                        {executivesList.map((ex: any) => {
+                          const eid = String(ex.id || ex._id);
+                          const isCurr = (selectedEnquiry as any).claimed_by === eid || (selectedEnquiry as any).assigned_to === eid;
+                          return (
+                            <TouchableOpacity
+                              key={eid}
+                              style={[styles.chipOption, isCurr && styles.chipOptionActive, { marginRight: 6 }]}
+                              onPress={async () => {
+                                try {
+                                  await mobileApi.reassignEnquiry(selectedEnquiry.enquiry_id, eid);
+                                  Alert.alert('Assigned', `Lead assigned to ${ex.full_name || ex.email}.`);
+                                  fetchDirectory();
+                                } catch (err: any) {
+                                  Alert.alert('Error', err?.message || 'Failed to assign lead');
+                                }
+                              }}
+                            >
+                              <Text style={[styles.chipOptionText, isCurr && styles.chipOptionTextActive]}>
+                                {ex.full_name || ex.email}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  )}
 
                   {!(selectedEnquiry as any).claimed_by && (
                     <TouchableOpacity
