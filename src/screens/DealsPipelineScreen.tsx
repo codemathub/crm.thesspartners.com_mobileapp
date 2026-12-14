@@ -73,6 +73,8 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
 
   useEffect(() => {
     loadDeals();
+    const timer = setInterval(loadDeals, 15000);
+    return () => clearInterval(timer);
   }, [loadDeals]);
 
   const openChecklist = (deal: any) => {

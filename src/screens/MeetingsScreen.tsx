@@ -65,7 +65,9 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
 
   useEffect(() => {
     loadMeetings();
+    const timer = setInterval(loadMeetings, 15000);
     mobileApi.getUsers('All').then((r: any) => setStaffUsers(r?.items || r || [])).catch(() => {});
+    return () => clearInterval(timer);
   }, [loadMeetings]);
 
   const handleSchedule = async () => {
