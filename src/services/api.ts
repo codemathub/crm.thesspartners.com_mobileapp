@@ -57,15 +57,19 @@ export function validateMobileNumber(phone: string, label = 'Mobile number'): { 
 }
 
 export function resolveApiBaseUrl(): string {
-  // 0. Production environment variable (Expo standard)
+  // 0. In release / standalone APK build, always prefer HTTPS production URL (never bake a local LAN IP)
+  if (typeof __DEV__ !== 'undefined' && !__DEV__) {
+    const envUrl = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/+$/, '');
+    if (envUrl.startsWith('https://')) {
+      return envUrl.endsWith('/api/v1') ? envUrl : `${envUrl}/api/v1`;
+    }
+    return PROD_API_URL;
+  }
+
+  // 1. Development environment variable (Expo standard)
   if (process.env.EXPO_PUBLIC_API_URL) {
     const envUrl = process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
     return envUrl.endsWith('/api/v1') ? envUrl : `${envUrl}/api/v1`;
-  }
-
-  // 1. In release / standalone APK build, always use production API
-  if (typeof __DEV__ !== 'undefined' && !__DEV__) {
-    return PROD_API_URL;
   }
 
   // 2. User manual override (if configured in app)
