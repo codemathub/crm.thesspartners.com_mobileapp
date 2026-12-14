@@ -431,8 +431,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               <Ionicons name="business" size={18} color="#2563EB" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.menuTitle}>Inventory Directory</Text>
-              <Text style={styles.menuSubtitle}>Read-only property list & verification checklist</Text>
+              <Text style={styles.menuTitle}>Inventory Check</Text>
+              <Text style={styles.menuSubtitle}>Read-only active property list &amp; verification checklist</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
           </TouchableOpacity>

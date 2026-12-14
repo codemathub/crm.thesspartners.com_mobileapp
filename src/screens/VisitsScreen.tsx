@@ -1645,6 +1645,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <Text style={styles.formLabel}>Quick Reasons</Text>
                 <View style={styles.reasonChipsContainer}>
                   {[
+                    'Visit did not happen / No-show',
                     'Client requested next day',
                     'Client running late / traffic',
                     'Keys / Owner unavailable',
