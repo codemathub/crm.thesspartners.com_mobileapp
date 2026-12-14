@@ -1059,7 +1059,11 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                 Concluded {isDealClosed ? '• Deal Closed 🏆' : ''}
                               </Text>
                             </View>
-                            {(item.outcome || '').toLowerCase().includes('interested') && !(item.outcome || '').toLowerCase().includes('not interested') ? (
+                            {userRole === 'field_executive' ? (
+                              <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                                <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>Executive Notified</Text>
+                              </View>
+                            ) : (((item.outcome || '').toLowerCase().includes('interested') || (item.outcome || '').toLowerCase().includes('ready') || (item.outcome || '').toLowerCase().includes('close deal')) && !(item.outcome || '').toLowerCase().includes('not interested')) ? (
                               <TouchableOpacity
                                 style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
                                 onPress={async () => {
@@ -1069,7 +1073,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                       property_id: item.property_id,
                                       visit_id: item.visit_id,
                                       scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
-                                      notes: `Meeting scheduled after interested visit #${item.visit_id}`,
+                                      notes: `Meeting scheduled after visit #${item.visit_id} (${item.outcome})`,
                                     });
                                     Alert.alert('Meeting Scheduled', `Meeting scheduled for ${item.customer_name} on ${item.property_id}!`);
                                   } catch (err: any) {

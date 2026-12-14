@@ -214,35 +214,39 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               <Text style={styles.subText}>By: {item.scheduled_by_name}</Text>
               {(item.status === 'scheduled' || item.status === 'rescheduled' || item.status === 'meeting_followup') && (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#16A34A', flex: 1, minWidth: '45%' }]}
-                    onPress={async () => {
-                      setDealMeeting(item);
-                      setOwnerAsk('');
-                      setCustomerSays('');
-                      setFinalPrice('');
-                      setTokenAmount('');
-                      setTokenReceived(false);
-                      setTokenReceiptShared(false);
-                      if (item.property_id && item.property_id !== 'OTHER') {
-                        try {
-                          const prop = await mobileApi.getProperty(item.property_id);
-                          if (prop?.expected_amount) setOwnerAsk(String(prop.expected_amount));
-                        } catch {}
-                      }
-                    }}
-                  >
-                    <Text style={styles.actionText}>Deal Close</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#2563EB', flex: 1, minWidth: '45%' }]}
-                    onPress={() => {
-                      setFollowupMeeting(item);
-                      setFollowupNotes('');
-                    }}
-                  >
-                    <Text style={styles.actionText}>Follow-up</Text>
-                  </TouchableOpacity>
+                  {userRole !== 'field_executive' && (
+                    <>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#16A34A', flex: 1, minWidth: '45%' }]}
+                        onPress={async () => {
+                          setDealMeeting(item);
+                          setOwnerAsk('');
+                          setCustomerSays('');
+                          setFinalPrice('');
+                          setTokenAmount('');
+                          setTokenReceived(false);
+                          setTokenReceiptShared(false);
+                          if (item.property_id && item.property_id !== 'OTHER') {
+                            try {
+                              const prop = await mobileApi.getProperty(item.property_id);
+                              if (prop?.expected_amount) setOwnerAsk(String(prop.expected_amount));
+                            } catch {}
+                          }
+                        }}
+                      >
+                        <Text style={styles.actionText}>Deal Close</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#2563EB', flex: 1, minWidth: '45%' }]}
+                        onPress={() => {
+                          setFollowupMeeting(item);
+                          setFollowupNotes('');
+                        }}
+                      >
+                        <Text style={styles.actionText}>Follow-up</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
                   <TouchableOpacity
                     style={[styles.actionBtn, { backgroundColor: '#D97706', flex: 1, minWidth: '45%' }]}
                     onPress={() => {
@@ -253,15 +257,17 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                   >
                     <Text style={styles.actionText}>Reschedule</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1, minWidth: '45%' }]}
-                    onPress={async () => {
-                      await mobileApi.completeMeeting(item.id, { outcome: 'meeting_fail', reason: 'Client declined in meeting' });
-                      loadMeetings();
-                    }}
-                  >
-                    <Text style={styles.actionText}>Meeting Fail</Text>
-                  </TouchableOpacity>
+                  {userRole !== 'field_executive' && (
+                    <TouchableOpacity
+                      style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1, minWidth: '45%' }]}
+                      onPress={async () => {
+                        await mobileApi.completeMeeting(item.id, { outcome: 'meeting_fail', reason: 'Client declined in meeting' });
+                        loadMeetings();
+                      }}
+                    >
+                      <Text style={styles.actionText}>Meeting Fail</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )}
             </View>

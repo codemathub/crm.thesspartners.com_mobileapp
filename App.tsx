@@ -223,7 +223,7 @@ export default function App() {
 
   // Native notification response listener (when tapping OS status bar / lockscreen banners)
   React.useEffect(() => {
-    cleanUpLegacyRemindersAsync().catch(() => {});
+    cleanUpLegacyRemindersAsync().catch(() => { });
     setNotificationResponseHandler((payload) => {
       navigateToNotificationTarget(payload);
     });
@@ -240,7 +240,7 @@ export default function App() {
           });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       setNotificationResponseHandler(null);
@@ -250,8 +250,8 @@ export default function App() {
   React.useEffect(() => {
     if (!isLoggedIn) return;
 
-    ensureNotificationChannelAsync().catch(() => {});
-    registerForPushNotificationsAsync().catch(() => {});
+    ensureNotificationChannelAsync().catch(() => { });
+    registerForPushNotificationsAsync().catch(() => { });
 
     const syncNotifications = async () => {
       try {
@@ -744,7 +744,7 @@ export default function App() {
 
       <Modal visible={meetingsModalVisible} animationType="slide">
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
-          <MeetingsScreen onClose={() => setMeetingsModalVisible(false)} />
+          <MeetingsScreen userRole={currentUser?.role} onClose={() => setMeetingsModalVisible(false)} />
         </SafeAreaView>
       </Modal>
     </SafeAreaView>
