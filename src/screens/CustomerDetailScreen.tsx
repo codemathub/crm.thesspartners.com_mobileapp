@@ -2027,29 +2027,6 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     <Text style={styles.modalSubmitBtnText}>✨ View Smart Property Matches</Text>
                   </TouchableOpacity>
 
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    <TouchableOpacity
-                      style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#059669' }]}
-                      onPress={() => {
-                        setDealPropId('');
-                        setDealPrice('');
-                        setDealRemarks('');
-                        setCloseDealVisible(true);
-                      }}
-                    >
-                      <Text style={styles.modalSubmitBtnText}>🤝 Close Deal</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#DC2626' }]}
-                      onPress={() => {
-                        setAbortReason('');
-                        setAbortVisible(true);
-                      }}
-                    >
-                      <Text style={styles.modalSubmitBtnText}>❌ Drop Lead</Text>
-                    </TouchableOpacity>
-                  </View>
-
                   <TouchableOpacity
                     style={[styles.modalSubmitBtn, { backgroundColor: themeTokens.colors.primaryDark }]}
                     onPress={() => {

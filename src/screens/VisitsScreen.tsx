@@ -41,6 +41,7 @@ interface VisitsScreenProps {
   initialPropertyId?: string;
   initialVisitId?: string;
   onClearInitialVisitId?: () => void;
+  userRole?: string;
 }
 
 export const VisitsScreen: React.FC<VisitsScreenProps> = ({
@@ -51,6 +52,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   initialPropertyId,
   initialVisitId,
   onClearInitialVisitId,
+  userRole = 'executive',
 }) => {
   const [activeTab, setActiveTab] = useState<'all' | 'today' | 'completed' | 'history' | 'followups' | 'claim'>(initialTab);
   const [historySearch, setHistorySearch] = useState('');
@@ -140,7 +142,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   // Complete Modal
   const [completeModalItem, setCompleteModalItem] = useState<MobileVisit | null>(null);
-  const [outcome, setOutcome] = useState('🏆 Deal Closed / Booked');
+  const [outcome, setOutcome] = useState('Ready for Meeting');
   const [dealAmount, setDealAmount] = useState('');
   const [remarks, setRemarks] = useState('');
   const [submittingComplete, setSubmittingComplete] = useState(false);
@@ -370,16 +372,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     if (!completeModalItem) return;
     setSubmittingComplete(true);
     try {
-      if (outcome.includes('Deal Closed') || outcome.includes('Booked')) {
-        await mobileApi.closeVisitDeal(completeModalItem.visit_id, {
-          deal_amount: dealAmount ? Number(dealAmount) : (completeModalItem.property_amount || undefined),
-          final_remarks: remarks.trim() || 'Deal closed from site visit showing.',
-        });
-        Alert.alert(
-          '🏆 Deal Closed & Property Synced!',
-          `Visit #${completeModalItem.visit_id} closed successfully!\nProperty #${completeModalItem.property_id} updated to ${completeModalItem.property_transaction_type === 'rent' ? 'RENTED' : 'SOLD'}.\nEnquiry #${completeModalItem.enquiry_id} marked as DEAL CLOSED.`,
-        );
-      } else if (outcome.includes('Not Interested') || outcome.includes('Disliked')) {
+      if (outcome.includes('Not Interested') || outcome.includes('Disliked')) {
         await mobileApi.abortVisitDeal(completeModalItem.visit_id, {
           reason: remarks.trim() || 'Client Disliked / Not Interested after site visit.',
           remarks: remarks.trim() || undefined,
@@ -395,7 +388,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       // Cancel upcoming notification reminders for this completed visit
       cancelActivityReminder('visit', completeModalItem.visit_id);
       setCompleteModalItem(null);
-      setOutcome('🏆 Deal Closed / Booked');
+      setOutcome('Ready for Meeting');
       setDealAmount('');
       setRemarks('');
       fetchVisits();
@@ -510,14 +503,16 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             </Text>
           </View>
 
-          <TouchableOpacity
-            style={styles.scheduleBtn}
-            onPress={() => setScheduleModalVisible(true)}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="add" size={16} color="#FFFFFF" style={{ marginRight: 3 }} />
-            <Text style={styles.scheduleBtnText}>Visit</Text>
-          </TouchableOpacity>
+          {userRole !== 'field_executive' && (
+            <TouchableOpacity
+              style={styles.scheduleBtn}
+              onPress={() => setScheduleModalVisible(true)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={16} color="#FFFFFF" style={{ marginRight: 3 }} />
+              <Text style={styles.scheduleBtnText}>Visit</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -1032,7 +1027,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               style={styles.primaryActionBtn}
                               onPress={() => {
                                 setCompleteModalItem(item);
-                                setOutcome('🏆 Deal Closed / Booked');
+                                setOutcome('Ready for Meeting');
                                 setDealAmount(item.property_amount ? String(item.property_amount) : '');
                                 setRemarks('');
                               }}
@@ -1487,10 +1482,13 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <Text style={styles.formLabel}>Select Visit Outcome *</Text>
                 <View style={styles.outcomeChipsContainer}>
                   {[
-                    { label: '🏆 Deal Closed / Booked', value: '🏆 Deal Closed / Booked', activeColor: '#16A34A', activeBg: '#DCFCE7' },
-                    { label: '📅 Ready for Meeting', value: 'Interested — Ready for Meeting', activeColor: '#2563EB', activeBg: '#DBEAFE' },
-                    { label: '🔄 Need Another Unit', value: '🔄 Need Another Option / Revisit', activeColor: '#D97706', activeBg: '#FEF3C7' },
-                    { label: '❌ Not Interested', value: '❌ Disliked / Not Interested', activeColor: '#DC2626', activeBg: '#FEE2E2' },
+                    { label: 'Ready for Meeting', value: 'Ready for Meeting', activeColor: '#2563EB', activeBg: '#DBEAFE' },
+                    { label: 'Need Another Unit', value: 'Need Another Unit', activeColor: '#D97706', activeBg: '#FEF3C7' },
+                    { label: 'Interested', value: 'Interested', activeColor: '#16A34A', activeBg: '#DCFCE7' },
+                    { label: 'Tell Executive to Close Deal Now', value: 'Tell Executive to Close Deal Now', activeColor: '#0F172A', activeBg: '#E2E8F0' },
+                    ...(userRole !== 'field_executive'
+                      ? [{ label: 'Not Interested', value: 'Disliked / Not Interested', activeColor: '#DC2626', activeBg: '#FEE2E2' }]
+                      : []),
                   ].map((chip) => {
                     const isSelected = outcome === chip.value;
                     return (

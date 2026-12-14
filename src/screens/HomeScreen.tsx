@@ -50,10 +50,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     userRole === 'super_admin'
       ? 'Super Admin'
       : userRole === 'admin'
-      ? 'Admin'
-      : isFieldSales
-      ? 'Field Sales'
-      : 'Executive';
+        ? 'Admin'
+        : isFieldSales
+          ? 'Field Sales'
+          : 'Executive';
   const roleBg =
     userRole === 'super_admin' ? '#EFF6FF' : userRole === 'admin' ? '#E1EFFE' : isFieldSales ? '#FEF3C7' : '#DEF7EC';
   const roleColor =
@@ -262,6 +262,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </View>
                 </TouchableOpacity>
               ))}
+            </View>
+          </View>
+        )}
+
+        {/* Field Sales: Today's & Upcoming Visits */}
+        {isFieldSales && (
+          <View style={{ marginBottom: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Today&apos;s &amp; Upcoming Visits</Text>
+              <TouchableOpacity onPress={() => onNavigateTab('Schedule', 'today')}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#2563EB' }}>{todayVisits.length} scheduled →</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
+              {todayVisits.length === 0 ? (
+                <View style={{ padding: 18, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 13, color: '#64748B' }}>No active visits scheduled right now.</Text>
+                </View>
+              ) : (
+                todayVisits.slice(0, 5).map((v, idx) => (
+                  <TouchableOpacity
+                    key={v.visit_id}
+                    onPress={() => onNavigateTab('Schedule', 'today')}
+                    style={{
+                      padding: 14,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      borderBottomWidth: idx < Math.min(todayVisits.length, 5) - 1 ? 1 : 0,
+                      borderBottomColor: '#E2E8F0',
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>
+                        {v.property_society || v.property_id}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+                        {v.customer_name} · {v.scheduled_at ? formatDateTime(v.scheduled_at) : 'Scheduled'}
+                      </Text>
+                    </View>
+                    <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: '#EFF6FF' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#2563EB' }}>Visit</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))
+              )}
             </View>
           </View>
         )}

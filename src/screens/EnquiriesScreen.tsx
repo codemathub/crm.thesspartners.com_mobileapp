@@ -1824,21 +1824,6 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   >
                     <Text style={styles.modalSubmitBtnText}>📅 Schedule / Manage Meetings</Text>
                   </TouchableOpacity>
-
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    <TouchableOpacity
-                      style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#059669' }]}
-                      onPress={() => setCloseDealVisible(true)}
-                    >
-                      <Text style={styles.modalSubmitBtnText}>🤝 Close Deal</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.modalSubmitBtn, { flex: 1, backgroundColor: '#DC2626' }]}
-                      onPress={() => setAbortVisible(true)}
-                    >
-                      <Text style={styles.modalSubmitBtnText}>❌ Drop Lead</Text>
-                    </TouchableOpacity>
-                  </View>
                 </View>
               </ScrollView>
 

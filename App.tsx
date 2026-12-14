@@ -416,6 +416,7 @@ export default function App() {
       case 'Visits':
         return (
           <VisitsScreen
+            userRole={currentUser?.role}
             initialTab={visitsInitialTab}
             initialAction={visitAction || undefined}
             onActionHandled={() => {
