@@ -20,7 +20,7 @@ import { themeTokens } from '../theme/tokens';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
-import { mobileApi, MobileVisit, MobileFollowUp } from '../services/api';
+import { mobileApi, MobileVisit, MobileFollowUp, onDataMutated } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
 import { formatRoleLabel } from '../utils/terminology';
@@ -103,6 +103,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setEnquiryId(initialEnquiryId);
     }
     if (initialPropertyId) {
+      setIsOtherProperty(initialPropertyId === 'OTHER');
       setPropertyId(initialPropertyId);
     }
   }, [initialEnquiryId, initialPropertyId]);
@@ -231,12 +232,15 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   const fetchVisits = async () => {
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = formatLocalDate(new Date());
       const params: any = {};
+      let targetDateStr: string | null = null;
       if (filterDate) {
-        params.date = filterDate.split('T')[0];
+        targetDateStr = filterDate.includes('T') ? formatLocalDate(parseUtcDate(filterDate)) : filterDate;
+        params.date = targetDateStr;
         params.status = 'all'; // return all visits on this date: completed, scheduled, rescheduled!
       } else if (activeTab === 'today') {
+        targetDateStr = todayStr;
         params.date = todayStr;
       } else if (activeTab === 'completed') {
         params.tab = 'completed';
@@ -256,9 +260,17 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         }),
         mobileApi.getVisits({ status: 'all' }),
       ]);
-      setVisits(allRes.items);
+      const rawVisits = allRes.items || [];
+      const filteredVisits = targetDateStr
+        ? rawVisits.filter((v) => v.scheduled_at && formatLocalDate(parseUtcDate(v.scheduled_at)) === targetDateStr)
+        : rawVisits;
+      setVisits(filteredVisits);
       setOpenClaims(claimRes.items);
-      setTodayCount(allRes.today_visits_count);
+      setTodayCount(
+        targetDateStr === todayStr
+          ? filteredVisits.filter((v) => v.status !== 'completed' && v.status !== 'cancelled').length
+          : allRes.today_visits_count
+      );
       setOpenClaimsCount(claimRes.open_claims_count);
 
       // Track ALL dates that have scheduled visits across the calendar
@@ -271,9 +283,8 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setCalendarScheduledDates(scheduledSet);
 
       let fuItems = followupRes.items;
-      if (filterDate) {
-        const dStr = filterDate.split('T')[0];
-        fuItems = fuItems.filter((f) => f.scheduled_at && f.scheduled_at.startsWith(dStr));
+      if (targetDateStr) {
+        fuItems = fuItems.filter((f) => f.scheduled_at && formatLocalDate(parseUtcDate(f.scheduled_at)) === targetDateStr);
       }
       setFollowups(fuItems);
       setFollowupCount(followupRes.total);
@@ -346,11 +357,15 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     setSelectedFollowupDetail(f);
     setLoadingHistory(true);
     try {
-      const res = await mobileApi.getFollowUps({
-        customer_id: f.customer_id,
-        range: 'all',
-      });
-      setFollowupHistory(res.items || []);
+      const isProp = (f as any).entity_type === 'property' || (Boolean((f as any).property_id) && !f.enquiry_id);
+      const res = isProp && (f as any).property_id
+        ? await mobileApi.getFollowUps({ entity_type: 'property', property_id: (f as any).property_id, range: 'all' })
+        : f.customer_id
+        ? await mobileApi.getFollowUps({ customer_id: f.customer_id, range: 'all' })
+        : f.enquiry_id
+        ? await mobileApi.getFollowUps({ enquiry_id: f.enquiry_id, range: 'all' })
+        : { items: [f] };
+      setFollowupHistory(res.items && res.items.length > 0 ? res.items : [f]);
     } catch {
       setFollowupHistory([f]);
     } finally {
@@ -365,16 +380,18 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     }
     setSavingNextTouch(true);
     try {
+      const isProp = (selectedFollowupDetail as any).entity_type === 'property' || (Boolean((selectedFollowupDetail as any).property_id) && !selectedFollowupDetail.enquiry_id);
       await mobileApi.createFollowUp({
-        enquiry_id: selectedFollowupDetail.enquiry_id,
+        entity_type: isProp ? 'property' : 'enquiry',
+        enquiry_id: isProp ? undefined : selectedFollowupDetail.enquiry_id,
+        property_id: isProp ? (selectedFollowupDetail as any).property_id : undefined,
         scheduled_at: nextTouchDate.trim(),
         notes: nextTouchNotes.trim(),
       });
-      Alert.alert('Success', 'Next follow-up touchpoint scheduled in customer cadence.');
+      Alert.alert('Success', 'Next call follow-up scheduled.');
       setShowAddNextTouchModal(false);
       setNextTouchDate('');
       setNextTouchNotes('');
-      // Refresh history
       openFollowupDetail(selectedFollowupDetail);
       fetchVisits();
     } catch (err: any) {
@@ -384,19 +401,26 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     }
   };
 
+  const fetchVisitsRef = React.useRef(fetchVisits);
+  fetchVisitsRef.current = fetchVisits;
+
   useEffect(() => {
     fetchVisits();
+    const unsubMutation = onDataMutated(() => {
+      fetchVisitsRef.current();
+    });
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') fetchVisits();
+      if (state === 'active') fetchVisitsRef.current();
     });
     const timer = setInterval(() => {
-      fetchVisits();
+      fetchVisitsRef.current();
     }, 15000);
     return () => {
+      unsubMutation();
       sub.remove();
       clearInterval(timer);
     };
-  }, [activeTab, filterDate]);
+  }, [activeTab, filterDate, followupScope]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -408,7 +432,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       await mobileApi.claimVisit(v.visit_id);
       Alert.alert(
         'Visit Claimed!',
-        `You now own visit #${v.visit_id} for ${v.customer_name}.\nIt has been moved to your active schedule.`,
+        `You now own this visit for ${v.customer_name}.\nIt has been moved to your active schedule.`,
       );
       setActiveTab('all');
       fetchVisits();
@@ -428,11 +452,11 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         });
         Alert.alert(
           'Visit Recorded',
-          `Visit #${completeModalItem.visit_id} recorded as Not Interested. Linked enquiry updated.`,
+          `Visit recorded as Not Interested. Linked enquiry updated.`,
         );
       } else {
         await mobileApi.completeVisit(completeModalItem.visit_id, outcome, remarks.trim() || undefined);
-        Alert.alert('Visit Completed', `Visit #${completeModalItem.visit_id} recorded with outcome: ${outcome}`);
+        Alert.alert('Visit Completed', `Visit recorded with outcome: ${outcome}`);
       }
       // Cancel upcoming notification reminders for this completed visit
       cancelActivityReminder('visit', completeModalItem.visit_id);
@@ -464,7 +488,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         targetDate,
         rescheduleModalItem.property_society
       );
-      Alert.alert('Visit Rescheduled', `Visit #${rescheduleModalItem.visit_id} updated to new date/time.`);
+      Alert.alert('Visit Rescheduled', `Visit for ${rescheduleModalItem.customer_name || 'client'} updated to new date/time.`);
       setRescheduleModalItem(null);
       setNewDate('');
       setRescheduleReason('');
@@ -552,7 +576,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             <Text style={styles.subtitle} numberOfLines={1}>
               {filterDate
                 ? `📅 Filtered: ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
-                : `${formattedDate} • Visits & Callbacks`}
+                : `${formattedDate} • Site Visits`}
             </Text>
           </View>
 
@@ -562,8 +586,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               onPress={() => setScheduleModalVisible(true)}
               activeOpacity={0.85}
             >
-              <Ionicons name="add" size={16} color="#FFFFFF" style={{ marginRight: 3 }} />
-              <Text style={styles.scheduleBtnText}>Visit</Text>
+              <Text style={styles.scheduleBtnText}>New Visit</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -754,7 +777,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             activeOpacity={0.8}
           >
             <Ionicons
-              name="checkmark-done"
+              name="checkmark-circle"
               size={13}
               color={activeTab === 'completed' ? '#FFFFFF' : '#2563EB'}
               style={{ marginRight: 4 }}
@@ -764,22 +787,6 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               numberOfLines={1}
             >
               Completed
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.segmentBtn, activeTab === 'history' && styles.segmentBtnActive]}
-            onPress={() => {
-              setFilterDate(null);
-              setActiveTab('history');
-            }}
-            activeOpacity={0.8}
-          >
-            <Text
-              style={[styles.segmentBtnText, activeTab === 'history' && styles.segmentBtnTextActive]}
-              numberOfLines={1}
-            >
-              Total History
             </Text>
           </TouchableOpacity>
 
@@ -974,7 +981,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                         {(userRole === 'super_admin' || userRole === 'admin') && (
                           <TouchableOpacity
                             onPress={() => {
-                              Alert.alert('Delete Visit', `Delete visit #${item.visit_id}?`, [
+                              Alert.alert('Delete Visit', `Delete visit for ${item.customer_name || 'client'}?`, [
                                 { text: 'Cancel', style: 'cancel' },
                                 {
                                   text: 'Delete',
@@ -1131,7 +1138,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                 activeOpacity={0.85}
                               >
                                 <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
-                                <Text style={styles.primaryActionBtnText}>Complete / Outcome</Text>
+                                <Text style={styles.primaryActionBtnText}>Complete</Text>
                               </TouchableOpacity>
                             )}
 
@@ -1151,7 +1158,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                         ) : (
                           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4, gap: 6 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Ionicons name="checkmark-done-circle" size={16} color="#16A34A" />
+                              <Ionicons name="checkmark-circle-outline" size={16} color="#16A34A" />
                               <Text style={{ fontSize: 12, color: '#16A34A', fontWeight: '700' }}>
                                 Concluded {isDealClosed ? '• Deal Closed 🏆' : ''}
                               </Text>
@@ -1201,205 +1208,6 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             </View>
           )}
 
-          {/* Scheduled Client Callbacks Section */}
-          {(activeTab === 'followups' || activeTab === 'all') && (
-            <View style={styles.sectionBlock}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>
-                  {followupScope === 'property' ? '🏢 Inventory Follow-ups' : '📞 Customer Follow-ups'}
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <TouchableOpacity
-                    style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
-                    onPress={() => setAddFollowupModalVisible(true)}
-                  >
-                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>+ Follow-up</Text>
-                  </TouchableOpacity>
-                  {overdueCount > 0 && (
-                    <View style={styles.overdueBadge}>
-                      <Text style={styles.overdueBadgeText}>{overdueCount} Overdue</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-                <TouchableOpacity
-                  style={[styles.segmentBtn, followupScope === 'enquiry' && styles.segmentBtnActive]}
-                  onPress={() => { setFollowupScope('enquiry'); setTimeout(fetchVisits, 50); }}
-                >
-                  <Text style={[styles.segmentBtnText, followupScope === 'enquiry' && styles.segmentBtnTextActive]}>
-                    Customer Follow-ups
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.segmentBtn, followupScope === 'property' && styles.segmentBtnActive]}
-                  onPress={() => { setFollowupScope('property'); setTimeout(fetchVisits, 50); }}
-                >
-                  <Text style={[styles.segmentBtnText, followupScope === 'property' && styles.segmentBtnTextActive]}>
-                    Inventory Follow-ups
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {followups.length === 0 ? (
-                <EmptyState
-                  title="No Callbacks Due"
-                  description="All scheduled customer follow-up calls are complete."
-                  iconName="call-outline"
-                />
-              ) : (
-                followups.map((f) => {
-                  const sched = parseUtcDate(f.scheduled_at);
-                  const isOverdue = sched < new Date() && f.status !== 'completed' && f.status !== 'cancelled';
-                  const isPostVisit = Boolean(
-                    (f.notes && /visit|showing|seen|flat|site|inspection/i.test(f.notes)) ||
-                    (f.outcome && /visit/i.test(f.outcome))
-                  );
-                  const callReason = isPostVisit
-                    ? `Post-Visit Feedback • ${f.enquiry_requirement || 'Property Showing'}`
-                    : `Requirement Follow-up • ${f.enquiry_requirement || 'General Enquiry'}`;
-
-                  return (
-                    <TouchableOpacity
-                      key={f.id}
-                      style={styles.visitCard}
-                      activeOpacity={0.9}
-                      onPress={() => openFollowupDetail(f)}
-                    >
-                      {/* Top Header Row with Callback Pill & Status */}
-                      <View style={styles.callbackCardHeader}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <View style={styles.callbackPill}>
-                            <Ionicons name="call" size={11} color="#1D4ED8" />
-                            <Text style={styles.callbackPillText}>CLIENT CALLBACK</Text>
-                          </View>
-                          <Text style={styles.callbackIdText}>#{f.followup_id}</Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          {isOverdue && (
-                            <View style={styles.overdueBadge}>
-                              <Text style={styles.overdueBadgeText}>Overdue</Text>
-                            </View>
-                          )}
-                          <Badge
-                            label={f.status.toUpperCase()}
-                            variant={f.status === 'completed' ? 'success' : isOverdue ? 'danger' : 'primary'}
-                          />
-                        </View>
-                      </View>
-
-                      {/* Scheduled Date/Time Row */}
-                      <View style={styles.callbackScheduledRow}>
-                        <Ionicons name="time" size={13} color="#1D4ED8" />
-                        <Text style={styles.callbackScheduledText}>
-                          Scheduled: {sched.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' })} at {sched.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                        </Text>
-                      </View>
-
-                      {/* Customer Info Block with One-Tap Direct Action Buttons */}
-                      <View style={styles.customerInfoBlock}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                            <View style={styles.clientAvatarPill}>
-                              <Ionicons name="person" size={15} color="#1D4ED8" />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.customerName}>{f.customer_name}</Text>
-                              <Text style={styles.customerPhone} selectable={false}>
-                                📞 {f.customer_phone}
-                              </Text>
-                            </View>
-                          </View>
-
-                          {/* Quick One-Tap Contact Buttons */}
-                          <View style={styles.directContactRow}>
-                            <TouchableOpacity
-                              style={styles.directCallBtn}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                Linking.openURL(`tel:${f.customer_phone}`).catch(() => {});
-                              }}
-                            >
-                              <Ionicons name="call" size={12} color="#FFFFFF" />
-                              <Text style={styles.directCallBtnText}>Call</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                              style={styles.directWaBtn}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                Linking.openURL(`https://wa.me/${f.customer_phone.replace(/\D/g, '')}`).catch(() => {});
-                              }}
-                            >
-                              <Ionicons name="logo-whatsapp" size={13} color="#FFFFFF" />
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      </View>
-
-                      {/* Context / Reason Box: WHY ARE WE CALLING? */}
-                      <View style={styles.callbackReasonBox}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                          <Ionicons name="information-circle" size={13} color="#92400E" />
-                          <Text style={styles.callbackReasonLabel}>REASON / CALL PURPOSE:</Text>
-                        </View>
-                        <Text style={styles.callbackReasonText}>{callReason}</Text>
-                      </View>
-
-                      {/* Call Agenda & Remarks Box */}
-                      <View style={styles.clientNotesBox}>
-                        <Ionicons name="chatbox-ellipses-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 6 }} />
-                        <Text style={styles.clientNotesText} numberOfLines={2}>
-                          "{f.notes || 'Follow up with customer regarding property preferences & next steps.'}"
-                        </Text>
-                      </View>
-
-                      {/* Bottom Action Buttons Row */}
-                      <View style={styles.actionBtnRow}>
-                        {f.status !== 'completed' && f.status !== 'cancelled' ? (
-                          <>
-                            <TouchableOpacity
-                              style={[styles.primaryActionBtn, { flex: 1.2 }]}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                setCompleteFollowupModalItem(f);
-                                setFollowupOutcome('Client Interested - Requested Callback');
-                                setFollowupRemarks('');
-                                setChainNextFollowup(false);
-                              }}
-                            >
-                              <Ionicons name="checkmark-done" size={15} color="#FFFFFF" style={{ marginRight: 4 }} />
-                              <Text style={styles.primaryActionBtnText}>Mark Completed</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                              style={[styles.secondaryActionBtn, { flex: 1 }]}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                setRescheduleFollowupModalItem(f);
-                                setFollowupNewDate('');
-                                setFollowupRescheduleReason('');
-                              }}
-                            >
-                              <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
-                              <Text style={styles.secondaryActionBtnText}>Reschedule</Text>
-                            </TouchableOpacity>
-                          </>
-                        ) : (
-                          <View style={{ flex: 1, alignItems: 'center', paddingVertical: 4 }}>
-                            <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary }}>
-                              Outcome: {f.outcome || 'Completed'}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
-              )}
-            </View>
-          )}
         </ScrollView>
       )}
 
@@ -1620,7 +1428,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <View>
                   <Text style={styles.modalTitle}>Complete Site Visit</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    #{completeModalItem.visit_id} • {completeModalItem.customer_name}
+                    {completeModalItem.customer_name}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setCompleteModalItem(null)}>
@@ -1740,7 +1548,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { maxHeight: '85%' }]}>
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Visit Details — #{detailVisit.visit_id}</Text>
+                <Text style={styles.modalTitle}>Visit Details</Text>
                 <TouchableOpacity onPress={() => setDetailVisit(null)}>
                   <Ionicons name="close" size={20} color="#0F172A" />
                 </TouchableOpacity>
@@ -1794,7 +1602,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <View>
                   <Text style={styles.modalTitle}>Reschedule Visit</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    #{rescheduleModalItem.visit_id} • {rescheduleModalItem.customer_name}
+                    {rescheduleModalItem.customer_name}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setRescheduleModalItem(null)}>
@@ -1929,7 +1737,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     label="Next Scheduled Date & Time"
                     value={nextFollowupDate}
                     onChangeValue={setNextFollowupDate}
-                    placeholder="Pick next touchpoint date..."
+                    placeholder="Pick next follow-up date..."
                   />
                   <Text style={styles.formLabel}>Next Call Objective</Text>
                   <TextInput
@@ -2092,7 +1900,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     />
                   </View>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
-                    Follow-up Touchpoint Details
+                    Follow-up Details
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setSelectedFollowupDetail(null)}>
@@ -2107,49 +1915,53 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     CUSTOMER IDENTITY
                   </Text>
                   <Text style={{ fontSize: 16, fontWeight: '800', color: themeTokens.colors.textPrimary, marginTop: 2 }}>
-                    {selectedFollowupDetail.customer_name}
+                    {selectedFollowupDetail.customer_name || (selectedFollowupDetail as any).property_label || 'Contact'}
                   </Text>
                   <Text style={{ fontSize: 13, color: themeTokens.colors.textSecondary }}>
-                    Phone: {selectedFollowupDetail.customer_phone}
+                    Phone: {selectedFollowupDetail.customer_phone || 'Not provided'}
                   </Text>
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                    <TouchableOpacity
-                      style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#EFF6FF', borderRadius: 6 }]}
-                      onPress={() => Linking.openURL(`tel:${selectedFollowupDetail.customer_phone}`).catch(() => {})}
-                    >
-                      <Ionicons name="call" size={14} color={themeTokens.colors.primaryDark} />
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: themeTokens.colors.primaryDark }}>Call Client</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#E4F3ED', borderRadius: 6 }]}
-                      onPress={() => Linking.openURL(`https://wa.me/${selectedFollowupDetail.customer_phone.replace(/\D/g, '')}`).catch(() => {})}
-                    >
-                      <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#03543F' }}>WhatsApp</Text>
-                    </TouchableOpacity>
-                  </View>
+                  {selectedFollowupDetail.customer_phone ? (
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                      <TouchableOpacity
+                        style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#EFF6FF', borderRadius: 6 }]}
+                        onPress={() => Linking.openURL(`tel:${selectedFollowupDetail.customer_phone}`).catch(() => {})}
+                      >
+                        <Ionicons name="call" size={14} color={themeTokens.colors.primaryDark} />
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: themeTokens.colors.primaryDark }}>Call Contact</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#E4F3ED', borderRadius: 6 }]}
+                        onPress={() => Linking.openURL(`https://wa.me/${(selectedFollowupDetail.customer_phone || '').replace(/\D/g, '')}`).catch(() => {})}
+                      >
+                        <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#03543F' }}>WhatsApp</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
                 </View>
 
-                {/* Section 2: Enquiry Context */}
+                {/* Section 2: Property or Enquiry Context */}
                 <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, marginBottom: 10 }}>
                   <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.textSecondary, letterSpacing: 0.6 }}>
-                    ENQUIRY CONTEXT
+                    {(selectedFollowupDetail as any).entity_type === 'property' ? 'INVENTORY PROPERTY CONTEXT' : 'ENQUIRY CONTEXT'}
                   </Text>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: themeTokens.colors.primaryDark, marginTop: 2 }}>
-                    Enquiry Ref: {selectedFollowupDetail.enquiry_id}
+                    {(selectedFollowupDetail as any).entity_type === 'property'
+                      ? `Property Ref: ${(selectedFollowupDetail as any).property_id || '—'} • ${(selectedFollowupDetail as any).property_label || ''}`
+                      : `Enquiry Ref: ${selectedFollowupDetail.enquiry_id || '—'}`}
                   </Text>
                   <Text style={{ fontSize: 12, color: themeTokens.colors.textPrimary, marginTop: 2 }}>
-                    Requirement: {selectedFollowupDetail.enquiry_requirement || 'General enquiry requirement'}
+                    {(selectedFollowupDetail as any).entity_type === 'property' ? 'Configuration' : 'Requirement'}: {selectedFollowupDetail.enquiry_requirement || 'General'}
                   </Text>
                   <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 4 }}>
-                    Assigned Executive: <Text style={{ fontWeight: '700', color: themeTokens.colors.textPrimary }}>{selectedFollowupDetail.responsible_name || 'Field Agent'}</Text>
+                    Assigned Executive: <Text style={{ fontWeight: '700', color: themeTokens.colors.textPrimary }}>{selectedFollowupDetail.responsible_name || 'Staff'}</Text>
                   </Text>
                 </View>
 
                 {/* Section 3: This Follow-up's Agenda & Outcome */}
                 <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, marginBottom: 12 }}>
                   <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.textSecondary, letterSpacing: 0.6 }}>
-                    TOUCHPOINT SCHEDULE & NOTES
+                    FOLLOW-UP SCHEDULE & NOTES
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
                     <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} />
@@ -2193,14 +2005,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <View style={{ marginBottom: 12 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: '800', color: themeTokens.colors.primaryDark, letterSpacing: 0.5 }}>
-                      CUSTOMER TOUCH CADENCE HISTORY ({followupHistory.length})
+                      FOLLOW-UP HISTORY ({followupHistory.length})
                     </Text>
                     {loadingHistory && <ActivityIndicator size="small" color={themeTokens.colors.primaryDark} />}
                   </View>
 
                   {followupHistory.length === 0 ? (
                     <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, fontStyle: 'italic', padding: 8 }}>
-                      This is the initial recorded touchpoint for this customer enquiry.
+                      This is the first recorded follow-up.
                     </Text>
                   ) : (
                     followupHistory.map((h, idx) => {
@@ -2221,7 +2033,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                               <Text style={{ fontSize: 12, fontWeight: '800', color: themeTokens.colors.textPrimary }}>
-                                Touch #{idx + 1} • {h.followup_id}
+                                Follow-up #{idx + 1} • {h.followup_id}
                               </Text>
                               {isCurrent && (
                                 <Text style={{ fontSize: 10, fontWeight: '700', color: themeTokens.colors.primaryDark, backgroundColor: '#FFFFFF', paddingHorizontal: 4, borderRadius: 4 }}>
@@ -2265,8 +2077,8 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                         setChainNextFollowup(false);
                       }}
                     >
-                      <Ionicons name="checkmark-done" size={15} color="#FFFFFF" style={{ marginRight: 4 }} />
-                      <Text style={styles.primaryActionBtnText}>Complete Touch</Text>
+                      <Ionicons name="checkmark" size={15} color="#FFFFFF" style={{ marginRight: 4 }} />
+                      <Text style={styles.primaryActionBtnText}>Complete</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.secondaryActionBtn, { flex: 1 }]}
@@ -2282,22 +2094,21 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   </>
                 ) : (
                   <TouchableOpacity
-                    style={[styles.primaryActionBtn, { flex: 1, backgroundColor: themeTokens.colors.primaryDark }]}
+                    style={[styles.primaryActionBtn, { flex: 1, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: themeTokens.colors.primaryDark }]}
                     onPress={() => {
                       setShowAddNextTouchModal(true);
                       setNextTouchDate(new Date(Date.now() + 86400000).toISOString());
                       setNextTouchNotes('');
                     }}
                   >
-                    <Ionicons name="add-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 4 }} />
-                    <Text style={styles.primaryActionBtnText}>Schedule Next Touch</Text>
+                    <Text style={styles.primaryActionBtnText} numberOfLines={1}>Next Follow-up</Text>
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity
-                  style={[styles.secondaryActionBtn, { paddingHorizontal: 16 }]}
+                  style={[styles.secondaryActionBtn, { paddingHorizontal: 16, justifyContent: 'center' }]}
                   onPress={() => setSelectedFollowupDetail(null)}
                 >
-                  <Text style={styles.secondaryActionBtnText}>Close</Text>
+                  <Text style={styles.secondaryActionBtnText} numberOfLines={1}>Close</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -2314,9 +2125,9 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <View>
-                  <Text style={styles.modalTitle}>Schedule Next Touchpoint</Text>
+                  <Text style={styles.modalTitle}>Schedule Next Follow-up</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    For {selectedFollowupDetail.customer_name} ({selectedFollowupDetail.enquiry_id})
+                    For {selectedFollowupDetail.customer_name || (selectedFollowupDetail as any).property_label || 'Contact'} ({(selectedFollowupDetail as any).property_id || selectedFollowupDetail.enquiry_id || ''})
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setShowAddNextTouchModal(false)}>
@@ -2332,7 +2143,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 required
               />
 
-              <Text style={styles.formLabel}>Touchpoint Agenda & Instructions *</Text>
+              <Text style={styles.formLabel}>Follow-up Agenda & Instructions *</Text>
               <TextInput
                 style={[styles.formInput, { height: 70 }]}
                 multiline
@@ -2350,7 +2161,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   style={{ flex: 1, marginRight: 8 }}
                 />
                 <Button
-                  label={savingNextTouch ? 'Saving...' : 'Confirm Touchpoint'}
+                  label={savingNextTouch ? 'Saving...' : 'Confirm Follow-up'}
                   variant="primary"
                   onPress={handleCreateNextTouch}
                   disabled={savingNextTouch}
@@ -2370,8 +2181,8 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         allowPast={true}
         minDate={null}
         value={filterDate || new Date().toISOString()}
-        onConfirm={(_d: Date, iso: string) => {
-          setFilterDate(iso);
+        onConfirm={(d: Date) => {
+          setFilterDate(formatLocalDate(d));
           setFilterDateModalVisible(false);
         }}
         onClose={() => setFilterDateModalVisible(false)}

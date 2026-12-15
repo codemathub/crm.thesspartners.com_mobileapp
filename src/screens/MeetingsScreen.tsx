@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
-import { mobileApi } from '../services/api';
+import { mobileApi, onDataMutated } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
 import { formatRoleLabel } from '../utils/terminology';
@@ -85,9 +85,15 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
 
   useEffect(() => {
     loadMeetings();
+    const unsubMutation = onDataMutated(() => {
+      loadMeetings();
+    });
     const timer = setInterval(loadMeetings, 15000);
     mobileApi.getUsers('All').then((r: any) => setStaffUsers(r?.items || r || [])).catch(() => {});
-    return () => clearInterval(timer);
+    return () => {
+      unsubMutation();
+      clearInterval(timer);
+    };
   }, [loadMeetings]);
 
   const handleSchedule = async () => {
@@ -157,7 +163,6 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           {userRole !== 'field_executive' && (
             <TouchableOpacity style={styles.addBtn} onPress={() => setScheduleOpen(true)}>
-              <Ionicons name="add" size={16} color="#FFFFFF" />
               <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Schedule</Text>
             </TouchableOpacity>
           )}

@@ -129,6 +129,26 @@ const REQUEST_TIMEOUT_MS = 8000;
 
 let authToken: string | null = null;
 
+type MutationListener = (info: { method: string; endpoint: string }) => void;
+const mutationListeners = new Set<MutationListener>();
+
+export function onDataMutated(listener: MutationListener): () => void {
+  mutationListeners.add(listener);
+  return () => {
+    mutationListeners.delete(listener);
+  };
+}
+
+export function emitDataMutated(method: string, endpoint: string) {
+  mutationListeners.forEach((fn) => {
+    try {
+      fn({ method, endpoint });
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
 export function setMobileAuthToken(token: string | null) {
   authToken = token;
 }
@@ -257,7 +277,12 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     throw new Error(msg);
   }
 
-  return response.json();
+  const result = await response.json();
+  const method = String(options.method || 'GET').toUpperCase();
+  if (method !== 'GET' && !endpoint.startsWith('/auth/login')) {
+    emitDataMutated(method, endpoint);
+  }
+  return result;
 }
 
 export interface AdditionalCharge {
@@ -282,7 +307,10 @@ export interface MobileProperty {
   property_id: string;
   transaction_type: 'rent' | 'sale';
   property_type: string;
+  property_types?: string[];
   bhk?: string;
+  floor?: string;
+  furnishing_options?: string[];
   additional_rooms: string[];
   society_id: string;
   society_name: string;
@@ -349,6 +377,8 @@ export interface MobileEnquiry {
   customer_phone: string;
   transaction_type: 'rent' | 'sale';
   looking_for: string;
+  configurations?: string[];
+  furnishing_preferences?: string[];
   preferred_locations: string[];
   preferred_societies: string[];
   budget_min: number;
@@ -598,6 +628,14 @@ export const mobileApi = {
     request<MobileMasterOption[]>(`/master-data?is_active=true${category ? `&category=${category}` : ''}`),
   createMasterDataOption: (category: string, value: string) =>
     request<MobileMasterOption>('/master-data', { method: 'POST', body: JSON.stringify({ category, value }) }),
+  updateMasterDataOption: (id: string, data: { value?: string; sort_order?: number; is_active?: boolean }) =>
+    request<MobileMasterOption>(`/master-data/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteMasterDataOption: (id: string) =>
+    request<{ status: string; id: string }>(`/master-data/${id}`, { method: 'DELETE' }),
+  updateSociety: (id: string, data: { name?: string; location?: string; is_active?: boolean }) =>
+    request<MobileSociety>(`/societies/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteSociety: (id: string) =>
+    request<{ status: string; society_id: string }>(`/societies/${id}`, { method: 'DELETE' }),
 
   // Users & Staff Management
   getUsers: (role?: string) => {
@@ -741,6 +779,9 @@ export const mobileApi = {
         searchParams.append(key, String(val));
       }
     });
+    if (!searchParams.has('tz_offset')) {
+      searchParams.append('tz_offset', String(-new Date().getTimezoneOffset()));
+    }
     return request<{ items: MobileVisit[]; total: number; open_claims_count: number; today_visits_count: number }>(`/visits?${searchParams.toString()}`);
   },
   claimVisit: (visitId: string) => request<MobileVisit>(`/visits/${visitId}/claim`, { method: 'POST' }),
@@ -834,12 +875,24 @@ export const mobileApi = {
   },
   createTask: (data: any) =>
     request<MobileTask>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  updateTask: (taskId: string, data: any) =>
+    request<MobileTask>(`/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteTask: (taskId: string) =>
+    request<{ status: string; task_id: string }>(`/tasks/${taskId}`, { method: 'DELETE' }),
   acknowledgeTask: (taskId: string) =>
     request<MobileTask>(`/tasks/${taskId}/acknowledge`, { method: 'POST' }),
   completeTask: (taskId: string, remarks?: string) =>
     request<MobileTask>(`/tasks/${taskId}/complete`, { method: 'POST', body: JSON.stringify({ remarks }) }),
   getAnnouncements: () =>
     request<MobileAnnouncement[]>('/tasks/announcements/active'),
+  updateAnnouncement: (id: string, data: { title?: string; body?: string; audience?: string; priority?: string }) =>
+    request<MobileAnnouncement>(`/tasks/announcements/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteAnnouncement: (id: string) =>
+    request<{ status: string; id: string }>(`/tasks/announcements/${id}`, { method: 'DELETE' }),
+  dismissAnnouncement: (id: string) =>
+    request<{ status: string; id: string }>(`/tasks/announcements/${id}/dismiss`, { method: 'POST' }),
+  dismissAllAnnouncements: () =>
+    request<{ status: string }>('/tasks/announcements/dismiss-all', { method: 'POST' }),
   getNotifications: (unreadOnly = false) => {
     const qs = unreadOnly ? '?unread_only=true' : '';
     return request<{ items: MobileNotification[]; total: number; unread_count: number }>(`/notifications${qs}`);
@@ -913,6 +966,12 @@ export const mobileApi = {
     request<any>(`/deals/${dealId}/abort-request`, { method: 'POST', body: JSON.stringify({ reason }) }),
   decideDealAbort: (dealId: string, approve: boolean, admin_notes?: string) =>
     request<any>(`/deals/${dealId}/abort-approve`, { method: 'POST', body: JSON.stringify({ approve, admin_notes }) }),
+  updateDeal: (dealId: string, data: any) =>
+    request<any>(`/deals/${dealId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  updateAbortRequest: (dealId: string, data: { reason?: string; status?: string; admin_notes?: string }) =>
+    request<any>(`/deals/${dealId}/abort-request`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteAbortRequest: (dealId: string) =>
+    request<any>(`/deals/${dealId}/abort-request`, { method: 'DELETE' }),
   deleteDeal: (dealId: string) =>
     request<any>(`/deals/${dealId}`, { method: 'DELETE' }),
   deleteProperty: (propertyId: string) =>
@@ -944,6 +1003,7 @@ export const mobileApi = {
     entity_id?: string;
     actor_id?: string;
     include_admin?: boolean;
+    page?: number;
     limit?: number;
     skip?: number;
   } = {}) => {
@@ -954,11 +1014,14 @@ export const mobileApi = {
     if (params.entity_id) sp.append('entity_id', params.entity_id);
     if (params.actor_id) sp.append('actor_id', params.actor_id);
     if (params.include_admin !== undefined) sp.append('include_admin', String(params.include_admin));
+    if (params.page) sp.append('page', String(params.page));
     if (params.limit) sp.append('limit', String(params.limit));
     if (params.skip) sp.append('skip', String(params.skip));
     const qs = sp.toString() ? `?${sp.toString()}` : '';
-    return request<{ items: any[]; total: number }>(`/audit${qs}`);
+    return request<{ items: any[]; total: number; page?: number; limit?: number; pages?: number }>(`/audit${qs}`);
   },
+  deleteAuditLog: (logId: string) =>
+    request<{ status: string; id: string }>(`/audit/${logId}`, { method: 'DELETE' }),
   getEmployeePerformance: (userId: string) =>
     request<any>(`/audit/employee-performance/${userId}`),
   get15DayPolicyProperties: () =>

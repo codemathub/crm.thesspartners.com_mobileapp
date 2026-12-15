@@ -25,7 +25,7 @@ import {
 export interface NotificationModalProps {
   visible: boolean;
   onClose: () => void;
-  onOpenTasksScreen?: () => void;
+  onOpenTasksScreen?: (taskId?: string) => void;
   onOpenEnquiries?: (enquiryId?: string) => void;
   onOpenCustomer?: (customerId: string) => void;
   onOpenProperty?: (propertyId: string) => void;
@@ -33,7 +33,7 @@ export interface NotificationModalProps {
   onUpdateUnreadCount?: (newCount: number) => void;
 }
 
-type FilterTab = 'ALL' | 'TASKS' | 'VISITS' | 'ANNOUNCEMENTS';
+type FilterTab = 'ALL' | 'ANNOUNCEMENTS';
 
 export const NotificationModal: React.FC<NotificationModalProps> = ({
   visible,
@@ -58,18 +58,15 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
   const loadData = async () => {
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
-      const [notifsRes, tasksRes, noticesRes, visitsRes] = await Promise.all([
-        mobileApi.getNotifications().catch(() => ({ items: [], total: 0, unread_count: 0 })),
-        mobileApi.getTasks().catch(() => ({ items: [] })),
+      const [notifsRes, noticesRes] = await Promise.all([
+        mobileApi.getNotifications(true).catch(() => ({ items: [], total: 0, unread_count: 0 })),
         mobileApi.getAnnouncements().catch(() => []),
-        mobileApi.getVisits({ date: todayStr }).catch(() => ({ items: [] })),
       ]);
       const notifItems = notifsRes.items || [];
       setNotifications(notifItems);
-      setTasks(tasksRes.items || []);
+      setTasks([]);
       setAnnouncements(noticesRes || []);
-      setTodayVisits(visitsRes.items || []);
+      setTodayVisits([]);
 
       const unreadCount = notifItems.filter((n) => !n.is_read).length;
       onUpdateUnreadCount?.(unreadCount);
@@ -201,7 +198,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
         textHint.includes('directive') ||
         textHint.includes('announcement')
       ) {
-        onOpenTasksScreen?.();
+        onOpenTasksScreen?.(cleanId || undefined);
       } else {
         onOpenTasksScreen?.();
       }
@@ -212,12 +209,16 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
   const handleClearAll = async () => {
     try {
-      // 1. Optimistically mark all read in UI
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      // 1. Immediately remove all notifications and broadcasts from the tab
+      setNotifications([]);
+      setAnnouncements([]);
       // 2. Immediately clear the red dot badge in App.tsx
       onUpdateUnreadCount?.(0);
       // 3. Persist to backend database
-      await mobileApi.markAllNotificationsRead();
+      await Promise.all([
+        mobileApi.markAllNotificationsRead(),
+        mobileApi.dismissAllAnnouncements(),
+      ]);
     } catch (err) {
       console.warn('Could not mark all notifications read:', err);
     }
@@ -225,8 +226,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
   // Count active unread items
   const unreadNotifsCount = notifications.filter((n) => !n.is_read).length;
-  const pendingTasksCount = tasks.filter((t) => t.status === 'pending' && !acknowledgedTaskIds.includes(t.task_id)).length;
-  const activeAlertsCount = unreadNotifsCount + pendingTasksCount + todayVisits.filter((v) => v.status === 'scheduled').length;
+  const activeAlertsCount = unreadNotifsCount + todayVisits.filter((v) => v.status === 'scheduled').length;
 
   return (
     <RNModal
@@ -260,7 +260,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
             </View>
 
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              {unreadNotifsCount > 0 && (
+              {(notifications.length > 0 || announcements.length > 0) && (
                 <TouchableOpacity onPress={handleClearAll} style={styles.clearBtn} activeOpacity={0.88}>
                   <Text style={styles.clearBtnText}>Mark all read</Text>
                 </TouchableOpacity>
@@ -279,34 +279,6 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
             >
               <Text style={[styles.filterPillText, activeFilter === 'ALL' && styles.filterPillTextActive]}>
                 All
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.filterPill, activeFilter === 'TASKS' && styles.filterPillActive]}
-              onPress={() => setActiveFilter('TASKS')}
-            >
-              <Ionicons
-                name="checkmark-circle-outline"
-                size={13}
-                color={activeFilter === 'TASKS' ? '#1D4ED8' : '#6B7280'}
-              />
-              <Text style={[styles.filterPillText, activeFilter === 'TASKS' && styles.filterPillTextActive]}>
-                Tasks
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.filterPill, activeFilter === 'VISITS' && styles.filterPillActive]}
-              onPress={() => setActiveFilter('VISITS')}
-            >
-              <Ionicons
-                name="calendar"
-                size={12}
-                color={activeFilter === 'VISITS' ? '#1D4ED8' : '#6B7280'}
-              />
-              <Text style={[styles.filterPillText, activeFilter === 'VISITS' && styles.filterPillTextActive]}>
-                Visits
               </Text>
             </TouchableOpacity>
 
@@ -339,127 +311,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
               </View>
             ) : (
               <>
-                {/* 1. REAL SERVER TASKS */}
-                {tasks
-                  .filter((t) => activeFilter === 'ALL' || activeFilter === 'TASKS')
-                  .map((t) => {
-                    const isAck = t.status === 'acknowledged' || acknowledgedTaskIds.includes(t.task_id);
-                    return (
-                      <TouchableOpacity
-                        key={t.task_id}
-                        style={[styles.alertCard, !isAck && styles.alertCardPriority]}
-                        activeOpacity={0.88}
-                        onPress={() => {
-                          onClose();
-                          onOpenTasksScreen?.();
-                        }}
-                      >
-                        <View style={styles.cardHeader}>
-                          <View style={[styles.cardTypeIcon, { backgroundColor: isAck ? '#DCFCE7' : '#FEE2E2' }]}>
-                            <Ionicons name={isAck ? 'checkmark' : 'alert-circle'} size={14} color={isAck ? '#16A34A' : '#DC2626'} />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={styles.cardCategory}>ASSIGNED TASK</Text>
-                              <Text style={styles.cardDot}>•</Text>
-                              <Text style={styles.cardTime}>
-                                {t.due_at
-                                  ? `Due ${new Date(t.due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                                  : 'Priority Task'}
-                              </Text>
-                            </View>
-                            <Text style={styles.cardTitle}>{t.title}</Text>
-                          </View>
-                          <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
-                        </View>
-
-                        <Text style={styles.cardBody}>{t.instructions || 'Action item assigned. Tap to view.'}</Text>
-
-                        {!isAck ? (
-                          <View style={styles.actionsRow}>
-                            <TouchableOpacity
-                              style={styles.primaryActionBtn}
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                handleAcknowledgeTask(t.task_id);
-                              }}
-                              activeOpacity={0.88}
-                            >
-                              <Ionicons name="checkmark-circle" size={14} color="#FFFFFF" />
-                              <Text style={styles.primaryActionBtnText}>Accept Task</Text>
-                            </TouchableOpacity>
-                          </View>
-                        ) : (
-                          <View style={styles.acknowledgedNoticeBox}>
-                            <Ionicons name="checkmark-circle" size={16} color="#16A34A" />
-                            <Text style={styles.acknowledgedNoticeText}>Task Accepted</Text>
-                          </View>
-                        )}
-                      </TouchableOpacity>
-                    );
-                  })}
-
-                {/* 2. REAL SCHEDULED VISITS FOR TODAY */}
-                {(activeFilter === 'ALL' || activeFilter === 'VISITS') &&
-                  todayVisits.map((v) => (
-                    <TouchableOpacity
-                      key={v.visit_id}
-                      style={styles.alertCard}
-                      activeOpacity={0.88}
-                      onPress={() => {
-                        onClose();
-                        onOpenSchedule?.('today');
-                      }}
-                    >
-                      <View style={styles.cardHeader}>
-                        <View style={[styles.cardTypeIcon, { backgroundColor: '#DBEAFE' }]}>
-                          <Ionicons name="calendar" size={14} color="#2563EB" />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Text style={styles.cardCategory}>SITE VISIT</Text>
-                            <Text style={styles.cardDot}>•</Text>
-                            <Text style={styles.cardTime}>
-                              {v.scheduled_at
-                                ? new Date(v.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                                : 'Scheduled'}
-                            </Text>
-                          </View>
-                          <Text style={styles.cardTitle}>Visit #{v.visit_id}: {v.property_society}</Text>
-                        </View>
-                        <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
-                      </View>
-                      <Text style={styles.cardBody}>
-                        Client: <Text style={{ fontWeight: '700', color: '#1F2937' }}>{v.customer_name}</Text> • Property #{v.property_id} ({v.property_bhk || 'Residential'}) • Status: {v.status.toUpperCase()}
-                      </Text>
-                      <View style={styles.actionsRow}>
-                        <TouchableOpacity
-                          style={styles.callActionBtn}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            handleCallClient(v.customer_phone);
-                          }}
-                          activeOpacity={0.88}
-                        >
-                          <Ionicons name="call" size={14} color="#059669" />
-                          <Text style={styles.callActionBtnText} numberOfLines={1}>Call {v.customer_name.split(' ')[0]}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.secondaryActionBtn}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            handleNavigate(`${v.property_society} ${v.property_location}`);
-                          }}
-                          activeOpacity={0.88}
-                        >
-                          <Ionicons name="navigate-outline" size={14} color="#1D4ED8" />
-                          <Text style={styles.secondaryActionBtnText} numberOfLines={1}>Navigate</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-
-                {/* 3. REAL BRANCH ANNOUNCEMENTS */}
+                {/* 1. REAL BRANCH ANNOUNCEMENTS */}
                 {(activeFilter === 'ALL' || activeFilter === 'ANNOUNCEMENTS') &&
                   announcements.map((a) => (
                     <TouchableOpacity
@@ -495,8 +347,6 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
                 {notifications
                   .filter((n) => {
                     if (activeFilter === 'ALL') return true;
-                    if (activeFilter === 'TASKS' && n.notification_type?.includes('task')) return true;
-                    if (activeFilter === 'VISITS' && n.notification_type?.includes('visit')) return true;
                     if (activeFilter === 'ANNOUNCEMENTS' && n.notification_type?.includes('announcement')) return true;
                     return false;
                   })
@@ -532,7 +382,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
                 {/* EMPTY STATE */}
                 {unreadNotifsCount === 0 && tasks.length === 0 && (
                   <View style={styles.emptyContainer}>
-                    <Ionicons name="checkmark-done-circle-outline" size={48} color="#9CA3AF" />
+                    <Ionicons name="checkmark-circle-outline" size={48} color="#9CA3AF" />
                     <Text style={styles.emptyTitle}>You're all caught up!</Text>
                     <Text style={styles.emptySubtitle}>
                       No unread notifications or pending action items.

@@ -43,7 +43,7 @@ export const QuickActionFAB: React.FC<QuickActionFABProps> = ({
         activeOpacity={0.88}
         accessibilityLabel="Create New Activity"
       >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
+        <Ionicons name="flash" size={24} color="#FFFFFF" />
       </TouchableOpacity>
 
       {/* Speed Dial Menu Modal */}

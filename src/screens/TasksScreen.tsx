@@ -21,6 +21,7 @@ import { themeTokens } from '../theme/tokens';
 import {
   mobileApi,
   MobileTask,
+  onDataMutated,
 } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
@@ -68,6 +69,11 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const [newAssetPref, setNewAssetPref] = useState('');
   const [newLockboxTag, setNewLockboxTag] = useState('');
   const [creatingTask, setCreatingTask] = useState(false);
+  const [editingTask, setEditingTask] = useState<MobileTask | null>(null);
+  const [editTaskTitle, setEditTaskTitle] = useState('');
+  const [editTaskInstructions, setEditTaskInstructions] = useState('');
+  const [editTaskPriority, setEditTaskPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
+  const [savingTaskEdit, setSavingTaskEdit] = useState(false);
 
   // Complete modal
   const [completingTask, setCompletingTask] = useState<MobileTask | null>(null);
@@ -102,8 +108,15 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     }
   };
 
+  const loadDataRef = React.useRef(loadData);
+  loadDataRef.current = loadData;
+
   useEffect(() => {
-    loadData();
+    loadDataRef.current();
+    const unsubMutation = onDataMutated(() => {
+      loadDataRef.current();
+    });
+    return () => unsubMutation();
   }, []);
 
   useEffect(() => {
@@ -215,7 +228,6 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
             onPress={() => setCreateOpen(true)}
             style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
           >
-            <Ionicons name="add" size={16} color="#FFFFFF" />
             <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Assign</Text>
           </TouchableOpacity>
         ) : (
@@ -382,7 +394,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                           onPress={() => setCompletingTask(task)}
                           activeOpacity={0.8}
                         >
-                          <Ionicons name="checkmark-done" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+                          <Ionicons name="checkmark-circle" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
                           <Text style={styles.primaryActionText}>Mark Done</Text>
                         </TouchableOpacity>
                       )}
@@ -395,6 +407,45 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                         <Ionicons name="information-circle-outline" size={17} color="#1D4ED8" style={{ marginRight: 6 }} />
                         <Text style={styles.secondaryActionText}>View Details</Text>
                       </TouchableOpacity>
+                      {isAdminOrSuper && (
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                          <TouchableOpacity
+                            style={[styles.secondaryActionButton, { flex: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
+                            onPress={() => {
+                              setEditingTask(task);
+                              setEditTaskTitle(task.title || '');
+                              setEditTaskInstructions(task.instructions || '');
+                              setEditTaskPriority((task.priority as any) || 'medium');
+                            }}
+                          >
+                            <Ionicons name="create-outline" size={15} color="#1D4ED8" style={{ marginRight: 4 }} />
+                            <Text style={styles.secondaryActionText}>Edit</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.secondaryActionButton, { flex: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                            onPress={() => {
+                              Alert.alert('Delete Task', `Delete task "${task.title}"?`, [
+                                { text: 'Cancel', style: 'cancel' },
+                                {
+                                  text: 'Delete',
+                                  style: 'destructive',
+                                  onPress: async () => {
+                                    try {
+                                      await mobileApi.deleteTask(task.task_id);
+                                      loadData();
+                                    } catch (e: any) {
+                                      Alert.alert('Error', e?.message || 'Could not delete task');
+                                    }
+                                  },
+                                },
+                              ]);
+                            }}
+                          >
+                            <Ionicons name="trash-outline" size={15} color="#DC2626" style={{ marginRight: 4 }} />
+                            <Text style={[styles.secondaryActionText, { color: '#DC2626' }]}>Delete</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
                     </View>
                   </View>
                 );
@@ -403,6 +454,84 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           </View>
         )}
       </ScrollView>
+
+      {/* MODAL: Edit Task (Admin / Super Admin) */}
+      {editingTask && (
+        <Modal visible={Boolean(editingTask)} animationType="fade" transparent onRequestClose={() => setEditingTask(null)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalBox}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalHeaderTitle}>Edit Task #{editingTask.task_id}</Text>
+                  <TouchableOpacity onPress={() => setEditingTask(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.inputLabel}>Title *</Text>
+                <TextInput
+                  style={[styles.modalTextInput, { minHeight: 42 }]}
+                  value={editTaskTitle}
+                  onChangeText={setEditTaskTitle}
+                  placeholder="Task title..."
+                />
+                <Text style={[styles.inputLabel, { marginTop: 10 }]}>Priority</Text>
+                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+                  {(['low', 'medium', 'high', 'urgent'] as const).map((p) => (
+                    <TouchableOpacity
+                      key={p}
+                      onPress={() => setEditTaskPriority(p)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 6,
+                        borderRadius: 6,
+                        alignItems: 'center',
+                        backgroundColor: editTaskPriority === p ? '#1D4ED8' : '#F1F5F9',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: editTaskPriority === p ? '#FFFFFF' : '#334155', textTransform: 'uppercase' }}>{p}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Text style={styles.inputLabel}>Instructions</Text>
+                <TextInput
+                  style={styles.modalTextInput}
+                  value={editTaskInstructions}
+                  onChangeText={setEditTaskInstructions}
+                  multiline
+                  numberOfLines={3}
+                  placeholder="Instructions..."
+                />
+                <TouchableOpacity
+                  style={[styles.primaryActionButton, { marginTop: 12, opacity: savingTaskEdit ? 0.6 : 1 }]}
+                  disabled={savingTaskEdit}
+                  onPress={async () => {
+                    if (!editTaskTitle.trim()) {
+                      Alert.alert('Validation Error', 'Title is required.');
+                      return;
+                    }
+                    setSavingTaskEdit(true);
+                    try {
+                      await mobileApi.updateTask(editingTask.task_id, {
+                        title: editTaskTitle.trim(),
+                        instructions: editTaskInstructions.trim(),
+                        priority: editTaskPriority,
+                      });
+                      setEditingTask(null);
+                      loadData();
+                    } catch (e: any) {
+                      Alert.alert('Error', e?.message || 'Could not update task');
+                    } finally {
+                      setSavingTaskEdit(false);
+                    }
+                  }}
+                >
+                  <Text style={styles.primaryActionText}>{savingTaskEdit ? 'Saving...' : 'Save Changes'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
 
       {/* MODAL: Complete Task */}
       {completingTask && (

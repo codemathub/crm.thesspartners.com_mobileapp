@@ -30,9 +30,12 @@ import {
 import { DealsPipelineScreen } from './DealsPipelineScreen';
 import { MeetingsScreen } from './MeetingsScreen';
 import { ActivityLogScreen } from './ActivityLogScreen';
+import { FollowUpsScreen } from './FollowUpsScreen';
 
 interface MoreScreenProps {
   currentUser?: any;
+  initialModal?: string | null;
+  onConsumeInitialModal?: () => void;
   onNavigateTab: (tab: 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More', subTab?: string) => void;
   onLogout: () => void;
   onOpenTasks?: () => void;
@@ -42,13 +45,22 @@ interface MoreScreenProps {
 
 export const MoreScreen: React.FC<MoreScreenProps> = ({
   currentUser,
+  initialModal,
+  onConsumeInitialModal,
   onNavigateTab,
   onLogout,
   onOpenTasks,
   onOpenNotifications,
   onOpenQuickAction,
 }) => {
-  const [activeModal, setActiveModal] = useState<string | null>(null);
+  const [activeModal, setActiveModal] = useState<string | null>(initialModal || null);
+
+  useEffect(() => {
+    if (initialModal) {
+      setActiveModal(initialModal);
+      onConsumeInitialModal?.();
+    }
+  }, [initialModal]);
 
   const userName = currentUser?.full_name || 'Staff User';
   const userRole = (currentUser?.role || 'executive').toLowerCase();
@@ -81,6 +93,42 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   const [liveNotices, setLiveNotices] = useState<any[]>([]);
   const [liveNotifs, setLiveNotifs] = useState<any[]>([]);
   const [loadingDirectives, setLoadingDirectives] = useState(false);
+
+  // Visit History Modal State
+  const [visitHistoryList, setVisitHistoryList] = useState<any[]>([]);
+  const [visitHistorySearch, setVisitHistorySearch] = useState('');
+  const [loadingVisitHistory, setLoadingVisitHistory] = useState(false);
+  const [selectedVisitHistory, setSelectedVisitHistory] = useState<any | null>(null);
+  const [visitHistoryTimeline, setVisitHistoryTimeline] = useState<any[]>([]);
+  const [loadingVisitTimeline, setLoadingVisitTimeline] = useState(false);
+
+  const loadVisitHistory = async (q = visitHistorySearch) => {
+    setLoadingVisitHistory(true);
+    try {
+      const res = await mobileApi.getVisits({
+        tab: 'history',
+        search: q.trim() || undefined,
+      });
+      setVisitHistoryList(res.items || []);
+    } catch {
+      setVisitHistoryList([]);
+    } finally {
+      setLoadingVisitHistory(false);
+    }
+  };
+
+  const openVisitHistoryDetail = async (v: any) => {
+    setSelectedVisitHistory(v);
+    setLoadingVisitTimeline(true);
+    try {
+      const res = await mobileApi.getVisitTimeline(v.visit_id);
+      setVisitHistoryTimeline(res.items || []);
+    } catch {
+      setVisitHistoryTimeline([]);
+    } finally {
+      setLoadingVisitTimeline(false);
+    }
+  };
 
   // Biometrics State (Field Executive 7-day FaceID / Fingerprint)
   const [biometrics, setBiometrics] = useState<BiometricCapabilities>({
@@ -162,7 +210,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       const [tRes, aRes, nRes] = await Promise.all([
         mobileApi.getTasks().catch(() => ({ items: [] })),
         mobileApi.getAnnouncements().catch(() => []),
-        mobileApi.getNotifications().catch(() => ({ items: [] })),
+        mobileApi.getNotifications(true).catch(() => ({ items: [] })),
       ]);
       setLiveTasks(tRes.items || []);
       setLiveNotices(aRes || []);
@@ -180,6 +228,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       fetchUsers();
     } else if (activeModal === 'TASKS' || activeModal === 'NOTIFICATIONS') {
       fetchLiveDirectives();
+    } else if (activeModal === 'VISIT_HISTORY') {
+      loadVisitHistory();
     }
   }, [activeModal]);
 
@@ -352,7 +402,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             activeOpacity={0.75}
           >
             <View style={[styles.menuIconBox, { backgroundColor: '#DCFCE7', marginBottom: 10, marginRight: 0 }]}>
-              <Ionicons name="checkmark-done-circle" size={18} color="#166534" />
+              <Ionicons name="checkmark-circle" size={18} color="#166534" />
             </View>
             <Text style={styles.menuTitle}>Closing & Closed Deals</Text>
             <Text style={styles.menuSubtitle} numberOfLines={2}>Docs checklist & closed deals</Text>
@@ -373,6 +423,35 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           <Text style={styles.menuTitle}>Tasks</Text>
           <Text style={styles.menuSubtitle} numberOfLines={2}>My tasks & assignments</Text>
         </TouchableOpacity>
+
+        <TouchableOpacity
+          style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+          onPress={() => {
+            setSelectedVisitHistory(null);
+            setActiveModal('VISIT_HISTORY');
+          }}
+          activeOpacity={0.75}
+        >
+          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
+            <Ionicons name="calendar-outline" size={18} color="#1D4ED8" />
+          </View>
+          <Text style={styles.menuTitle}>Visit History</Text>
+          <Text style={styles.menuSubtitle} numberOfLines={2}>All past visits & full details</Text>
+        </TouchableOpacity>
+
+        {userRole !== 'field_executive' && (
+          <TouchableOpacity
+            style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+            onPress={() => setActiveModal('FOLLOWUPS')}
+            activeOpacity={0.75}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#ECFDF5', marginBottom: 10, marginRight: 0 }]}>
+              <Ionicons name="call-outline" size={18} color="#059669" />
+            </View>
+            <Text style={styles.menuTitle}>Follow-ups</Text>
+            <Text style={styles.menuSubtitle} numberOfLines={2}>Customer & inventory callbacks</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* ADMINISTRATION Group - Strictly for Admins */}
@@ -768,6 +847,21 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 {/* Tasks & Announcements */}
                 {activeModal === 'TASKS' && (
                   <View style={{ gap: 10 }}>
+                    {liveNotifs.length > 0 && (
+                      <TouchableOpacity
+                        onPress={async () => {
+                          setLiveNotifs([]);
+                          setLiveNotices([]);
+                          await Promise.all([
+                            mobileApi.markAllNotificationsRead().catch(() => {}),
+                            mobileApi.dismissAllAnnouncements().catch(() => {}),
+                          ]);
+                        }}
+                        style={{ alignSelf: 'flex-end', backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Mark all read</Text>
+                      </TouchableOpacity>
+                    )}
                     {loadingDirectives ? (
                       <View style={{ padding: 24, alignItems: 'center' }}>
                         <ActivityIndicator size="small" color="#1D4ED8" />
@@ -803,6 +897,21 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 {/* Notifications */}
                 {activeModal === 'NOTIFICATIONS' && (
                   <View style={{ gap: 8 }}>
+                    {liveNotifs.length > 0 && (
+                      <TouchableOpacity
+                        onPress={async () => {
+                          setLiveNotifs([]);
+                          setLiveNotices([]);
+                          await Promise.all([
+                            mobileApi.markAllNotificationsRead().catch(() => {}),
+                            mobileApi.dismissAllAnnouncements().catch(() => {}),
+                          ]);
+                        }}
+                        style={{ alignSelf: 'flex-end', backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Mark all read</Text>
+                      </TouchableOpacity>
+                    )}
                     {loadingDirectives ? (
                       <View style={{ padding: 24, alignItems: 'center' }}>
                         <ActivityIndicator size="small" color="#1D4ED8" />
@@ -870,6 +979,138 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       </Modal>
       <Modal visible={activeModal === 'ACTIVITY_LOG'} animationType="slide" onRequestClose={() => setActiveModal(null)}>
         <ActivityLogScreen onClose={() => setActiveModal(null)} />
+      </Modal>
+      <Modal visible={activeModal === 'FOLLOWUPS'} animationType="slide" onRequestClose={() => setActiveModal(null)}>
+        <FollowUpsScreen userRole={userRole} onClose={() => setActiveModal(null)} />
+      </Modal>
+      <Modal
+        visible={activeModal === 'VISIT_HISTORY'}
+        animationType="slide"
+        onRequestClose={() => {
+          if (selectedVisitHistory) setSelectedVisitHistory(null);
+          else setActiveModal(null);
+        }}
+      >
+        <View style={{ flex: 1, backgroundColor: '#F8FAFC', paddingTop: Platform.OS === 'android' ? 24 : 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+            <TouchableOpacity
+              onPress={() => {
+                if (selectedVisitHistory) setSelectedVisitHistory(null);
+                else setActiveModal(null);
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+            >
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>
+                {selectedVisitHistory ? (selectedVisitHistory.customer_name || 'Visit Details') : 'Visit History'}
+              </Text>
+            </TouchableOpacity>
+            {!selectedVisitHistory && (
+              <TouchableOpacity onPress={() => loadVisitHistory()} style={{ padding: 6 }}>
+                <Ionicons name="refresh" size={18} color="#1D4ED8" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {selectedVisitHistory ? (
+            <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+              <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>{selectedVisitHistory.customer_name || 'Client'}</Text>
+                  <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>
+                      {String(selectedVisitHistory.status || '').toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  Property: {selectedVisitHistory.property_society || selectedVisitHistory.external_property_label || selectedVisitHistory.property_id}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  Scheduled: {selectedVisitHistory.scheduled_at ? new Date(selectedVisitHistory.scheduled_at).toLocaleString() : '—'}
+                </Text>
+                {selectedVisitHistory.assigned_name && (
+                  <Text style={{ fontSize: 12, color: '#475569' }}>Assigned To: {selectedVisitHistory.assigned_name}</Text>
+                )}
+                {selectedVisitHistory.outcome && (
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#059669' }}>Outcome: {selectedVisitHistory.outcome}</Text>
+                )}
+                {selectedVisitHistory.remarks && (
+                  <Text style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>Notes: {selectedVisitHistory.remarks}</Text>
+                )}
+                {selectedVisitHistory.reschedule_reason && (
+                  <Text style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>Reschedule Reason: {selectedVisitHistory.reschedule_reason}</Text>
+                )}
+              </View>
+
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B', marginTop: 4 }}>VISIT TIMELINE</Text>
+              {loadingVisitTimeline ? (
+                <ActivityIndicator size="small" color="#1D4ED8" style={{ marginTop: 12 }} />
+              ) : visitHistoryTimeline.length === 0 ? (
+                <Text style={{ fontSize: 12, color: '#64748B' }}>No timeline entries recorded for this visit.</Text>
+              ) : (
+                visitHistoryTimeline.map((ev: any, idx: number) => (
+                  <View key={ev.id || idx} style={{ backgroundColor: '#FFFFFF', borderRadius: 10, padding: 10, borderLeftWidth: 3, borderLeftColor: '#1D4ED8', borderWidth: 1, borderColor: '#E2E8F0' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{ev.title || ev.event_type || 'Update'}</Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>{ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}</Text>
+                    </View>
+                    {ev.message || ev.details?.message ? (
+                      <Text style={{ fontSize: 12, color: '#334155', marginTop: 3 }}>{ev.message || ev.details?.message}</Text>
+                    ) : null}
+                    <Text style={{ fontSize: 10, color: '#64748B', marginTop: 3 }}>
+                      By: {ev.actor_name || 'Staff'}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          ) : (
+            <View style={{ flex: 1 }}>
+              <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, backgroundColor: '#F8FAFC' }}
+                  placeholder="Search past visits by client, property, or ID..."
+                  value={visitHistorySearch}
+                  onChangeText={(t) => {
+                    setVisitHistorySearch(t);
+                    loadVisitHistory(t);
+                  }}
+                />
+              </View>
+              {loadingVisitHistory ? (
+                <ActivityIndicator size="large" color="#1D4ED8" style={{ marginTop: 40 }} />
+              ) : (
+                <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
+                  {visitHistoryList.length === 0 ? (
+                    <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 30 }}>No past visits found.</Text>
+                  ) : (
+                    visitHistoryList.map((v: any) => (
+                      <TouchableOpacity
+                        key={v.visit_id || v.id}
+                        style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 4 }}
+                        onPress={() => openVisitHistoryDetail(v)}
+                        activeOpacity={0.8}
+                      >
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#1D4ED8' }}>{v.customer_name || 'Client'}</Text>
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569' }}>{String(v.status || '').toUpperCase()}</Text>
+                        </View>
+                        <Text style={{ fontSize: 12, color: '#334155' }}>
+                          {v.property_society || v.external_property_label || v.property_id}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#64748B' }}>
+                          {v.scheduled_at ? new Date(v.scheduled_at).toLocaleString() : '—'}
+                          {v.outcome ? ` • ${v.outcome}` : ''}
+                        </Text>
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </ScrollView>
+              )}
+            </View>
+          )}
+        </View>
       </Modal>
     </View>
   );

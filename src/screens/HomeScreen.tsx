@@ -15,10 +15,13 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
-import { mobileApi, MobileVisit, MobileFollowUp, MobileTask } from '../services/api';
+import { mobileApi, MobileVisit, MobileFollowUp, MobileTask, onDataMutated } from '../services/api';
 import { CustomerDetailScreen } from './CustomerDetailScreen';
 import { parseUtcDate, formatTime, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder } from '../services/notifications';
+
+const formatLocalDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 interface HomeScreenProps {
   currentUser?: any;
@@ -76,7 +79,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const fetchDashboardData = async () => {
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = formatLocalDate(new Date());
       const [propsRes, enqRes, visitsRes, followupsRes, tasksRes] = await Promise.all([
         mobileApi.getProperties(),
         mobileApi.getEnquiries(),
@@ -93,9 +96,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       setTotalEnquiries(enqRes.total || (enqRes.items || []).length);
 
-      // Keep counts for KPI summary tiles
+      // Keep counts for KPI summary tiles (strictly today's local date)
       const activeVisits = (visitsRes.items || []).filter(
-        (v) => v.status !== 'completed' && v.status !== 'cancelled'
+        (v) =>
+          v.status !== 'completed' &&
+          v.status !== 'cancelled' &&
+          (!v.scheduled_at || formatLocalDate(parseUtcDate(v.scheduled_at)) === todayStr)
       );
       setTodayVisits(activeVisits);
 
@@ -151,15 +157,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
+  const fetchDashboardDataRef = React.useRef(fetchDashboardData);
+  fetchDashboardDataRef.current = fetchDashboardData;
+
   useEffect(() => {
-    fetchDashboardData();
+    fetchDashboardDataRef.current();
+    const unsubMutation = onDataMutated(() => {
+      fetchDashboardDataRef.current();
+    });
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') fetchDashboardData();
+      if (state === 'active') fetchDashboardDataRef.current();
     });
     const timer = setInterval(() => {
-      fetchDashboardData();
+      fetchDashboardDataRef.current();
     }, 15000);
     return () => {
+      unsubMutation();
       sub.remove();
       clearInterval(timer);
     };
@@ -192,9 +205,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, marginBottom: 16 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', letterSpacing: 0.8 }}>MORNING BRIEFING</Text>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563EB' }}>
-              {isFieldSales ? 'Assigned Visits Only' : `${availableProps} Units Live`}
-            </Text>
+            {isFieldSales && (
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563EB' }}>
+                Assigned Visits Only
+              </Text>
+            )}
           </View>
           <Text style={{ fontSize: 13, color: '#0F172A', lineHeight: 19, marginBottom: 14 }}>
             {isFieldSales
@@ -220,7 +235,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Visits</Text>
             </TouchableOpacity>
             {!isFieldSales && (
-              <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => onNavigateTab('Schedule', 'followups')}>
+              <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => onNavigateTab('More', 'FOLLOWUPS')}>
                 <Text style={{ fontSize: 18, fontWeight: '800', color: '#D97706' }}>{followups.length}</Text>
                 <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Callbacks</Text>
               </TouchableOpacity>

@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Platform,
   StatusBar as RNStatusBar,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { mobileApi } from '../services/api';
@@ -31,6 +32,7 @@ const CATEGORIES = [
   { id: 'meetings', label: 'Meetings' },
   { id: 'users', label: 'Users' },
   { id: 'performance', label: 'Performance' },
+  { id: 'admin', label: 'Admin Logs' },
   { id: 'policy', label: '15-Day Policy' },
   { id: 'deletions', label: 'Deletions' },
 ];
@@ -78,6 +80,9 @@ const extractPlainDetails = (item: any): string => {
 
 export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose }) => {
   const [logs, setLogs] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState('');
   const [search, setSearch] = useState('');
@@ -134,15 +139,24 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
         entity_type: selectedEntityId && entityMap[category] ? entityMap[category] : undefined,
         entity_id: selectedEntityId || undefined,
         search: search.trim() || undefined,
-        include_admin: includeAdmin || Boolean(selectedEntityId),
-        limit: 150,
+        include_admin: includeAdmin || category === 'admin' || Boolean(selectedEntityId),
+        page,
+        limit: 25,
       });
       setLogs(res.items || []);
+      setTotalCount(res.total || 0);
+      setTotalPages(res.pages || Math.max(1, Math.ceil((res.total || 0) / 25)));
     } catch {
       setLogs([]);
+      setTotalCount(0);
+      setTotalPages(1);
     } finally {
       setLoading(false);
     }
+  }, [category, search, includeAdmin, selectedEntityId, page]);
+
+  useEffect(() => {
+    setPage(1);
   }, [category, search, includeAdmin, selectedEntityId]);
 
   useEffect(() => {
@@ -563,11 +577,60 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
                     {noteText ? <Text style={styles.noteText}>{noteText}</Text> : null}
                     <View style={[styles.rowBetween, { marginTop: 6 }]}>
                       <Text style={styles.timeText}>{ts ? new Date(ts).toLocaleString() : ''}</Text>
-                      <Text style={styles.drillText}>View Full Story →</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        {item.id && (
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              Alert.alert('Delete Log Entry', 'Permanently delete this activity log entry?', [
+                                { text: 'Cancel', style: 'cancel' },
+                                {
+                                  text: 'Delete',
+                                  style: 'destructive',
+                                  onPress: async () => {
+                                    try {
+                                      await mobileApi.deleteAuditLog(item.id);
+                                      setLogs((prev) => prev.filter((x) => x.id !== item.id));
+                                    } catch (err: any) {
+                                      Alert.alert('Error', err?.message || 'Could not delete log entry');
+                                    }
+                                  },
+                                },
+                              ]);
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Delete</Text>
+                          </TouchableOpacity>
+                        )}
+                        <Text style={styles.drillText}>View Full Story →</Text>
+                      </View>
                     </View>
                   </TouchableOpacity>
                 );
               }}
+              ListFooterComponent={
+                totalCount > 0 ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 4 }}>
+                    <TouchableOpacity
+                      disabled={page <= 1}
+                      onPress={() => setPage((p) => Math.max(1, p - 1))}
+                      style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: page <= 1 ? '#E2E8F0' : '#1D4ED8' }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: page <= 1 ? '#64748B' : '#FFFFFF' }}>Previous</Text>
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
+                      Page {page} of {totalPages} ({totalCount})
+                    </Text>
+                    <TouchableOpacity
+                      disabled={page >= totalPages}
+                      onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: page >= totalPages ? '#E2E8F0' : '#1D4ED8' }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: page >= totalPages ? '#64748B' : '#FFFFFF' }}>Next</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : undefined
+              }
             />
           )}
         </View>

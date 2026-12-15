@@ -294,7 +294,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         setEditCustType((res.customer.customer_type as any) || 'tenant');
       }
     } catch (err: any) {
-      Alert.alert('Load Error', err.message || 'Could not load customer dossier');
+      Alert.alert('Load Error', err.message || 'Could not load customer detail');
     } finally {
       setLoading(false);
     }
@@ -556,7 +556,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </View>
           </View>
           <Text style={styles.headerSubtitle}>
-            ID: #{customer.customer_id} • {(customer.customer_type || 'Tenant').toUpperCase()}
+            {(customer.customer_type || 'Tenant').toUpperCase()}
             {customer.lead_source ? ` • Source: ${customer.lead_source}` : ''}
           </Text>
         </View>
@@ -585,8 +585,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           style={styles.actionAddReqBtn}
           onPress={() => setAddReqModalVisible(true)}
         >
-          <Ionicons name="add-circle" size={16} color="#FFFFFF" />
-          <Text style={styles.actionBtnText} numberOfLines={1}>Requirement</Text>
+          <Text style={styles.actionBtnText} numberOfLines={1}>Add Requirement</Text>
         </TouchableOpacity>
       </View>
 
@@ -739,7 +738,6 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 style={styles.addMiniBtn}
                 onPress={() => setAddReqModalVisible(true)}
               >
-                <Ionicons name="add" size={16} color={themeTokens.colors.primaryDark} />
                 <Text style={styles.addMiniBtnText}>Add Requirement</Text>
               </TouchableOpacity>
             </View>
@@ -761,7 +759,11 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                   <View style={styles.enquiryTopRow}>
                     <Text style={styles.enquiryId}>#{enq.enquiry_id}</Text>
                     <View style={styles.statusBadge}>
-                      <Text style={styles.statusBadgeText}>{(enq.status || 'NEW').toUpperCase()}</Text>
+                      <Text style={styles.statusBadgeText}>
+                        {enq.status === 'meeting_scheduled' && !(enq as any).has_active_meeting
+                          ? 'FOLLOW UP'
+                          : (enq.status || 'NEW').replace('_', ' ').toUpperCase()}
+                      </Text>
                     </View>
                   </View>
 
@@ -806,7 +808,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       }}
                     >
                       <Ionicons name="calendar-outline" size={13} color={themeTokens.colors.primaryDark} />
-                      <Text style={styles.enqScheduleBtnText}>+ Schedule Showing</Text>
+                      <Text style={styles.enqScheduleBtnText}>+ Schedule Visit</Text>
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
@@ -815,7 +817,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
             {/* Customer Contact & Meta Details */}
             <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Customer Contact Dossier</Text>
+              <Text style={styles.infoCardTitle}>Customer Contact Detail</Text>
               <View style={styles.infoRow}>
                 <Text style={styles.infoKey}>Primary Mobile:</Text>
                 <Text style={styles.infoVal}>{customer.primary_phone}</Text>
@@ -1844,7 +1846,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                               : '#4338CA',
                         }}
                       >
-                        {selectedEnquiry.status.replace('_', ' ').toUpperCase()}
+                        {selectedEnquiry.status === 'meeting_scheduled' && !(selectedEnquiry as any).has_active_meeting
+                          ? 'FOLLOW UP'
+                          : selectedEnquiry.status.replace('_', ' ').toUpperCase()}
                       </Text>
                     </View>
                   </View>
@@ -1926,100 +1930,6 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       {selectedEnquiry.created_by_role ? ` (${selectedEnquiry.created_by_role.replace('_', ' ')})` : ''} • {selectedEnquiry.created_at ? formatDateTime(selectedEnquiry.created_at) : 'Earlier'}
                     </Text>
                   </View>
-                </View>
-
-                {/* Executive Action Timeline */}
-                <View style={{ backgroundColor: '#FFFFFF', padding: 12, borderRadius: 8, borderColor: '#E2E8F0', borderWidth: 1 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E293B' }}>EXECUTIVE TIMELINE</Text>
-                    <Text style={{ fontSize: 10, color: '#64748B' }}>{enquiryTimeline.length} events</Text>
-                  </View>
-
-                  {/* Quick Note Input */}
-                  <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
-                    <TextInput
-                      style={{
-                        flex: 1,
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderWidth: 1,
-                        borderColor: '#CBD5E1',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        backgroundColor: '#F8FAFC',
-                      }}
-                      placeholder="Add follow-up note..."
-                      placeholderTextColor="#94A3B8"
-                      value={timelineNote}
-                      onChangeText={setTimelineNote}
-                    />
-                    <TouchableOpacity
-                      style={{
-                        backgroundColor: '#4338CA',
-                        paddingHorizontal: 12,
-                        justifyContent: 'center',
-                        borderRadius: 6,
-                      }}
-                      onPress={handleAddTimelineNote}
-                      disabled={savingTimelineNote || !timelineNote.trim()}
-                    >
-                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
-                        {savingTimelineNote ? '...' : '+ Note'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Timeline Stream */}
-                  {loadingTimeline ? (
-                    <ActivityIndicator size="small" color="#4338CA" style={{ padding: 12 }} />
-                  ) : enquiryTimeline.length === 0 ? (
-                    <Text style={{ fontSize: 11, color: '#94A3B8', textAlign: 'center', padding: 8 }}>
-                      No action timeline logged yet.
-                    </Text>
-                  ) : (
-                    enquiryTimeline.map((item, idx) => {
-                      const itemActorId = String(item.actor_id || item.created_by || item.user_id || item.responsible_user_id || '');
-                      const itemMapped = itemActorId ? userMap[itemActorId] : null;
-                      const displayActor =
-                        (item.actor_name && !item.actor_name.toLowerCase().includes('executive') && !item.actor_name.toLowerCase().includes('staff') && !item.actor_name.match(/^[0-9a-fA-F]{24}$/)) ? item.actor_name
-                        : (itemMapped && !itemMapped.toLowerCase().includes('executive') && !itemMapped.toLowerCase().includes('staff')) ? itemMapped
-                        : (item.executive_name && !item.executive_name.toLowerCase().includes('executive')) ? item.executive_name
-                        : (item.created_by_name && !item.created_by_name.toLowerCase().includes('executive')) ? item.created_by_name
-                        : (Object.values(userMap).find(n => n && !n.toLowerCase().includes('executive') && !n.toLowerCase().includes('staff')))
-                        || 'Staff Member';
-
-                      return (
-                        <View
-                          key={idx}
-                          style={{
-                            padding: 8,
-                            backgroundColor: item.type === 'visit' ? '#F0FDF4' : item.type === 'followup' ? '#FFFBEB' : '#F8FAFC',
-                            borderLeftWidth: 3,
-                            borderLeftColor: item.type === 'visit' ? '#16A34A' : item.type === 'followup' ? '#D97706' : '#4338CA',
-                            borderRadius: 4,
-                            marginBottom: 6,
-                          }}
-                        >
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1E293B' }}>
-                              {item.type === 'visit' ? 'Visit' : item.type === 'followup' ? 'Follow-up' : item.event_type || 'Activity'}
-                            </Text>
-                            <Text style={{ fontSize: 9, color: '#64748B' }}>
-                              {item.created_at || item.scheduled_at
-                                ? formatDateTime(item.created_at || item.scheduled_at)
-                                : ''}
-                            </Text>
-                          </View>
-                          <Text style={{ fontSize: 11, color: '#334155', marginTop: 2 }}>
-                            {item.notes || item.remarks || item.outcome || (item.details ? JSON.stringify(item.details) : '')}
-                          </Text>
-                          <Text style={{ fontSize: 9, color: '#64748B', marginTop: 2 }}>
-                            By: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{displayActor}</Text>
-                          </Text>
-                        </View>
-                      );
-                    })
-                  )}
                 </View>
 
                 {/* Action Suite Buttons */}
@@ -2141,7 +2051,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                               }}
                             >
                               <Ionicons name="calendar-outline" size={13} color="#FFFFFF" />
-                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Schedule Showing</Text>
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Schedule Visit</Text>
                             </TouchableOpacity>
 
                             {matchingEnquiry?.customer_phone && (

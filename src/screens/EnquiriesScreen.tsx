@@ -30,6 +30,7 @@ import {
 import { CustomerDetailScreen } from './CustomerDetailScreen';
 import { DuplicateCheckModal } from '../components/DuplicateCheckModal';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
+import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { formatDateTime } from '../utils/dateUtils';
 
 const safeLocale = (val: any): string => {
@@ -106,13 +107,27 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [abortReason, setAbortReason] = useState('');
   const [savingAbort, setSavingAbort] = useState(false);
 
-  // Sort State
+  // Filter & Sort State (matching InventoryScreen parity)
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const [filterBhkList, setFilterBhkList] = useState<string[]>([]);
+  const [filterPriceRanges, setFilterPriceRanges] = useState<string[]>([]);
+  const [filterTransactions, setFilterTransactions] = useState<string[]>([]);
+  const [filterFurnishings, setFilterFurnishings] = useState<string[]>([]);
+  const [filterPriorities, setFilterPriorities] = useState<string[]>([]);
   const [sortModalVisible, setSortModalVisible] = useState(false);
   const [sortBy, setSortBy] = useState<'newest' | 'name_asc' | 'name_desc' | 'enquiries_desc' | 'oldest'>('newest');
 
   // Add Customer / Enquiry Modal State
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [societyModalVisible, setSocietyModalVisible] = useState(false);
+  const [societySearch, setSocietySearch] = useState('');
+  const [masterLocations, setMasterLocations] = useState<any[]>([]);
+  const [locationModalVisible, setLocationModalVisible] = useState(false);
+  const [locationSearch, setLocationSearch] = useState('');
+  const [preferredLocOther, setPreferredLocOther] = useState('');
+  const [preferredSocietyOther, setPreferredSocietyOther] = useState('');
+  const [selectedConfigurations, setSelectedConfigurations] = useState<string[]>([]);
+  const [selectedFurnishings, setSelectedFurnishings] = useState<string[]>(['Semi-Furnished']);
   const [executivesList, setExecutivesList] = useState<any[]>([]);
   const [assignExecId, setAssignExecId] = useState<string>('');
   const [execSearchQuery, setExecSearchQuery] = useState('');
@@ -122,7 +137,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       mobileApi.getUsers().then((r: any) => {
         const list = (r?.items || r || []).filter((u: any) => ['executive', 'admin'].includes(u.role) && u.account_status === 'active');
         setExecutivesList(list);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [canCreateEnquiry]);
 
@@ -244,14 +259,16 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const fetchDirectoryWithQuery = async (queryText?: string) => {
     try {
       const q = queryText !== undefined ? queryText : searchQuery;
-      const [enqRes, custRes, socRes] = await Promise.all([
+      const [enqRes, custRes, socRes, locRes] = await Promise.all([
         mobileApi.getEnquiries(q.trim() || undefined, undefined, activeChip === 'History' ? false : true),
         mobileApi.getCustomers(q.trim() || undefined),
         mobileApi.getSocieties(),
+        mobileApi.getMasterData('location').catch(() => []),
       ]);
       setEnquiries(enqRes.items || []);
       setCustomers(custRes.items || []);
       setSocieties(socRes);
+      setMasterLocations(Array.isArray(locRes) ? locRes : []);
     } catch {
       // offline fallback
     } finally {
@@ -454,18 +471,32 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         finalEnqNotes = finalEnqNotes ? `${finalEnqNotes} | Target Move-in: ${moveInStr}` : `Target Move-in: ${moveInStr}`;
       }
 
+      const finalLoc = preferredLoc === 'Other' ? preferredLocOther.trim() : preferredLoc.trim();
+      const finalSoc = preferredSocietyId === 'OTHER'
+        ? (preferredSocietyOther.trim() || 'Other')
+        : preferredSocietyName;
+      const finalLookingFor = selectedConfigurations.length > 0
+        ? selectedConfigurations.join(', ')
+        : lookingFor.trim();
+      const finalFurnishing = selectedFurnishings.length > 0
+        ? selectedFurnishings[0]
+        : furnishing;
+
       // Create linked enquiry with full parameters
       const createdEnq = await mobileApi.createEnquiry({
         customer_id: targetCustomerId,
         transaction_type: transactionType,
-        looking_for: lookingFor.trim(),
+        looking_for: finalLookingFor,
+        configurations: selectedConfigurations.length > 0 ? selectedConfigurations : (lookingFor.trim() ? [lookingFor.trim()] : []),
         budget_min: budgetMin ? parseFloat(budgetMin) : 0,
         budget_max: budgetMax ? parseFloat(budgetMax) : 0,
-        preferred_locations: preferredLoc.trim() ? [preferredLoc.trim()] : undefined,
-        preferred_societies: preferredSocietyName ? [preferredSocietyName] : undefined,
+        preferred_locations: finalLoc ? [finalLoc] : undefined,
+        preferred_societies: finalSoc ? [finalSoc] : undefined,
         tenant_type: tenantPreference,
-        furnishing,
+        furnishing: finalFurnishing,
+        furnishing_preferences: selectedFurnishings.length > 0 ? selectedFurnishings : [furnishing],
         move_in_date: expectedMoveInDate || undefined,
+        move_in_by: expectedMoveInDate.trim() || undefined,
         priority: custPriority,
         lead_source: finalLeadSource,
         lead_source_other: leadSource === 'Other' ? {
@@ -479,7 +510,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       if (canCreateEnquiry && assignExecId && createdEnq?.enquiry_id) {
         try {
           await mobileApi.reassignEnquiry(createdEnq.enquiry_id, assignExecId);
-        } catch {}
+        } catch { }
       }
 
       Alert.alert('Success', 'Customer profile and enquiry registered successfully.');
@@ -510,26 +541,81 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     }
   };
 
-  // Group enquiries by customer and sort
-  const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && e.status !== 'aborted' && e.status !== 'deal_closed').length;
+  // Group enquiries by customer and apply multi-select filters + sort
+  const activeFilterCount =
+    filterBhkList.length +
+    filterPriceRanges.length +
+    filterTransactions.length +
+    filterFurnishings.length +
+    filterPriorities.length;
+
+  const CLOSED_STATUSES = ['deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled', 'archived', 'lost'];
+  const isClosedStatus = (st?: string) => CLOSED_STATUSES.includes(String(st || '').toLowerCase());
+
+  const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && !isClosedStatus(e.status)).length;
+  const activeCustomerCount = customers.filter((c) =>
+    enquiries.some((e: any) => e.customer_id === c.customer_id && !isClosedStatus(e.status))
+  ).length;
+
   const groupedCustomers = customers
     .map((c) => {
-      const custEnquiries = enquiries.filter((e: any) => {
-        if (e.customer_id !== c.customer_id) return false;
-        if (activeChip === 'Unclaimed') return !e.claimed_by && !e.assigned_to && e.status !== 'aborted' && e.status !== 'deal_closed';
-        if (activeChip === 'New') return e.status === 'new';
-        if (activeChip === 'Follow-up') return e.status === 'follow_up' || e.status === 'contacted';
-        if (activeChip === 'Visit Scheduled') return e.status === 'visit_scheduled';
-        if (activeChip === 'Hot') return e.priority === 'immediate' || e.priority === 'hot';
-        if (activeChip === 'History') return e.status === 'deal_closed' || e.status === 'aborted' || e.status === 'fulfilled';
+      const custAllEnquiries = enquiries.filter((e: any) => e.customer_id === c.customer_id);
+      const custEnquiries = custAllEnquiries.filter((e: any) => {
+        const closed = isClosedStatus(e.status);
+        if (activeChip === 'History') {
+          if (!closed) return false;
+        } else {
+          // Active & all queue tabs exclude closed/aborted/fulfilled/not_interested enquiries
+          if (closed) return false;
+          if (activeChip === 'Unclaimed' && (e.claimed_by || e.assigned_to)) return false;
+          if (activeChip === 'New' && e.status !== 'new') return false;
+          if (activeChip === 'Follow-up' && !(e.status === 'follow_up' || e.status === 'contacted')) return false;
+          if (activeChip === 'Visit Scheduled' && e.status !== 'visit_scheduled') return false;
+          if (activeChip === 'Hot' && !(e.priority === 'immediate' || e.priority === 'hot')) return false;
+        }
+
+        if (filterBhkList.length > 0) {
+          const lf = (e.looking_for || '').toLowerCase();
+          const cfgs: string[] = Array.isArray(e.configurations) ? e.configurations.map((x: string) => x.toLowerCase()) : [];
+          const matchBhk = filterBhkList.some((b) => lf.includes(b.toLowerCase()) || cfgs.some((cf) => cf.includes(b.toLowerCase())));
+          if (!matchBhk) return false;
+        }
+        if (filterPriceRanges.length > 0) {
+          const bMin = Number(e.budget_min || 0);
+          const bMax = Number(e.budget_max || bMin || 0);
+          const matchPrice = filterPriceRanges.some((pr) => {
+            if (pr === 'under_25k') return bMin < 25000;
+            if (pr === '25k_50k') return bMax >= 25000 && bMin <= 50000;
+            if (pr === '50k_1l') return bMax > 50000 && bMin <= 100000;
+            if (pr === 'above_1l') return bMax > 100000;
+            return true;
+          });
+          if (!matchPrice) return false;
+        }
+        if (filterTransactions.length > 0) {
+          const tt = (e.transaction_type || 'rent').toLowerCase();
+          if (!filterTransactions.includes(tt)) return false;
+        }
+        if (filterFurnishings.length > 0) {
+          const furn = (e.furnishing || '').toLowerCase();
+          const furnPrefs: string[] = Array.isArray(e.furnishing_preferences) ? e.furnishing_preferences.map((x: string) => x.toLowerCase()) : [];
+          const matchFurn = filterFurnishings.some((f) => furn === f.toLowerCase() || furnPrefs.includes(f.toLowerCase()));
+          if (!matchFurn) return false;
+        }
+        if (filterPriorities.length > 0) {
+          const pr = (e.priority || c.priority || 'flexible').toLowerCase();
+          const normPr = (pr === 'hot' || pr === 'immediate') ? 'immediate' : (pr === 'warm' || pr === 'urgent') ? 'urgent' : 'flexible';
+          if (!filterPriorities.includes(normPr)) return false;
+        }
         return true;
       });
       return {
         ...c,
         enquiriesList: custEnquiries,
+        _totalEnquiriesCount: custAllEnquiries.length,
       };
     })
-    .filter((c) => (activeChip !== 'All' ? c.enquiriesList.length > 0 : true));
+    .filter((c) => c.enquiriesList.length > 0);
 
   if (sortBy === 'name_asc') {
     groupedCustomers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -546,60 +632,70 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Stitch Enquiries Header */}
+      {/* Stitch Enquiries Header (Matches Inventory Header Parity) */}
       <View style={styles.searchHeader}>
         <View style={styles.headerTitleRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>Enquiries</Text>
-            <Text style={styles.headerSubtitle}>
-              {enquiries.length} active enquiries
-            </Text>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            {canCreateEnquiry && (
-              <TouchableOpacity
-                style={styles.headerAddBtn}
-                onPress={() => setAddModalVisible(true)}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="add" size={16} color="#FFFFFF" />
-                <Text style={styles.headerAddBtnText}>New Enquiry</Text>
-              </TouchableOpacity>
-            )}
+          {canCreateEnquiry && (
             <TouchableOpacity
-              style={[
-                styles.sortBtn,
-                sortBy !== 'newest' && { backgroundColor: '#EFF6FF', borderColor: '#2563EB', borderWidth: 1 },
-              ]}
-              onPress={() => setSortModalVisible(true)}
-              activeOpacity={0.7}
+              style={styles.headerAddBtn}
+              onPress={() => setAddModalVisible(true)}
+              activeOpacity={0.85}
             >
-              <Ionicons
-                name="swap-vertical"
-                size={18}
-                color={sortBy !== 'newest' ? '#2563EB' : themeTokens.colors.textPrimary}
-              />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Search input with live autocomplete */}
-        <View style={styles.searchInputBox}>
-          <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search enquiry, name, phone, #ENQ, society..."
-            value={searchQuery}
-            onChangeText={handleSearchTextChange}
-            onSubmitEditing={fetchDirectory}
-            placeholderTextColor="#64748B"
-          />
-          {searchLoading && <ActivityIndicator size="small" color="#2563EB" style={{ marginRight: 4 }} />}
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => handleSearchTextChange('')}>
-              <Ionicons name="close-circle" size={16} color="#64748B" />
+              <Text style={styles.headerAddBtnText}>New Enquiry</Text>
             </TouchableOpacity>
           )}
+        </View>
+
+        {/* Search & Filter Row matching Inventory */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={[styles.searchInputBox, { flex: 1 }]}>
+            <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search enquiry, name, phone, #ENQ, society..."
+              value={searchQuery}
+              onChangeText={handleSearchTextChange}
+              onSubmitEditing={fetchDirectory}
+              placeholderTextColor="#64748B"
+            />
+            {searchLoading && <ActivityIndicator size="small" color="#2563EB" style={{ marginRight: 4 }} />}
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => handleSearchTextChange('')}>
+                <Ionicons name="close-circle" size={16} color="#64748B" />
+              </TouchableOpacity>
+            )}
+          </View>
+          <TouchableOpacity
+            style={[
+              styles.sortBtn,
+              activeFilterCount > 0 && { backgroundColor: '#EFF6FF', borderColor: '#2563EB', borderWidth: 1 },
+            ]}
+            onPress={() => setFilterModalVisible(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name="options-outline"
+              size={18}
+              color={activeFilterCount > 0 ? '#2563EB' : themeTokens.colors.textPrimary}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.sortBtn,
+              sortBy !== 'newest' && { backgroundColor: '#EFF6FF', borderColor: '#2563EB', borderWidth: 1 },
+            ]}
+            onPress={() => setSortModalVisible(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name="swap-vertical"
+              size={18}
+              color={sortBy !== 'newest' ? '#2563EB' : themeTokens.colors.textPrimary}
+            />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -665,50 +761,30 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         </View>
       )}
 
-      {/* Filter Chips Bar */}
+      {/* Compact Filter Tabs */}
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
-            { id: 'All', label: `Active (${customers.length})` },
+            { id: 'All', label: `Active (${activeCustomerCount})` },
             { id: 'Unclaimed', label: `Open Pool (${unclaimedCount})` },
             { id: 'New', label: 'New' },
-            { id: 'Follow-up', label: 'Follow-up' },
-            { id: 'Visit Scheduled', label: 'Visit Scheduled' },
-            ...(onOpenMeetings ? [{ id: 'MeetingsTab', label: 'Meetings' }] : []),
-            { id: 'Hot', label: 'Immediate' },
-            { id: 'History', label: 'Closed / History' },
+            { id: 'History', label: 'History' },
           ].map((chip) => (
             <TouchableOpacity
               key={chip.id}
-              style={[styles.filterChip, activeChip === chip.id && styles.filterChipActive]}
-              onPress={() => {
-                if (chip.id === 'MeetingsTab' && onOpenMeetings) {
-                  onOpenMeetings();
-                  return;
-                }
-                setActiveChip(chip.id as any);
-              }}
+              style={[
+                styles.filterChip,
+                { paddingHorizontal: 12, paddingVertical: 6 },
+                activeChip === chip.id && styles.filterChipActive,
+              ]}
+              onPress={() => setActiveChip(chip.id as any)}
             >
-              <Text style={[styles.filterChipText, activeChip === chip.id && styles.filterChipTextActive]}>
+              <Text style={[styles.filterChipText, { fontSize: 12 }, activeChip === chip.id && styles.filterChipTextActive]}>
                 {chip.label}
               </Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
-      </View>
-
-      {/* Urgency Legend (Immediate / Urgent / Flexible) */}
-      <View style={styles.urgencyLegendRow}>
-        <Text style={styles.urgencyLabel}>URGENCY:</Text>
-        <View style={styles.hotPill}>
-          <Text style={styles.hotPillText}>Immediate</Text>
-        </View>
-        <View style={styles.warmPill}>
-          <Text style={styles.warmPillText}>Urgent</Text>
-        </View>
-        <View style={styles.coldPill}>
-          <Text style={styles.coldPillText}>Flexible</Text>
-        </View>
       </View>
 
       {/* Customer Directory List */}
@@ -744,39 +820,43 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   onPress={() => setCustomer360Id(cust.customer_id)}
                   activeOpacity={0.9}
                 >
+                  {/* Top-Left Curved Corner Urgency Badge (hidden in History) */}
+                  {activeChip !== 'History' && (() => {
+                    const livePriority = (cust.enquiriesList?.[0]?.priority || cust.priority || 'flexible').toLowerCase();
+                    const isImm = livePriority === 'immediate' || livePriority === 'hot';
+                    const isUrg = livePriority === 'urgent' || livePriority === 'warm';
+                    return (
+                      <View
+                        style={[
+                          styles.cornerUrgencyBadge,
+                          {
+                            backgroundColor: isImm ? '#FEE2E2' : isUrg ? '#EFF6FF' : '#F1F5F9',
+                            borderRightColor: isImm ? '#FECACA' : isUrg ? '#BFDBFE' : '#E2E8F0',
+                            borderBottomColor: isImm ? '#FECACA' : isUrg ? '#BFDBFE' : '#E2E8F0',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.cornerUrgencyText,
+                            { color: isImm ? '#B91C1C' : isUrg ? '#1D4ED8' : '#475569' },
+                          ]}
+                        >
+                          {isImm ? 'Immediate' : isUrg ? 'Urgent' : 'Flexible'}
+                        </Text>
+                      </View>
+                    );
+                  })()}
+
                   {/* Customer Header */}
-                  <View style={styles.customerHeaderRow}>
+                  <View style={[styles.customerHeaderRow, activeChip !== 'History' && { marginTop: 18 }]}>
                     <View style={styles.avatarCircle}>
                       <Text style={styles.avatarText}>{initials}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={styles.customerName}>{cust.name}</Text>
-                        <View
-                          style={[
-                            styles.hotBadge,
-                            (cust.priority === 'urgent' || cust.priority === 'warm') && { backgroundColor: '#EFF6FF' },
-                            (cust.priority === 'flexible' || cust.priority === 'cold') && { backgroundColor: '#F1F5F9' },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.hotBadgeText,
-                              (cust.priority === 'urgent' || cust.priority === 'warm') && { color: '#1D4ED8' },
-                              (cust.priority === 'flexible' || cust.priority === 'cold') && { color: '#475569' },
-                            ]}
-                          >
-                            {cust.priority === 'immediate' || cust.priority === 'hot'
-                              ? 'Immediate'
-                              : cust.priority === 'urgent' || cust.priority === 'warm'
-                                ? 'Urgent'
-                                : 'Flexible'}
-                          </Text>
-                        </View>
-                      </View>
+                      <Text style={styles.customerName}>{cust.name}</Text>
                       <Text style={styles.custMetaText}>
-                        Cust ID: {cust.customer_id} •{' '}
-                        {cust.customer_type ? cust.customer_type.toUpperCase() : 'TENANT'}
+                        {cust.customer_type ? cust.customer_type.toUpperCase() : 'TENANT'} • {cust.primary_phone}
                       </Text>
                     </View>
                     <TouchableOpacity
@@ -787,31 +867,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </TouchableOpacity>
                   </View>
 
-                  {/* Contact Row */}
-                  <View style={styles.contactRow}>
-                    <Ionicons name="call-outline" size={13} color={themeTokens.colors.primaryDark} style={{ marginRight: 6 }} />
-                    <Text style={styles.phoneText}>
-                      {cust.primary_phone}
-                    </Text>
-                    <View style={styles.whatsappDotRow}>
-                      <View style={styles.whatsappDot} />
-                      <Text style={styles.whatsappText}>WhatsApp Active</Text>
-                    </View>
-                  </View>
-
-                  {/* Active Enquiries Subheader */}
-                  <View style={styles.enquiriesSubheader}>
-                    <Text style={styles.enqCountText}>
-                      ⚡ {cust.enquiriesList.length} {activeChip === 'History' ? 'PAST ENQUIRIES' : 'ACTIVE ENQUIRIES'}
-                    </Text>
-                    <Text style={styles.matchScoreText}>{cust.customer_type ? cust.customer_type.toUpperCase() : 'LEAD'}</Text>
-                  </View>
-
-                  {/* Nested Enquiries Cards */}
+                  {/* Compact Enquiries List */}
                   <View style={styles.nestedEnquiriesContainer}>
                     {cust.enquiriesList.length === 0 ? (
                       <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, fontStyle: 'italic' }}>
-                        No open enquiries currently active.
+                        {activeChip === 'History'
+                          ? 'No requirement logged (Empty / Dummy lead) — tap to view profile'
+                          : 'No open enquiries currently active.'}
                       </Text>
                     ) : (
                       cust.enquiriesList.map((enq) => (
@@ -827,13 +889,19 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                               <Text style={styles.visitScheduledBadgeText}>
                                 {enq.status === 'visit_scheduled'
                                   ? '📅 Visit Scheduled'
-                                  : enq.status === 'deal_closed'
-                                    ? '🤝 Deal Closed'
-                                    : enq.status === 'aborted'
-                                      ? '❌ Aborted'
-                                      : enq.status === 'new'
-                                        ? 'New Enquiry'
-                                        : enq.status.toUpperCase()}
+                                  : (enq.status === 'meeting_scheduled' && (enq as any).has_active_meeting)
+                                    ? '🤝 Meeting Scheduled'
+                                    : enq.status === 'meeting_scheduled'
+                                      ? 'FOLLOW UP'
+                                      : enq.status === 'deal_closed' || enq.status === 'fulfilled'
+                                        ? '🤝 Deal Closed / Fulfilled'
+                                        : enq.status === 'aborted'
+                                          ? '❌ Aborted'
+                                          : enq.status === 'not_interested'
+                                            ? 'Not Interested'
+                                            : enq.status === 'new'
+                                              ? 'New Enquiry'
+                                              : enq.status.replace('_', ' ').toUpperCase()}
                               </Text>
                             </View>
                           </View>
@@ -870,47 +938,25 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     )}
                   </View>
 
-                  {/* Action Buttons Row matching Stitch Image 2 */}
-                  <View style={styles.actionButtonsRow}>
-                    <TouchableOpacity
-                      style={styles.actionPillBtn}
-                      onPress={() => Linking.openURL(`tel:${cust.primary_phone}`).catch(() => {})}
-                    >
-                      <Ionicons name="call-outline" size={13} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
-                      <Text style={styles.actionPillBtnText} numberOfLines={1}>Call</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.actionPillBtn}
-                      onPress={() => Linking.openURL(`https://wa.me/${cust.primary_phone.replace(/\D/g, '')}`).catch(() => {})}
-                    >
-                      <Ionicons name="logo-whatsapp" size={13} color="#25D366" style={{ marginRight: 4 }} />
-                      <Text style={styles.actionPillBtnText} numberOfLines={1}>WhatsApp</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[styles.actionPillBtn, { backgroundColor: themeTokens.colors.primaryDark }]}
-                      onPress={() => setCustomer360Id(cust.customer_id)}
-                    >
-                      <Ionicons name="person-outline" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
-                      <Text style={[styles.actionPillBtnText, { color: '#FFFFFF', fontWeight: '700' }]} numberOfLines={1}>
-                        Details
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* Matches disabled per request
-                    {cust.enquiriesList.length > 0 && (
+                  {/* Hairline Footer matching Inventory Card */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, marginTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                       <TouchableOpacity
-                        style={[styles.actionPillBtn, { backgroundColor: '#EFF6FF' }]}
-                        onPress={() => openMatchesModal(cust.enquiriesList[0])}
+                        onPress={() => Linking.openURL(`tel:${cust.primary_phone}`).catch(() => { })}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
-                        <Ionicons name="business-outline" size={13} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
-                        <Text style={[styles.actionPillBtnText, { color: themeTokens.colors.primaryDark, fontWeight: '700' }]} numberOfLines={1}>
-                          Matches
-                        </Text>
+                        <Ionicons name="call-outline" size={17} color={themeTokens.colors.primaryDark} />
                       </TouchableOpacity>
-                    )}
-                    */}
+                      <TouchableOpacity
+                        onPress={() => Linking.openURL(`https://wa.me/${cust.primary_phone.replace(/\D/g, '')}`).catch(() => { })}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="logo-whatsapp" size={17} color="#25D366" />
+                      </TouchableOpacity>
+                    </View>
+                    <TouchableOpacity onPress={() => setCustomer360Id(cust.customer_id)}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Details →</Text>
+                    </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
               );
@@ -922,664 +968,772 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       {/* Modal 1: Add Customer & Enquiry with 100% Options Parity matching Web Super Admin Console */}
       {addModalVisible && (
         <Modal visible={addModalVisible} animationType="slide" transparent onRequestClose={() => setAddModalVisible(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: '90%' }]}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Register Enquiry</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    Direct lead entry & pipeline assignment
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setAddModalVisible(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={{ flexGrow: 1, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
-                {/* Stitch Image 6 Duplicate Warning Banner */}
-                {duplicateWarning && (
-                  <View style={styles.duplicateBanner}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                      <Ionicons name="copy-outline" size={16} color="#9B1C1C" />
-                      <Text style={styles.duplicateTitle}>DUPLICATE MATCH DETECTED</Text>
-                    </View>
-                    <Text style={styles.duplicateDesc}>
-                      Matched phone ({custPhone}) already exists under profile #{duplicateWarning.customer_id} ({duplicateWarning.name}).
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxHeight: '90%' }]}>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <Text style={styles.modalTitle}>Register Enquiry</Text>
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
+                      Direct lead entry & pipeline assignment
                     </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setAddModalVisible(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
 
-                    <View style={{ gap: 6, marginTop: 8 }}>
-                      <TouchableOpacity
-                        style={[styles.duplicateActionBtn, !forceSeparateProfile && styles.duplicateActionBtnActive]}
-                        onPress={() => setForceSeparateProfile(false)}
-                      >
-                        <Text style={[styles.duplicateActionText, !forceSeparateProfile && styles.duplicateActionTextActive]}>
-                          ✓ Add New Enquiry to Existing Profile ({duplicateWarning.customer_id})
-                        </Text>
-                      </TouchableOpacity>
+                <ScrollView style={{ flexGrow: 1, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+                  {/* Stitch Image 6 Duplicate Warning Banner */}
+                  {duplicateWarning && (
+                    <View style={styles.duplicateBanner}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                        <Ionicons name="copy-outline" size={16} color="#9B1C1C" />
+                        <Text style={styles.duplicateTitle}>DUPLICATE MATCH DETECTED</Text>
+                      </View>
+                      <Text style={styles.duplicateDesc}>
+                        Matched phone ({custPhone}) already exists under profile #{duplicateWarning.customer_id} ({duplicateWarning.name}).
+                      </Text>
 
-                      <TouchableOpacity
-                        style={[styles.duplicateActionBtn, forceSeparateProfile && styles.duplicateActionBtnActive]}
-                        onPress={() => setForceSeparateProfile(true)}
-                      >
-                        <Text style={[styles.duplicateActionText, forceSeparateProfile && styles.duplicateActionTextActive]}>
-                          Create Separate Profile (Requires Reason)
-                        </Text>
-                      </TouchableOpacity>
+                      <View style={{ gap: 6, marginTop: 8 }}>
+                        <TouchableOpacity
+                          style={[styles.duplicateActionBtn, !forceSeparateProfile && styles.duplicateActionBtnActive]}
+                          onPress={() => setForceSeparateProfile(false)}
+                        >
+                          <Text style={[styles.duplicateActionText, !forceSeparateProfile && styles.duplicateActionTextActive]}>
+                            ✓ Add New Enquiry to Existing Profile ({duplicateWarning.customer_id})
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[styles.duplicateActionBtn, forceSeparateProfile && styles.duplicateActionBtnActive]}
+                          onPress={() => setForceSeparateProfile(true)}
+                        >
+                          <Text style={[styles.duplicateActionText, forceSeparateProfile && styles.duplicateActionTextActive]}>
+                            Create Separate Profile (Requires Reason)
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {forceSeparateProfile && (
+                        <TextInput
+                          style={[styles.formInput, { marginTop: 8, borderColor: '#F87171' }]}
+                          placeholder="Mandatory reason for separate profile (e.g. Spouse/Business Partner)"
+                          value={sharedReason}
+                          onChangeText={setSharedReason}
+                          placeholderTextColor="#9CA3AF"
+                        />
+                      )}
                     </View>
+                  )}
 
-                    {forceSeparateProfile && (
+                  {/* SECTION 1: Client Identification */}
+                  <Text style={styles.sectionHeadingText}>1. Contact & Identification</Text>
+
+                  <Text style={styles.formLabel}>Full Name *</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Enter full name"
+                    value={custName}
+                    onChangeText={setCustName}
+                    placeholderTextColor="#9CA3AF"
+                  />
+
+                  <Text style={styles.formLabel}>Primary Phone *</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Enter 10-digit primary phone"
+                    value={custPhone}
+                    onChangeText={setCustPhone}
+                    onBlur={handlePhoneBlur}
+                    keyboardType="phone-pad"
+                    placeholderTextColor="#9CA3AF"
+                  />
+
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Alternate Phone</Text>
                       <TextInput
-                        style={[styles.formInput, { marginTop: 8, borderColor: '#F87171' }]}
-                        placeholder="Mandatory reason for separate profile (e.g. Spouse/Business Partner)"
-                        value={sharedReason}
-                        onChangeText={setSharedReason}
+                        style={styles.formInput}
+                        placeholder="Optional alternate phone"
+                        value={custAltPhone}
+                        onChangeText={setCustAltPhone}
+                        keyboardType="phone-pad"
                         placeholderTextColor="#9CA3AF"
                       />
-                    )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>WhatsApp Phone</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="Optional WhatsApp phone"
+                        value={custWaPhone}
+                        onChangeText={setCustWaPhone}
+                        keyboardType="phone-pad"
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
                   </View>
-                )}
 
-                {/* SECTION 1: Client Identification */}
-                <Text style={styles.sectionHeadingText}>1. Contact & Identification</Text>
-
-                <Text style={styles.formLabel}>Full Name *</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Enter full name"
-                  value={custName}
-                  onChangeText={setCustName}
-                  placeholderTextColor="#9CA3AF"
-                />
-
-                <Text style={styles.formLabel}>Primary Phone *</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Enter 10-digit primary phone"
-                  value={custPhone}
-                  onChangeText={setCustPhone}
-                  onBlur={handlePhoneBlur}
-                  keyboardType="phone-pad"
-                  placeholderTextColor="#9CA3AF"
-                />
-
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>Alternate Phone</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="Optional alternate phone"
-                      value={custAltPhone}
-                      onChangeText={setCustAltPhone}
-                      keyboardType="phone-pad"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>WhatsApp Phone</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="Optional WhatsApp phone"
-                      value={custWaPhone}
-                      onChangeText={setCustWaPhone}
-                      keyboardType="phone-pad"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  </View>
-                </View>
-
-                {/* Client Type Chips */}
-                <Text style={styles.formLabel}>Client Type</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                  {(['tenant', 'buyer', 'agent'] as const).map((t) => (
-                    <TouchableOpacity
-                      key={t}
-                      style={[styles.chipOption, customerType === t && styles.chipOptionActive]}
-                      onPress={() => setCustomerType(t)}
-                    >
-                      <Text style={[styles.chipOptionText, customerType === t && styles.chipOptionTextActive]}>
-                        {t.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                {/* Urgency Selector */}
-                <Text style={styles.formLabel}>Urgency to Onboard</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-                  <TouchableOpacity
-                    style={[styles.priorityPill, custPriority === 'immediate' && styles.priorityPillHotActive]}
-                    onPress={() => setCustPriority('immediate')}
-                  >
-                    <Text style={[styles.priorityPillText, custPriority === 'immediate' && styles.priorityPillTextActive]}>
-                      Immediate
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.priorityPill, custPriority === 'urgent' && styles.priorityPillWarmActive]}
-                    onPress={() => setCustPriority('urgent')}
-                  >
-                    <Text style={[styles.priorityPillText, custPriority === 'urgent' && styles.priorityPillTextActive]}>
-                      Urgent
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.priorityPill, custPriority === 'flexible' && styles.priorityPillColdActive]}
-                    onPress={() => setCustPriority('flexible')}
-                  >
-                    <Text style={[styles.priorityPillText, custPriority === 'flexible' && styles.priorityPillTextActive]}>
-                      Flexible
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Lead Source */}
-                <Text style={styles.formLabel}>Lead Source *</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                  {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
-                    <TouchableOpacity
-                      key={src}
-                      style={[styles.chipOption, leadSource === src && styles.chipOptionActive]}
-                      onPress={() => {
-                        setLeadSource(src);
-                        if (src !== 'Reference') {
-                          setReferralSource('');
-                        }
-                      }}
-                    >
-                      <Text style={[styles.chipOptionText, leadSource === src && styles.chipOptionTextActive]}>
-                        {src}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                {leadSource === 'Reference' && (
-                  <View style={{ marginBottom: 12 }}>
-                    <Text style={styles.formLabel}>Referred By / Reference Details *</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="e.g. Existing Client Rohit, Agent Amit"
-                      value={referralSource}
-                      onChangeText={setReferralSource}
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  </View>
-                )}
-
-                {leadSource === 'Other' && (
-                  <View style={{ marginBottom: 12, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6 }}>
-                    <Text style={styles.formLabel}>Other Source Details *</Text>
-                    <TextInput style={styles.formInput} placeholder="Name *" value={leadSourceOtherName} onChangeText={setLeadSourceOtherName} placeholderTextColor="#9CA3AF" />
-                    <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={leadSourceOtherPhone} onChangeText={setLeadSourceOtherPhone} placeholderTextColor="#9CA3AF" />
-                    <TextInput style={styles.formInput} placeholder="Full Details" value={leadSourceOtherDetails} onChangeText={setLeadSourceOtherDetails} placeholderTextColor="#9CA3AF" />
-                  </View>
-                )}
-
-                {/* SECTION 2: Enquiry Specifications & Budget */}
-                <Text style={[styles.sectionHeadingText, { marginTop: 12 }]}>2. Requirement & Budget</Text>
-
-                <Text style={styles.formLabel}>Transaction Type *</Text>
-                <View style={styles.segmentRow}>
-                  <TouchableOpacity
-                    style={[styles.segmentBtn, transactionType === 'rent' && styles.segmentBtnActive]}
-                    onPress={() => setTransactionType('rent')}
-                  >
-                    <Text style={[styles.segmentBtnText, transactionType === 'rent' && styles.segmentBtnTextActive]}>
-                      For Rent
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.segmentBtn, transactionType === 'sale' && styles.segmentBtnActive]}
-                    onPress={() => setTransactionType('sale')}
-                  >
-                    <Text style={[styles.segmentBtnText, transactionType === 'sale' && styles.segmentBtnTextActive]}>
-                      To Buy
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* BHK / Looking For Chips */}
-                <Text style={styles.formLabel}>Looking For (Configuration) *</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => (
+                  {/* Client Type Chips */}
+                  <Text style={styles.formLabel}>Client Type</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    {(['tenant', 'buyer', 'agent'] as const).map((t) => (
                       <TouchableOpacity
-                        key={bhk}
-                        style={[styles.chipOption, lookingFor === bhk && styles.chipOptionActive]}
-                        onPress={() => setLookingFor(bhk)}
+                        key={t}
+                        style={[styles.chipOption, customerType === t && styles.chipOptionActive]}
+                        onPress={() => setCustomerType(t)}
                       >
-                        <Text style={[styles.chipOptionText, lookingFor === bhk && styles.chipOptionTextActive]}>
-                          {bhk}
+                        <Text style={[styles.chipOptionText, customerType === t && styles.chipOptionTextActive]}>
+                          {t.toUpperCase()}
                         </Text>
                       </TouchableOpacity>
                     ))}
                   </View>
-                </ScrollView>
 
-                <Text style={styles.formLabel}>Furnishing Preference *</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-                  {(['Semi', 'Fully', 'Raw'] as const).map((f) => (
+                  {/* Urgency Selector */}
+                  <Text style={styles.formLabel}>Urgency to Onboard</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                     <TouchableOpacity
-                      key={f}
-                      style={[styles.chipOption, furnishing === f && styles.chipOptionActive]}
-                      onPress={() => setFurnishing(f)}
+                      style={[styles.priorityPill, custPriority === 'immediate' && styles.priorityPillHotActive]}
+                      onPress={() => setCustPriority('immediate')}
                     >
-                      <Text style={[styles.chipOptionText, furnishing === f && styles.chipOptionTextActive]}>{f}</Text>
+                      <Text style={[styles.priorityPillText, custPriority === 'immediate' && styles.priorityPillTextActive]}>
+                        Immediate
+                      </Text>
                     </TouchableOpacity>
-                  ))}
-                </View>
-
-                {/* Preferred Society Selector */}
-                <Text style={styles.formLabel}>Preferred Society (Optional)</Text>
-                <TouchableOpacity
-                  style={styles.dropdownSelectorBtn}
-                  onPress={() => setSocietyModalVisible(true)}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                    <Ionicons name="business-outline" size={16} color="#1D4ED8" />
-                    <Text style={styles.dropdownSelectorText}>
-                      {preferredSocietyName || 'Other'}
-                    </Text>
+                    <TouchableOpacity
+                      style={[styles.priorityPill, custPriority === 'urgent' && styles.priorityPillWarmActive]}
+                      onPress={() => setCustPriority('urgent')}
+                    >
+                      <Text style={[styles.priorityPillText, custPriority === 'urgent' && styles.priorityPillTextActive]}>
+                        Urgent
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.priorityPill, custPriority === 'flexible' && styles.priorityPillColdActive]}
+                      onPress={() => setCustPriority('flexible')}
+                    >
+                      <Text style={[styles.priorityPillText, custPriority === 'flexible' && styles.priorityPillTextActive]}>
+                        Flexible
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                  <Ionicons name="chevron-down" size={16} color="#9CA3AF" />
-                </TouchableOpacity>
 
-                {/* Preferred Location */}
-                {canCreateEnquiry && executivesList.length > 0 && (
-                  <View style={{ marginBottom: 12 }}>
-                    <Text style={styles.formLabel}>Assign Lead To (Admin)</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38 }}>
+                  {/* Lead Source */}
+                  <Text style={styles.formLabel}>Lead Source *</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                    {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
                       <TouchableOpacity
-                        style={[styles.chipOption, !assignExecId && styles.chipOptionActive, { marginRight: 6 }]}
-                        onPress={() => setAssignExecId('')}
+                        key={src}
+                        style={[styles.chipOption, leadSource === src && styles.chipOptionActive]}
+                        onPress={() => {
+                          setLeadSource(src);
+                          if (src !== 'Reference') {
+                            setReferralSource('');
+                          }
+                        }}
                       >
-                        <Text style={[styles.chipOptionText, !assignExecId && styles.chipOptionTextActive]}>Open Pool (Unclaimed)</Text>
+                        <Text style={[styles.chipOptionText, leadSource === src && styles.chipOptionTextActive]}>
+                          {src}
+                        </Text>
                       </TouchableOpacity>
-                      {executivesList.map((ex: any) => {
-                        const eid = String(ex.id || ex._id);
-                        const sel = assignExecId === eid;
+                    ))}
+                  </View>
+
+                  {leadSource === 'Reference' && (
+                    <View style={{ marginBottom: 12 }}>
+                      <Text style={styles.formLabel}>Referred By / Reference Details *</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="e.g. Existing Client Rohit, Agent Amit"
+                        value={referralSource}
+                        onChangeText={setReferralSource}
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
+                  )}
+
+                  {leadSource === 'Other' && (
+                    <View style={{ marginBottom: 12, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6 }}>
+                      <Text style={styles.formLabel}>Other Source Details *</Text>
+                      <TextInput style={styles.formInput} placeholder="Name *" value={leadSourceOtherName} onChangeText={setLeadSourceOtherName} placeholderTextColor="#9CA3AF" />
+                      <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={leadSourceOtherPhone} onChangeText={setLeadSourceOtherPhone} placeholderTextColor="#9CA3AF" />
+                      <TextInput style={styles.formInput} placeholder="Full Details" value={leadSourceOtherDetails} onChangeText={setLeadSourceOtherDetails} placeholderTextColor="#9CA3AF" />
+                    </View>
+                  )}
+
+                  {/* SECTION 2: Enquiry Specifications & Budget */}
+                  <Text style={[styles.sectionHeadingText, { marginTop: 12 }]}>2. Requirement & Budget</Text>
+
+                  <Text style={styles.formLabel}>Transaction Type *</Text>
+                  <View style={styles.segmentRow}>
+                    <TouchableOpacity
+                      style={[styles.segmentBtn, transactionType === 'rent' && styles.segmentBtnActive]}
+                      onPress={() => setTransactionType('rent')}
+                    >
+                      <Text style={[styles.segmentBtnText, transactionType === 'rent' && styles.segmentBtnTextActive]}>
+                        For Rent
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.segmentBtn, transactionType === 'sale' && styles.segmentBtnActive]}
+                      onPress={() => setTransactionType('sale')}
+                    >
+                      <Text style={[styles.segmentBtnText, transactionType === 'sale' && styles.segmentBtnTextActive]}>
+                        To Buy
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* BHK / Looking For Chips (Multi-Select) */}
+                  <Text style={styles.formLabel}>Looking For (Configuration) * (Multi-Select)</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', '4+ BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => {
+                        const sel = selectedConfigurations.includes(bhk);
                         return (
                           <TouchableOpacity
-                            key={eid}
-                            style={[styles.chipOption, sel && styles.chipOptionActive, { marginRight: 6 }]}
-                            onPress={() => setAssignExecId(eid)}
+                            key={bhk}
+                            style={[styles.chipOption, sel && styles.chipOptionActive]}
+                            onPress={() => {
+                              setSelectedConfigurations((prev) => {
+                                const next = prev.includes(bhk) ? prev.filter((x) => x !== bhk) : [...prev, bhk];
+                                setLookingFor(next.join(', '));
+                                return next;
+                              });
+                            }}
                           >
                             <Text style={[styles.chipOptionText, sel && styles.chipOptionTextActive]}>
-                              {ex.full_name || ex.email}
+                              {bhk}
                             </Text>
                           </TouchableOpacity>
                         );
                       })}
-                    </ScrollView>
-                  </View>
-                )}
-                <Text style={styles.formLabel}>Preferred Sector / Area</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="e.g. Sector 62 Gurgaon, Golf Course Ext"
-                  value={preferredLoc}
-                  onChangeText={setPreferredLoc}
-                  placeholderTextColor="#9CA3AF"
-                />
-
-                {/* Budget Range */}
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>Min Budget (₹) *</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="5000"
-                      value={budgetMin}
-                      onChangeText={setBudgetMin}
-                      keyboardType="numeric"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>Max Budget (₹) *</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="70000"
-                      value={budgetMax}
-                      onChangeText={setBudgetMax}
-                      keyboardType="numeric"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  </View>
-                </View>
-
-                {/* Tenant Type (Only for Rent) */}
-                {transactionType === 'rent' && (
-                  <>
-                    <Text style={styles.formLabel}>Tenant Type</Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                      {['Family Only', 'Bachelor', 'Family + Bachelor'].map((pref) => (
-                        <TouchableOpacity
-                          key={pref}
-                          style={[styles.chipOption, tenantPreference === pref && styles.chipOptionActive]}
-                          onPress={() => setTenantPreference(pref)}
-                        >
-                          <Text style={[styles.chipOptionText, tenantPreference === pref && styles.chipOptionTextActive]}>
-                            {pref}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
                     </View>
-                  </>
-                )}
+                  </ScrollView>
 
-                {/* SECTION 3: Notes & Action */}
-                <Text style={[styles.sectionHeadingText, { marginTop: 12 }]}>3. Notes & Additional Info</Text>
+                  <Text style={styles.formLabel}>Furnishing Preference * (Multi-Select)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                    {(['Raw', 'Furnished', 'Semi-Furnished'] as const).map((f) => {
+                      const sel = selectedFurnishings.includes(f);
+                      return (
+                        <TouchableOpacity
+                          key={f}
+                          style={[styles.chipOption, sel && styles.chipOptionActive]}
+                          onPress={() => {
+                            setSelectedFurnishings((prev) => prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f]);
+                            setFurnishing(f === 'Furnished' ? 'Fully' : f === 'Raw' ? 'Raw' : 'Semi');
+                          }}
+                        >
+                          <Text style={[styles.chipOptionText, sel && styles.chipOptionTextActive]}>{f}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
 
-                <View style={{ marginBottom: 10 }}>
-                  <DateTimePickerField
-                    mode="date"
-                    label="Target Move-In Date (Optional)"
-                    value={expectedMoveInDate}
-                    onChangeValue={setExpectedMoveInDate}
-                    placeholder="Select move-in date from calendar..."
-                  />
-                </View>
+                  {/* Preferred Society Selector */}
+                  <Text style={styles.formLabel}>Preferred Society (Optional)</Text>
+                  <TouchableOpacity
+                    style={styles.dropdownSelectorBtn}
+                    onPress={() => { setSocietySearch(''); setSocietyModalVisible(true); }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                      <Ionicons name="business-outline" size={16} color="#1D4ED8" />
+                      <Text style={styles.dropdownSelectorText}>
+                        {preferredSocietyId === 'OTHER' && preferredSocietyOther.trim()
+                          ? `Other: ${preferredSocietyOther.trim()}`
+                          : (preferredSocietyName || 'Select Society')}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-down" size={16} color="#9CA3AF" />
+                  </TouchableOpacity>
+                  {preferredSocietyId === 'OTHER' && (
+                    <TextInput
+                      style={[styles.formInput, { marginTop: 6 }]}
+                      placeholder="Enter custom society name..."
+                      value={preferredSocietyOther}
+                      onChangeText={setPreferredSocietyOther}
+                      placeholderTextColor="#9CA3AF"
+                    />
+                  )}
 
-                <TextInput
-                  style={[styles.formInput, { height: 60 }]}
-                  placeholder="Prefers high floor, corner unit, morning sunlight..."
-                  value={enqNotes}
-                  onChangeText={setEnqNotes}
-                  multiline
-                  placeholderTextColor="#9CA3AF"
-                />
-              </ScrollView>
-
-              <View style={styles.modalFooter}>
-                <TouchableOpacity
-                  style={styles.modalCancelBtn}
-                  onPress={() => setAddModalVisible(false)}
-                >
-                  <Text style={styles.modalCancelBtnText}>Cancel</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.modalSubmitBtn, savingEnq && { opacity: 0.8 }]}
-                  onPress={handleCreateCustomerEnquiry}
-                  disabled={savingEnq}
-                >
-                  {savingEnq ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                      <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-                      <Text style={styles.modalSubmitBtnText} numberOfLines={1}>Register Enquiry</Text>
+                  {/* Preferred Location */}
+                  {canCreateEnquiry && executivesList.length > 0 && (
+                    <View style={{ marginBottom: 12 }}>
+                      <Text style={styles.formLabel}>Assign Lead To (Admin)</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38 }}>
+                        <TouchableOpacity
+                          style={[styles.chipOption, !assignExecId && styles.chipOptionActive, { marginRight: 6 }]}
+                          onPress={() => setAssignExecId('')}
+                        >
+                          <Text style={[styles.chipOptionText, !assignExecId && styles.chipOptionTextActive]}>Open Pool (Unclaimed)</Text>
+                        </TouchableOpacity>
+                        {executivesList.map((ex: any) => {
+                          const eid = String(ex.id || ex._id);
+                          const sel = assignExecId === eid;
+                          return (
+                            <TouchableOpacity
+                              key={eid}
+                              style={[styles.chipOption, sel && styles.chipOptionActive, { marginRight: 6 }]}
+                              onPress={() => setAssignExecId(eid)}
+                            >
+                              <Text style={[styles.chipOptionText, sel && styles.chipOptionTextActive]}>
+                                {ex.full_name || ex.email}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
                     </View>
                   )}
-                </TouchableOpacity>
+                  <Text style={styles.formLabel}>Preferred Sector / Area</Text>
+                  <TouchableOpacity
+                    style={styles.dropdownSelectorBtn}
+                    onPress={() => { setLocationSearch(''); setLocationModalVisible(true); }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                      <Ionicons name="location-outline" size={16} color="#1D4ED8" />
+                      <Text style={styles.dropdownSelectorText}>
+                        {preferredLoc === 'Other' && preferredLocOther.trim()
+                          ? `Other: ${preferredLocOther.trim()}`
+                          : (preferredLoc || 'Select Area / Location')}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-down" size={16} color="#9CA3AF" />
+                  </TouchableOpacity>
+                  {preferredLoc === 'Other' && (
+                    <TextInput
+                      style={[styles.formInput, { marginTop: 6 }]}
+                      placeholder="Enter custom area / sector..."
+                      value={preferredLocOther}
+                      onChangeText={setPreferredLocOther}
+                      placeholderTextColor="#9CA3AF"
+                    />
+                  )}
+
+                  {/* Budget Range */}
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Min Budget (₹) *</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="5000"
+                        value={budgetMin}
+                        onChangeText={setBudgetMin}
+                        keyboardType="numeric"
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Max Budget (₹) *</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="70000"
+                        value={budgetMax}
+                        onChangeText={setBudgetMax}
+                        keyboardType="numeric"
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
+                  </View>
+
+                  {/* Tenant Type (Only for Rent) */}
+                  {transactionType === 'rent' && (
+                    <>
+                      <Text style={styles.formLabel}>Tenant Type</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                        {['Family Only', 'Bachelor', 'Family + Bachelor'].map((pref) => (
+                          <TouchableOpacity
+                            key={pref}
+                            style={[styles.chipOption, tenantPreference === pref && styles.chipOptionActive]}
+                            onPress={() => setTenantPreference(pref)}
+                          >
+                            <Text style={[styles.chipOptionText, tenantPreference === pref && styles.chipOptionTextActive]}>
+                              {pref}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </>
+                  )}
+
+                  {/* Last Move-In Date */}
+                  <Text style={styles.formLabel}>Last Move-In Date (Planning to Move In By)</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="YYYY-MM-DD (e.g. 2026-12-31)"
+                    value={expectedMoveInDate}
+                    onChangeText={setExpectedMoveInDate}
+                    placeholderTextColor="#9CA3AF"
+                  />
+
+                  {/* SECTION 3: Notes & Action */}
+                  <Text style={[styles.sectionHeadingText, { marginTop: 12 }]}>3. Notes & Additional Info</Text>
+
+                  <View style={{ marginBottom: 10 }}>
+                    <DateTimePickerField
+                      mode="date"
+                      label="Target Move-In Date (Optional)"
+                      value={expectedMoveInDate}
+                      onChangeValue={setExpectedMoveInDate}
+                      placeholder="Select move-in date from calendar..."
+                    />
+                  </View>
+
+                  <TextInput
+                    style={[styles.formInput, { height: 60 }]}
+                    placeholder="Prefers high floor, corner unit, morning sunlight..."
+                    value={enqNotes}
+                    onChangeText={setEnqNotes}
+                    multiline
+                    placeholderTextColor="#9CA3AF"
+                  />
+                </ScrollView>
+
+                <View style={styles.modalFooter}>
+                  <TouchableOpacity
+                    style={styles.modalCancelBtn}
+                    onPress={() => setAddModalVisible(false)}
+                  >
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, savingEnq && { opacity: 0.8 }]}
+                    onPress={handleCreateCustomerEnquiry}
+                    disabled={savingEnq}
+                  >
+                    {savingEnq ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                        <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
+                        <Text style={styles.modalSubmitBtnText} numberOfLines={1}>Register Enquiry</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal 2: Society Selector Modal */}
       {societyModalVisible && (
         <Modal visible={societyModalVisible} animationType="fade" transparent onRequestClose={() => setSocietyModalVisible(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: 400 }]}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Select Preferred Society</Text>
-                <TouchableOpacity onPress={() => setSocietyModalVisible(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-              <ScrollView style={{ marginTop: 8 }}>
-                {/* Default Other Society Option */}
-                <TouchableOpacity
-                  style={[
-                    styles.societyListItem,
-                    preferredSocietyId === 'OTHER' && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
-                  ]}
-                  onPress={() => {
-                    setPreferredSocietyId('OTHER');
-                    setPreferredSocietyName('Other');
-                    setSocietyModalVisible(false);
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.societyItemTitle, preferredSocietyId === 'OTHER' && { color: '#1D4ED8', fontWeight: '800' }]}>
-                      Other
-                    </Text>
-                    <Text style={styles.societyItemSub}>Outside Society / Custom Society</Text>
-                  </View>
-                  {preferredSocietyId === 'OTHER' ? (
-                    <Ionicons name="checkmark-circle" size={18} color="#1D4ED8" />
-                  ) : (
-                    <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-                  )}
-                </TouchableOpacity>
-
-                {societies.map((soc) => (
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxHeight: 400 }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Select Preferred Society</Text>
+                  <TouchableOpacity onPress={() => setSocietyModalVisible(false)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  style={[styles.formInput, { marginTop: 8, marginBottom: 4 }]}
+                  placeholder="Search society..."
+                  value={societySearch}
+                  onChangeText={setSocietySearch}
+                  placeholderTextColor="#9CA3AF"
+                />
+                <ScrollView style={{ marginTop: 4 }}>
+                  {/* Default Other Society Option */}
                   <TouchableOpacity
-                    key={soc.id || soc.society_id}
                     style={[
                       styles.societyListItem,
-                      preferredSocietyId === (soc.society_id || soc.id) && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
+                      preferredSocietyId === 'OTHER' && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
                     ]}
                     onPress={() => {
-                      setPreferredSocietyId(soc.society_id || soc.id);
-                      setPreferredSocietyName(soc.name);
+                      setPreferredSocietyId('OTHER');
+                      setPreferredSocietyName('Other');
                       setSocietyModalVisible(false);
                     }}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.societyItemTitle, preferredSocietyId === (soc.society_id || soc.id) && { color: '#1D4ED8', fontWeight: '800' }]}>
-                        {soc.name}
+                      <Text style={[styles.societyItemTitle, preferredSocietyId === 'OTHER' && { color: '#1D4ED8', fontWeight: '800' }]}>
+                        Other
                       </Text>
-                      <Text style={styles.societyItemSub}>#{soc.society_id}</Text>
+                      <Text style={styles.societyItemSub}>Outside Society / Custom Society</Text>
                     </View>
-                    {preferredSocietyId === (soc.society_id || soc.id) ? (
+                    {preferredSocietyId === 'OTHER' ? (
                       <Ionicons name="checkmark-circle" size={18} color="#1D4ED8" />
                     ) : (
                       <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
                     )}
                   </TouchableOpacity>
-                ))}
-              </ScrollView>
+
+                  {societies
+                    .filter((soc) => !societySearch.trim() || (soc.name || '').toLowerCase().includes(societySearch.trim().toLowerCase()))
+                    .map((soc) => (
+                      <TouchableOpacity
+                        key={soc.id || soc.society_id}
+                        style={[
+                          styles.societyListItem,
+                          preferredSocietyId === (soc.society_id || soc.id) && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
+                        ]}
+                        onPress={() => {
+                          setPreferredSocietyId(soc.society_id || soc.id);
+                          setPreferredSocietyName(soc.name);
+                          setSocietyModalVisible(false);
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.societyItemTitle, preferredSocietyId === (soc.society_id || soc.id) && { color: '#1D4ED8', fontWeight: '800' }]}>
+                            {soc.name}
+                          </Text>
+                          <Text style={styles.societyItemSub}>#{soc.society_id}</Text>
+                        </View>
+                        {preferredSocietyId === (soc.society_id || soc.id) ? (
+                          <Ionicons name="checkmark-circle" size={18} color="#1D4ED8" />
+                        ) : (
+                          <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                </ScrollView>
+              </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Modal 2b: Master Data Location Selector Modal */}
+      {locationModalVisible && (
+        <Modal visible={locationModalVisible} animationType="fade" transparent onRequestClose={() => setLocationModalVisible(false)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxHeight: 400 }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Select Preferred Area / Location</Text>
+                  <TouchableOpacity onPress={() => setLocationModalVisible(false)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  style={[styles.formInput, { marginTop: 8, marginBottom: 4 }]}
+                  placeholder="Search area / location..."
+                  value={locationSearch}
+                  onChangeText={setLocationSearch}
+                  placeholderTextColor="#9CA3AF"
+                />
+                <ScrollView style={{ marginTop: 4 }}>
+                  <TouchableOpacity
+                    style={[
+                      styles.societyListItem,
+                      preferredLoc === 'Other' && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
+                    ]}
+                    onPress={() => {
+                      setPreferredLoc('Other');
+                      setLocationModalVisible(false);
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.societyItemTitle, preferredLoc === 'Other' && { color: '#1D4ED8', fontWeight: '800' }]}>
+                        Other (Enter Manually)
+                      </Text>
+                      <Text style={styles.societyItemSub}>Type any custom area or sector</Text>
+                    </View>
+                    <Ionicons name={preferredLoc === 'Other' ? 'checkmark-circle' : 'chevron-forward'} size={18} color={preferredLoc === 'Other' ? '#1D4ED8' : '#9CA3AF'} />
+                  </TouchableOpacity>
+
+                  {masterLocations
+                    .filter((loc: any) => !locationSearch.trim() || String(loc.value || '').toLowerCase().includes(locationSearch.trim().toLowerCase()))
+                    .map((loc: any) => (
+                      <TouchableOpacity
+                        key={loc.id || loc.value}
+                        style={[
+                          styles.societyListItem,
+                          preferredLoc === loc.value && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
+                        ]}
+                        onPress={() => {
+                          setPreferredLoc(loc.value);
+                          setLocationModalVisible(false);
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.societyItemTitle, preferredLoc === loc.value && { color: '#1D4ED8', fontWeight: '800' }]}>
+                            {loc.value}
+                          </Text>
+                        </View>
+                        <Ionicons name={preferredLoc === loc.value ? 'checkmark-circle' : 'chevron-forward'} size={18} color={preferredLoc === loc.value ? '#1D4ED8' : '#9CA3AF'} />
+                      </TouchableOpacity>
+                    ))}
+                </ScrollView>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal 3: Deterministic Matching Bottom Sheet (Stitch Image 4) */}
       {matchesModalVisible && (
         <Modal visible={matchesModalVisible} animationType="slide" transparent onRequestClose={() => setMatchesModalVisible(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Property Matches</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    Deterministic matcher for #{matchingEnquiry?.enquiry_id}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setMatchesModalVisible(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
-              {loadingMatches ? (
-                <View style={{ padding: 30, alignItems: 'center' }}>
-                  <ActivityIndicator size="small" color={themeTokens.colors.primaryDark} />
-                  <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 6 }}>
-                    Computing rule density matches...
-                  </Text>
-                </View>
-              ) : (
-                <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-                  {matchesList.length === 0 ? (
-                    <Text style={{ padding: 20, textAlign: 'center', color: themeTokens.colors.textSecondary }}>
-                      No matching properties currently available in inventory.
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <Text style={styles.modalTitle}>Property Matches</Text>
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
+                      Deterministic matcher for #{matchingEnquiry?.enquiry_id}
                     </Text>
-                  ) : (
-                    matchesList.map((m: any, idx: number) => {
-                      const p = m.property || m;
-                      const propId = p.property_id || m.property_id || `PROP-${idx}`;
-                      const socName = p.society_name || m.society_name || 'Society Scheduled';
-                      const loc = p.location || m.location || 'Service Area';
-                      const bhk = p.bhk || p.property_type || m.bhk || 'Residential Unit';
-                      const expectedAmount = p.expected_amount !== undefined ? p.expected_amount : (m.expected_amount || 0);
-                      const txType = p.transaction_type || m.transaction_type || (matchingEnquiry?.transaction_type || 'rent');
-                      const matchScore = m.match_score !== undefined ? m.match_score : 85;
-                      const matchReasons = m.match_reasons || [];
+                  </View>
+                  <TouchableOpacity onPress={() => setMatchesModalVisible(false)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
 
-                      return (
-                        <View key={propId || idx} style={styles.matchCandidateCard}>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={{ fontSize: 13, fontWeight: '800', color: themeTokens.colors.primaryDark }}>
-                                #{propId}
-                              </Text>
-                              <Text style={{ fontSize: 12, fontWeight: '600', color: '#1E293B' }}>
-                                • {bhk}
-                              </Text>
+                {loadingMatches ? (
+                  <View style={{ padding: 30, alignItems: 'center' }}>
+                    <ActivityIndicator size="small" color={themeTokens.colors.primaryDark} />
+                    <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 6 }}>
+                      Computing rule density matches...
+                    </Text>
+                  </View>
+                ) : (
+                  <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+                    {matchesList.length === 0 ? (
+                      <Text style={{ padding: 20, textAlign: 'center', color: themeTokens.colors.textSecondary }}>
+                        No matching properties currently available in inventory.
+                      </Text>
+                    ) : (
+                      matchesList.map((m: any, idx: number) => {
+                        const p = m.property || m;
+                        const propId = p.property_id || m.property_id || `PROP-${idx}`;
+                        const socName = p.society_name || m.society_name || 'Society Scheduled';
+                        const loc = p.location || m.location || 'Service Area';
+                        const bhk = p.bhk || p.property_type || m.bhk || 'Residential Unit';
+                        const expectedAmount = p.expected_amount !== undefined ? p.expected_amount : (m.expected_amount || 0);
+                        const txType = p.transaction_type || m.transaction_type || (matchingEnquiry?.transaction_type || 'rent');
+                        const matchScore = m.match_score !== undefined ? m.match_score : 85;
+                        const matchReasons = m.match_reasons || [];
+
+                        return (
+                          <View key={propId || idx} style={styles.matchCandidateCard}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Text style={{ fontSize: 13, fontWeight: '800', color: themeTokens.colors.primaryDark }}>
+                                  #{propId}
+                                </Text>
+                                <Text style={{ fontSize: 12, fontWeight: '600', color: '#1E293B' }}>
+                                  • {bhk}
+                                </Text>
+                              </View>
+                              <View style={styles.matchScoreBadge}>
+                                <Text style={styles.matchScoreBadgeText}>{matchScore}% Match</Text>
+                              </View>
                             </View>
-                            <View style={styles.matchScoreBadge}>
-                              <Text style={styles.matchScoreBadgeText}>{matchScore}% Match</Text>
-                            </View>
-                          </View>
 
-                          <Text style={{ fontSize: 14, fontWeight: '800', color: themeTokens.colors.textPrimary, marginTop: 4 }}>
-                            {socName}
-                          </Text>
-                          <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
-                            {loc} • ₹{safeLocale(expectedAmount)}{txType === 'rent' ? '/mo' : ''}
-                          </Text>
+                            <Text style={{ fontSize: 14, fontWeight: '800', color: themeTokens.colors.textPrimary, marginTop: 4 }}>
+                              {socName}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
+                              {loc} • ₹{safeLocale(expectedAmount)}{txType === 'rent' ? '/mo' : ''}
+                            </Text>
 
-                          {/* Match Reasons Tags */}
-                          {matchReasons.length > 0 && (
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
-                              {matchReasons.map((r: string, rIdx: number) => (
-                                <View key={rIdx} style={styles.matchTagPill}>
-                                  <Text style={styles.matchTagText}>✓ {r}</Text>
-                                </View>
-                              ))}
-                            </View>
-                          )}
+                            {/* Match Reasons Tags */}
+                            {matchReasons.length > 0 && (
+                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+                                {matchReasons.map((r: string, rIdx: number) => (
+                                  <View key={rIdx} style={styles.matchTagPill}>
+                                    <Text style={styles.matchTagText}>✓ {r}</Text>
+                                  </View>
+                                ))}
+                              </View>
+                            )}
 
-                          {/* Quick Action Buttons on Each Matched Unit */}
-                          <View style={{ flexDirection: 'row', gap: 6, marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
-                            <TouchableOpacity
-                              style={{
-                                flex: 1,
-                                backgroundColor: '#4338CA',
-                                paddingVertical: 7,
-                                borderRadius: 6,
-                                alignItems: 'center',
-                                flexDirection: 'row',
-                                justifyContent: 'center',
-                                gap: 4,
-                              }}
-                              onPress={async () => {
-                                const enq = matchingEnquiry;
-                                const isInterested = enquiryTimeline.some((ev: any) => {
-                                  const txt = String(ev?.details?.outcome || ev?.outcome || ev?.message || '').toLowerCase();
-                                  return (txt.includes('interested') || txt.includes('meeting')) && !txt.includes('not interested');
-                                });
-                                if (isInterested && enq) {
-                                  try {
-                                    await mobileApi.scheduleMeeting({
-                                      enquiry_id: enq.enquiry_id,
-                                      property_id: propId,
-                                      scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
-                                      notes: `Meeting scheduled from Smart Matches for ${propId}`,
-                                    });
-                                    Alert.alert('Meeting Scheduled', `Meeting scheduled for Enquiry #${enq.enquiry_id} on ${propId}!`);
-                                  } catch (err: any) {
-                                    Alert.alert('Meeting Info', err.message || 'Could not schedule meeting');
-                                  }
-                                  return;
-                                }
-                                setMatchesModalVisible(false);
-                                if (onSelectEnquiry && enq) {
-                                  onSelectEnquiry(enq.enquiry_id, propId);
-                                } else {
-                                  Alert.alert('Schedule Showing', `Showing booked for Enquiry #${enq?.enquiry_id} on Property #${propId}.`);
-                                }
-                              }}
-                            >
-                              <Ionicons name="calendar-outline" size={13} color="#FFFFFF" />
-                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
-                                {enquiryTimeline.some((ev: any) => {
-                                  const txt = String(ev?.details?.outcome || ev?.outcome || ev?.message || '').toLowerCase();
-                                  return (txt.includes('interested') || txt.includes('meeting')) && !txt.includes('not interested');
-                                }) ? 'Schedule Meeting' : 'Schedule Showing'}
-                              </Text>
-                            </TouchableOpacity>
-
-                            {matchingEnquiry?.customer_phone && (
+                            {/* Quick Action Buttons on Each Matched Unit */}
+                            <View style={{ flexDirection: 'row', gap: 6, marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
                               <TouchableOpacity
                                 style={{
-                                  backgroundColor: '#DCFCE7',
-                                  paddingHorizontal: 10,
+                                  flex: 1,
+                                  backgroundColor: '#4338CA',
+                                  paddingVertical: 7,
+                                  borderRadius: 6,
+                                  alignItems: 'center',
+                                  flexDirection: 'row',
+                                  justifyContent: 'center',
+                                  gap: 4,
+                                }}
+                                onPress={() => {
+                                  const enq = matchingEnquiry;
+                                  setMatchesModalVisible(false);
+                                  if (onSelectEnquiry && enq) {
+                                    onSelectEnquiry(enq.enquiry_id, propId);
+                                  } else {
+                                    Alert.alert('Schedule Visit', `Visit booked for Enquiry #${enq?.enquiry_id} on Property #${propId}.`);
+                                  }
+                                }}
+                              >
+                                <Ionicons name="calendar-outline" size={13} color="#FFFFFF" />
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                                  Schedule Visit
+                                </Text>
+                              </TouchableOpacity>
+
+                              {matchingEnquiry?.customer_phone && (
+                                <TouchableOpacity
+                                  style={{
+                                    backgroundColor: '#DCFCE7',
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 7,
+                                    borderRadius: 6,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                  onPress={() => {
+                                    const text = encodeURIComponent(
+                                      `Hello ${matchingEnquiry.customer_name}! We found a matching property for you:\n\n*${socName}* (${bhk})\n📍 ${loc}\n💰 ₹${safeLocale(expectedAmount)}${txType === 'rent' ? '/month' : ''}\nRef ID: ${propId}\n\nWould you like to schedule a showing visit?`
+                                    );
+                                    const cleanPhone = matchingEnquiry.customer_phone.replace(/[^0-9]/g, '');
+                                    Linking.openURL(`https://wa.me/${cleanPhone}?text=${text}`);
+                                  }}
+                                >
+                                  <Ionicons name="logo-whatsapp" size={15} color="#16A34A" />
+                                </TouchableOpacity>
+                              )}
+
+                              <TouchableOpacity
+                                style={{
+                                  backgroundColor: '#ECFDF5',
+                                  paddingHorizontal: 8,
                                   paddingVertical: 7,
                                   borderRadius: 6,
                                   alignItems: 'center',
                                   justifyContent: 'center',
+                                  borderWidth: 1,
+                                  borderColor: '#A7F3D0',
                                 }}
                                 onPress={() => {
-                                  const text = encodeURIComponent(
-                                    `Hello ${matchingEnquiry.customer_name}! We found a matching property for you:\n\n*${socName}* (${bhk})\n📍 ${loc}\n💰 ₹${safeLocale(expectedAmount)}${txType === 'rent' ? '/month' : ''}\nRef ID: ${propId}\n\nWould you like to schedule a showing visit?`
-                                  );
-                                  const cleanPhone = matchingEnquiry.customer_phone.replace(/[^0-9]/g, '');
-                                  Linking.openURL(`https://wa.me/${cleanPhone}?text=${text}`);
+                                  setMatchesModalVisible(false);
+                                  setSelectedEnquiry(matchingEnquiry);
+                                  setDealPropId(propId);
+                                  setDealPrice(String(expectedAmount || ''));
+                                  setCloseDealVisible(true);
                                 }}
                               >
-                                <Ionicons name="logo-whatsapp" size={15} color="#16A34A" />
+                                <Text style={{ color: '#047857', fontSize: 11, fontWeight: '700' }}>Close Deal</Text>
                               </TouchableOpacity>
-                            )}
-
-                            <TouchableOpacity
-                              style={{
-                                backgroundColor: '#ECFDF5',
-                                paddingHorizontal: 8,
-                                paddingVertical: 7,
-                                borderRadius: 6,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                borderWidth: 1,
-                                borderColor: '#A7F3D0',
-                              }}
-                              onPress={() => {
-                                setMatchesModalVisible(false);
-                                setSelectedEnquiry(matchingEnquiry);
-                                setDealPropId(propId);
-                                setDealPrice(String(expectedAmount || ''));
-                                setCloseDealVisible(true);
-                              }}
-                            >
-                              <Text style={{ color: '#047857', fontSize: 11, fontWeight: '700' }}>Close Deal</Text>
-                            </TouchableOpacity>
+                            </View>
                           </View>
-                        </View>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              )}
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                )}
 
-              <TouchableOpacity
-                style={styles.closeModalBtn}
-                onPress={() => setMatchesModalVisible(false)}
-              >
-                <Text style={styles.closeModalBtnText}>Close Matches</Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.closeModalBtn}
+                  onPress={() => setMatchesModalVisible(false)}
+                >
+                  <Text style={styles.closeModalBtnText}>Close Matches</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
@@ -1669,8 +1823,8 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                             selectedEnquiry.status === 'deal_closed'
                               ? '#D1FAE5'
                               : selectedEnquiry.status === 'aborted'
-                              ? '#FEE2E2'
-                              : '#EEF2FF',
+                                ? '#FEE2E2'
+                                : '#EEF2FF',
                         },
                       ]}
                     >
@@ -1682,8 +1836,8 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                             selectedEnquiry.status === 'deal_closed'
                               ? '#047857'
                               : selectedEnquiry.status === 'aborted'
-                              ? '#B91C1C'
-                              : '#4338CA',
+                                ? '#B91C1C'
+                                : '#4338CA',
                         }}
                       >
                         {selectedEnquiry.status.replace('_', ' ').toUpperCase()}
@@ -1744,14 +1898,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   <Text style={{ fontSize: 10, fontWeight: '800', color: '#64748B', letterSpacing: 0.5 }}>CLIENT PREFERENCES & BUDGET</Text>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 12, color: '#64748B' }}>Looking For:</Text>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
-                      {selectedEnquiry.looking_for} ({selectedEnquiry.transaction_type.toUpperCase()}){(selectedEnquiry as any).furnishing ? ` • ${(selectedEnquiry as any).furnishing}` : ''}
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', flexShrink: 1, textAlign: 'right' }}>
+                      {Array.isArray((selectedEnquiry as any).configurations) && (selectedEnquiry as any).configurations.length > 0
+                        ? (selectedEnquiry as any).configurations.join(', ')
+                        : selectedEnquiry.looking_for}{' '}
+                      ({selectedEnquiry.transaction_type.toUpperCase()})
+                      {Array.isArray((selectedEnquiry as any).furnishing_preferences) && (selectedEnquiry as any).furnishing_preferences.length > 0
+                        ? ` • ${(selectedEnquiry as any).furnishing_preferences.join(', ')}`
+                        : ((selectedEnquiry as any).furnishing ? ` • ${(selectedEnquiry as any).furnishing}` : '')}
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={{ fontSize: 12, color: '#64748B' }}>Urgency / Move-in:</Text>
+                    <Text style={{ fontSize: 12, color: '#64748B' }}>Last Move-In Date:</Text>
                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
-                      {(selectedEnquiry.priority || 'urgent').toUpperCase()}{(selectedEnquiry as any).move_in_date ? ` • ${(selectedEnquiry as any).move_in_date}` : ''}
+                      {(selectedEnquiry as any).move_in_by || (selectedEnquiry as any).move_in_date || 'Flexible'}
                     </Text>
                   </View>
                   {(selectedEnquiry as any).lead_source && (
@@ -1793,88 +1953,6 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       <Text style={{ fontSize: 11, color: '#78350F', marginTop: 2 }}>{selectedEnquiry.notes}</Text>
                     </View>
                   ) : null}
-                </View>
-
-                {/* Executive Action Timeline */}
-                <View style={{ backgroundColor: '#FFFFFF', padding: 12, borderRadius: 8, borderColor: '#E2E8F0', borderWidth: 1 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E293B' }}>EXECUTIVE TIMELINE</Text>
-                    <Text style={{ fontSize: 10, color: '#64748B' }}>{enquiryTimeline.length} events</Text>
-                  </View>
-
-                  {/* Quick Note Input */}
-                  <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
-                    <TextInput
-                      style={{
-                        flex: 1,
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderWidth: 1,
-                        borderColor: '#CBD5E1',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        backgroundColor: '#F8FAFC',
-                      }}
-                      placeholder="Add follow-up note..."
-                      placeholderTextColor="#94A3B8"
-                      value={timelineNote}
-                      onChangeText={setTimelineNote}
-                    />
-                    <TouchableOpacity
-                      style={{
-                        backgroundColor: '#4338CA',
-                        paddingHorizontal: 12,
-                        justifyContent: 'center',
-                        borderRadius: 6,
-                      }}
-                      onPress={handleAddTimelineNote}
-                      disabled={savingTimelineNote || !timelineNote.trim()}
-                    >
-                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
-                        {savingTimelineNote ? '...' : '+ Note'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Timeline Stream */}
-                  {loadingTimeline ? (
-                    <ActivityIndicator size="small" color="#4338CA" style={{ padding: 12 }} />
-                  ) : enquiryTimeline.length === 0 ? (
-                    <Text style={{ fontSize: 11, color: '#94A3B8', textAlign: 'center', padding: 8 }}>
-                      No action timeline logged yet.
-                    </Text>
-                  ) : (
-                    enquiryTimeline.map((item, idx) => (
-                      <View
-                        key={idx}
-                        style={{
-                          padding: 8,
-                          backgroundColor: item.type === 'visit' ? '#F0FDF4' : item.type === 'followup' ? '#FFFBEB' : '#F8FAFC',
-                          borderLeftWidth: 3,
-                          borderLeftColor: item.type === 'visit' ? '#16A34A' : item.type === 'followup' ? '#D97706' : '#4338CA',
-                          borderRadius: 4,
-                          marginBottom: 6,
-                        }}
-                      >
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#1E293B' }}>
-                            {item.type === 'visit' ? 'Visit' : item.type === 'followup' ? 'Follow-up' : item.event_type || 'Activity'}
-                          </Text>
-                          <Text style={{ fontSize: 9, color: '#64748B' }}>
-                            {item.created_at || item.scheduled_at
-                              ? formatDateTime(item.created_at || item.scheduled_at)
-                              : ''}
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 11, color: '#334155', marginTop: 2 }}>
-                          {item.notes || item.remarks || item.outcome || (item.details ? JSON.stringify(item.details) : '')}
-                        </Text>
-                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 2 }}>
-                          By: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{item.actor_name || item.executive_name || item.created_by_name || 'System'}</Text>
-                        </Text>
-                      </View>
-                    ))
-                  )}
                 </View>
 
                 {/* Action Suite Buttons */}
@@ -1999,132 +2077,132 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       {/* Modal: Close Deal Prompt */}
       {closeDealVisible && (
         <Modal visible={closeDealVisible} animationType="fade" transparent onRequestClose={() => setCloseDealVisible(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: '85%' }]}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Close Deal for Enquiry</Text>
-                <TouchableOpacity onPress={() => setCloseDealVisible(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-              <ScrollView>
-              <View style={{ gap: 8, paddingVertical: 10 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Property ID * (or OTHER)</Text>
-                <TextInput
-                  style={[styles.formInput, { textTransform: 'uppercase' }]}
-                  placeholder="e.g. PROP0001 or OTHER"
-                  value={dealPropId}
-                  onChangeText={setDealPropId}
-                />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Owner Ask (₹)</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Auto-filled / Owner expected"
-                  keyboardType="numeric"
-                  value={dealOwnerAsk}
-                  onChangeText={setDealOwnerAsk}
-                />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Customer Says (Offer / Notes)</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="What customer offered..."
-                  value={dealCustomerSays}
-                  onChangeText={setDealCustomerSays}
-                />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Final Price (₹)</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="e.g. 25000"
-                  keyboardType="numeric"
-                  value={dealPrice}
-                  onChangeText={setDealPrice}
-                />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Token Amount (₹)</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="e.g. 5000"
-                  keyboardType="numeric"
-                  value={dealTokenAmount}
-                  onChangeText={setDealTokenAmount}
-                />
-                <TouchableOpacity
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
-                  onPress={() => setDealTokenReceived(!dealTokenReceived)}
-                >
-                  <Ionicons name={dealTokenReceived ? 'checkbox' : 'square-outline'} size={18} color="#059669" />
-                  <Text style={{ fontSize: 12, color: '#0F172A' }}>1. Token Payment Received (QR / UPI)</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
-                  onPress={() => setDealTokenReceiptShared(!dealTokenReceiptShared)}
-                >
-                  <Ionicons name={dealTokenReceiptShared ? 'checkbox' : 'square-outline'} size={18} color="#059669" />
-                  <Text style={{ fontSize: 12, color: '#0F172A' }}>2. Token Receipt Shared with Client</Text>
-                </TouchableOpacity>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Final Remarks</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Agreement signed, token received..."
-                  value={dealRemarks}
-                  onChangeText={setDealRemarks}
-                />
-              </View>
-              </ScrollView>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' }}>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setCloseDealVisible(false)}>
-                  <Text style={styles.modalCancelBtnText} numberOfLines={1}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modalSubmitBtn, { backgroundColor: '#059669', flex: 1.5 }]}
-                  onPress={handleConfirmCloseDeal}
-                  disabled={savingDeal}
-                >
-                  <Text style={styles.modalSubmitBtnText} numberOfLines={1}>{savingDeal ? 'Saving...' : 'Confirm Deal'}</Text>
-                </TouchableOpacity>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxHeight: '85%' }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Close Deal for Enquiry</Text>
+                  <TouchableOpacity onPress={() => setCloseDealVisible(false)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <ScrollView>
+                  <View style={{ gap: 8, paddingVertical: 10 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Property ID * (or OTHER)</Text>
+                    <TextInput
+                      style={[styles.formInput, { textTransform: 'uppercase' }]}
+                      placeholder="e.g. PROP0001 or OTHER"
+                      value={dealPropId}
+                      onChangeText={setDealPropId}
+                    />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Owner Ask (₹)</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="Auto-filled / Owner expected"
+                      keyboardType="numeric"
+                      value={dealOwnerAsk}
+                      onChangeText={setDealOwnerAsk}
+                    />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Customer Says (Offer / Notes)</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="What customer offered..."
+                      value={dealCustomerSays}
+                      onChangeText={setDealCustomerSays}
+                    />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Final Price (₹)</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="e.g. 25000"
+                      keyboardType="numeric"
+                      value={dealPrice}
+                      onChangeText={setDealPrice}
+                    />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Token Amount (₹)</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="e.g. 5000"
+                      keyboardType="numeric"
+                      value={dealTokenAmount}
+                      onChangeText={setDealTokenAmount}
+                    />
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
+                      onPress={() => setDealTokenReceived(!dealTokenReceived)}
+                    >
+                      <Ionicons name={dealTokenReceived ? 'checkbox' : 'square-outline'} size={18} color="#059669" />
+                      <Text style={{ fontSize: 12, color: '#0F172A' }}>1. Token Payment Received (QR / UPI)</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
+                      onPress={() => setDealTokenReceiptShared(!dealTokenReceiptShared)}
+                    >
+                      <Ionicons name={dealTokenReceiptShared ? 'checkbox' : 'square-outline'} size={18} color="#059669" />
+                      <Text style={{ fontSize: 12, color: '#0F172A' }}>2. Token Receipt Shared with Client</Text>
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Final Remarks</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="Agreement signed, token received..."
+                      value={dealRemarks}
+                      onChangeText={setDealRemarks}
+                    />
+                  </View>
+                </ScrollView>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setCloseDealVisible(false)}>
+                    <Text style={styles.modalCancelBtnText} numberOfLines={1}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { backgroundColor: '#059669', flex: 1.5 }]}
+                    onPress={handleConfirmCloseDeal}
+                    disabled={savingDeal}
+                  >
+                    <Text style={styles.modalSubmitBtnText} numberOfLines={1}>{savingDeal ? 'Saving...' : 'Confirm Deal'}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Abort Enquiry Prompt */}
       {abortVisible && (
         <Modal visible={abortVisible} animationType="fade" transparent onRequestClose={() => setAbortVisible(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: 300 }]}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Drop Lead / Close Enquiry</Text>
-                <TouchableOpacity onPress={() => setAbortVisible(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-              <View style={{ gap: 8, paddingVertical: 10 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Reason for Dropping *</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Client bought elsewhere / Budget mismatch / Not reachable"
-                  value={abortReason}
-                  onChangeText={setAbortReason}
-                />
-              </View>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' }}>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setAbortVisible(false)}>
-                  <Text style={styles.modalCancelBtnText} numberOfLines={1}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modalSubmitBtn, { backgroundColor: '#DC2626', flex: 1.5 }]}
-                  onPress={handleConfirmAbort}
-                  disabled={savingAbort}
-                >
-                  <Text style={styles.modalSubmitBtnText} numberOfLines={1}>{savingAbort ? 'Dropping...' : 'Confirm Drop'}</Text>
-                </TouchableOpacity>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxHeight: 300 }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Drop Lead / Close Enquiry</Text>
+                  <TouchableOpacity onPress={() => setAbortVisible(false)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <View style={{ gap: 8, paddingVertical: 10 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Reason for Dropping *</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Client bought elsewhere / Budget mismatch / Not reachable"
+                    value={abortReason}
+                    onChangeText={setAbortReason}
+                  />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setAbortVisible(false)}>
+                    <Text style={styles.modalCancelBtnText} numberOfLines={1}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { backgroundColor: '#DC2626', flex: 1.5 }]}
+                    onPress={handleConfirmAbort}
+                    disabled={savingAbort}
+                  >
+                    <Text style={styles.modalSubmitBtnText} numberOfLines={1}>{savingAbort ? 'Dropping...' : 'Confirm Drop'}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
@@ -2144,13 +2222,21 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
                 </TouchableOpacity>
               </View>
-              <ScrollView>
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '800', color: '#1E40AF' }}>AUTO-SELECTED ENQUIRY</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', marginTop: 2 }}>
+                    {selectedEnquiry.customer_name} • #{selectedEnquiry.enquiry_id}
+                  </Text>
+                </View>
                 <Text style={{ fontSize: 12, fontWeight: '700', marginBottom: 6 }}>Schedule Meeting (1 active per customer & property)</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="Property ID (e.g. PROP00001)"
+                <AutocompleteIdInput
+                  label="Target Property"
+                  placeholder="Search property ID, society, or location..."
                   value={meetingPropId}
-                  onChangeText={(t) => setMeetingPropId(t.toUpperCase())}
+                  onChangeId={setMeetingPropId}
+                  entityType="property"
+                  required
                 />
                 <TextInput
                   style={[styles.formInput, { marginTop: 8 }]}
@@ -2285,6 +2371,145 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               </View>
             </View>
           </View>
+        </Modal>
+      )}
+
+      {/* Multi-Select Filter Modal (Matching Inventory Filters) */}
+      {filterModalVisible && (
+        <Modal visible={filterModalVisible} animationType="slide" transparent onRequestClose={() => setFilterModalVisible(false)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { width: '92%', maxHeight: '82%' }]}>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <Text style={styles.modalTitle}>Filter Enquiries</Text>
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
+                      Multi-select BHK, Budget, Transaction, Furnishing & Urgency
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setFilterModalVisible(false)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView showsVerticalScrollIndicator={false} style={{ marginVertical: 8 }}>
+                  <Text style={styles.formLabel}>Property Type / Configuration (Multi-Select)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                    {['1 BHK', '2 BHK', '3 BHK', '4 BHK', 'Villa', 'Commercial'].map((bhk) => {
+                      const active = filterBhkList.includes(bhk);
+                      return (
+                        <TouchableOpacity
+                          key={bhk}
+                          style={[styles.filterChip, active && styles.filterChipActive]}
+                          onPress={() => setFilterBhkList((prev) => (prev.includes(bhk) ? prev.filter((x) => x !== bhk) : [...prev, bhk]))}
+                        >
+                          <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{bhk}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.formLabel}>Budget Range (Multi-Select)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                    {[
+                      { id: 'under_25k', label: '< ₹25,000' },
+                      { id: '25k_50k', label: '₹25k - ₹50k' },
+                      { id: '50k_1l', label: '₹50k - ₹1 Lakh' },
+                      { id: 'above_1l', label: '> ₹1 Lakh' },
+                    ].map((pr) => {
+                      const active = filterPriceRanges.includes(pr.id);
+                      return (
+                        <TouchableOpacity
+                          key={pr.id}
+                          style={[styles.filterChip, active && styles.filterChipActive]}
+                          onPress={() => setFilterPriceRanges((prev) => (prev.includes(pr.id) ? prev.filter((x) => x !== pr.id) : [...prev, pr.id]))}
+                        >
+                          <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{pr.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.formLabel}>Transaction Type (Multi-Select)</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                    {[
+                      { id: 'rent', label: 'For Rent' },
+                      { id: 'sale', label: 'To Buy' },
+                    ].map((tt) => {
+                      const active = filterTransactions.includes(tt.id);
+                      return (
+                        <TouchableOpacity
+                          key={tt.id}
+                          style={[styles.filterChip, active && styles.filterChipActive]}
+                          onPress={() => setFilterTransactions((prev) => (prev.includes(tt.id) ? prev.filter((x) => x !== tt.id) : [...prev, tt.id]))}
+                        >
+                          <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{tt.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.formLabel}>Furnishing (Multi-Select)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                    {['Unfurnished', 'Semi-Furnished', 'Fully Furnished'].map((f) => {
+                      const active = filterFurnishings.includes(f);
+                      return (
+                        <TouchableOpacity
+                          key={f}
+                          style={[styles.filterChip, active && styles.filterChipActive]}
+                          onPress={() => setFilterFurnishings((prev) => (prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f]))}
+                        >
+                          <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{f}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.formLabel}>Urgency / Flexibility (Multi-Select)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                    {[
+                      { id: 'immediate', label: 'Immediate' },
+                      { id: 'urgent', label: 'Urgent' },
+                      { id: 'flexible', label: 'Flexible' },
+                    ].map((p) => {
+                      const active = filterPriorities.includes(p.id);
+                      return (
+                        <TouchableOpacity
+                          key={p.id}
+                          style={[styles.filterChip, active && styles.filterChipActive]}
+                          onPress={() => setFilterPriorities((prev) => (prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]))}
+                        >
+                          <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{p.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                  <TouchableOpacity
+                    style={[styles.modalCancelBtn, { flex: 1 }]}
+                    onPress={() => {
+                      setFilterBhkList([]);
+                      setFilterPriceRanges([]);
+                      setFilterTransactions([]);
+                      setFilterFurnishings([]);
+                      setFilterPriorities([]);
+                      setFilterModalVisible(false);
+                    }}
+                  >
+                    <Text style={styles.modalCancelBtnText}>Reset All</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.5 }]}
+                    onPress={() => setFilterModalVisible(false)}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>Apply Filters</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
         </Modal>
       )}
     </View>
@@ -2458,6 +2683,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
     marginBottom: 12,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  cornerUrgencyBadge: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    borderBottomRightRadius: 16,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+  },
+  cornerUrgencyText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   customerHeaderRow: {
     flexDirection: 'row',

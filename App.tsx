@@ -37,7 +37,7 @@ import {
   setNotificationResponseHandler,
   cleanUpLegacyRemindersAsync,
 } from './src/services/notifications';
-import { mobileApi } from './src/services/api';
+import { mobileApi, onDataMutated } from './src/services/api';
 
 export type TabType = 'Home' | 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'Meetings' | 'More';
 
@@ -82,12 +82,19 @@ export default function App() {
     created_by_name?: string;
   } | null>(null);
   const [dismissedAnnouncementIds, setDismissedAnnouncementIds] = useState<string[]>([]);
+  const dismissedAnnouncementIdsRef = React.useRef<Set<string>>(new Set());
+
+  const [moreInitialModal, setMoreInitialModal] = useState<string | null>(null);
 
   const handleNavigateTab = (tab: TabType, subTab?: string) => {
     const target = (tab === 'Visits' || tab === 'Schedule') ? 'Schedule' : tab;
-    if (tab === 'Visits' || tab === 'Schedule') {
+    if (tab === 'More' && subTab) {
+      setMoreInitialModal(subTab);
+    } else if (tab === 'Visits' || tab === 'Schedule') {
       if (subTab === 'followups' || subTab === 'callbacks') {
-        setVisitsInitialTab('followups');
+        setMoreInitialModal('FOLLOWUPS');
+        setActiveTab('More');
+        return;
       } else if (subTab === 'claim') {
         setVisitsInitialTab('claim');
       } else if (subTab === 'history') {
@@ -170,7 +177,7 @@ export default function App() {
           setTargetVisitId(cleanId);
         }
         if (rawEntity === 'followup' || rawNotifType.includes('followup') || textHint.includes('callback')) {
-          handleNavigateTab('Schedule', 'followups');
+          handleNavigateTab('More', 'FOLLOWUPS');
         } else if (rawNotifType.includes('claim')) {
           handleNavigateTab('Schedule', 'claim');
         } else {
@@ -290,10 +297,6 @@ export default function App() {
 
     const syncNotifications = async () => {
       try {
-        mobileApi.getAnnouncements().then((anns) => {
-          const activeList = (anns || []).filter((a: any) => !dismissedAnnouncementIds.includes(String(a.id)));
-          setPinnedAnnouncement(activeList.length > 0 ? activeList[0] : null);
-        }).catch(() => {});
         const res = await mobileApi.getNotifications(true);
         const unreadItems = res.items || [];
         setUnreadNotifCount(unreadItems.length);
@@ -345,8 +348,14 @@ export default function App() {
     };
 
     syncNotifications();
+    const unsubMutation = onDataMutated(() => {
+      syncNotifications();
+    });
     const interval = setInterval(syncNotifications, 10000);
-    return () => clearInterval(interval);
+    return () => {
+      unsubMutation();
+      clearInterval(interval);
+    };
   }, [isLoggedIn]);
 
   React.useEffect(() => {
@@ -425,6 +434,7 @@ export default function App() {
             targetPropertyId={targetPropertyId || undefined}
             onClearTargetPropertyId={() => setTargetPropertyId(null)}
             onScheduleVisitForProperty={(propId) => {
+              setTargetVisitEnquiryId(null);
               setTargetVisitPropertyId(propId);
               setVisitsInitialTab('today');
               setVisitAction('SCHEDULE_VISIT');
@@ -445,7 +455,7 @@ export default function App() {
             onClearTargetEnquiryId={() => setTargetEnquiryId(null)}
             onSelectEnquiry={(enqId, propId) => {
               setTargetVisitEnquiryId(enqId);
-              if (propId) setTargetVisitPropertyId(propId);
+              setTargetVisitPropertyId(propId || null);
               setVisitsInitialTab('today');
               setVisitAction('SCHEDULE_VISIT');
               setActiveTab('Visits');
@@ -477,6 +487,8 @@ export default function App() {
         return (
           <MoreScreen
             currentUser={currentUser}
+            initialModal={moreInitialModal}
+            onConsumeInitialModal={() => setMoreInitialModal(null)}
             onNavigateTab={handleNavigateTab}
             onLogout={handleLogout}
             onOpenTasks={() => setTasksModalVisible(true)}
@@ -579,42 +591,6 @@ export default function App() {
           </TouchableOpacity>
         </View>
       </View>
-
-      {/* Pinned Super Admin Announcement Banner (stays until user clicks cross) */}
-      {pinnedAnnouncement && !dismissedAnnouncementIds.includes(String(pinnedAnnouncement.id)) && (
-        <View
-          style={{
-            backgroundColor: '#EFF6FF',
-            borderBottomWidth: 1,
-            borderBottomColor: '#BFDBFE',
-            paddingHorizontal: 14,
-            paddingVertical: 9,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <Ionicons name="megaphone" size={16} color="#1D4ED8" />
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E3A8A' }} numberOfLines={1}>
-              {pinnedAnnouncement.title}
-            </Text>
-            <Text style={{ fontSize: 11, color: '#1D4ED8' }} numberOfLines={2}>
-              {pinnedAnnouncement.body}
-            </Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => {
-              const id = String(pinnedAnnouncement.id);
-              setDismissedAnnouncementIds((prev) => [...prev, id]);
-              setPinnedAnnouncement(null);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="close" size={18} color="#1E3A8A" />
-          </TouchableOpacity>
-        </View>
-      )}
 
       {/* Main Content Body */}
       <View style={styles.body}>{renderActiveScreen()}</View>
@@ -774,9 +750,13 @@ export default function App() {
       <NotificationModal
         visible={notifModalVisible}
         onClose={() => setNotifModalVisible(false)}
-        onUpdateUnreadCount={(count) => setUnreadNotifCount(count)}
-        onOpenTasksScreen={() => {
+        onUpdateUnreadCount={(count) => {
+          setUnreadNotifCount(count);
+          if (count === 0) setPinnedAnnouncement(null);
+        }}
+        onOpenTasksScreen={(taskId) => {
           setNotifModalVisible(false);
+          if (taskId) setTargetTaskId(taskId);
           setTasksModalVisible(true);
         }}
         onOpenEnquiries={(enqId) => {

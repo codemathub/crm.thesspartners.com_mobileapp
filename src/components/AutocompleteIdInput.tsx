@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -41,15 +41,34 @@ export const AutocompleteIdInput: React.FC<AutocompleteIdInputProps> = ({
   const [selectedItem, setSelectedItem] = useState<AutocompleteSuggestion | null>(null);
   const debounceRef = useRef<any>(null);
 
-  // Sync internal state if external value changes
+  // Sync internal state if external value changes and auto-resolve label when pre-filled
   useEffect(() => {
     if (value !== inputText) {
       setInputText(value || '');
-      if (!value) {
-        setSelectedItem(null);
-      }
     }
-  }, [value]);
+    if (!value) {
+      setSelectedItem(null);
+      return;
+    }
+    if (value.trim().length >= 3 && (!selectedItem || selectedItem.id !== value)) {
+      let cancelled = false;
+      mobileApi
+        .getSuggestions(value.trim(), entityType, 5)
+        .then((res) => {
+          if (cancelled) return;
+          const exact = (res.suggestions || []).find(
+            (s) => String(s.id).toUpperCase() === value.trim().toUpperCase()
+          );
+          if (exact) {
+            setSelectedItem(exact);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [value, entityType]);
 
   const fetchSuggestions = async (q: string) => {
     setLoading(true);

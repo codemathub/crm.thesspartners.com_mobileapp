@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -401,14 +401,14 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                         style={styles.stepperBtn}
                         onPress={() => setSelectedHour((prev) => (prev <= 1 ? 12 : prev - 1))}
                       >
-                        <Ionicons name="remove" size={16} color="#1D4ED8" />
+                        <Ionicons name="chevron-down" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
                       <Text style={styles.stepperVal}>{selectedHour.toString().padStart(2, '0')}</Text>
                       <TouchableOpacity
                         style={styles.stepperBtn}
                         onPress={() => setSelectedHour((prev) => (prev >= 12 ? 1 : prev + 1))}
                       >
-                        <Ionicons name="add" size={16} color="#1D4ED8" />
+                        <Ionicons name="chevron-up" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -423,14 +423,14 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                         style={styles.stepperBtn}
                         onPress={() => setSelectedMinute((prev) => (prev <= 0 ? 45 : prev - 15))}
                       >
-                        <Ionicons name="remove" size={16} color="#1D4ED8" />
+                        <Ionicons name="chevron-down" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
                       <Text style={styles.stepperVal}>{selectedMinute.toString().padStart(2, '0')}</Text>
                       <TouchableOpacity
                         style={styles.stepperBtn}
                         onPress={() => setSelectedMinute((prev) => (prev >= 45 ? 0 : prev + 15))}
                       >
-                        <Ionicons name="add" size={16} color="#1D4ED8" />
+                        <Ionicons name="chevron-up" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
                     </View>
                   </View>

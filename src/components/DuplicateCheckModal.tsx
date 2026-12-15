@@ -187,7 +187,6 @@ export const DuplicateCheckModal: React.FC<DuplicateCheckModalProps> = ({
                             onAddEnquiryToExisting(cust);
                           }}
                         >
-                          <Ionicons name="add-circle-outline" size={16} color={themeTokens.colors.primaryDark} />
                           <Text style={styles.addEnqBtnText}>Add Enquiry</Text>
                         </TouchableOpacity>
                       </View>

@@ -13,7 +13,7 @@ import {
   Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { mobileApi } from '../services/api';
+import { mobileApi, onDataMutated } from '../services/api';
 import { themeTokens } from '../theme/tokens';
 
 interface DealsPipelineScreenProps {
@@ -74,6 +74,9 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
   const [abortDeal, setAbortDeal] = useState<any | null>(null);
   const [abortReason, setAbortReason] = useState('');
   const [relogEnquiry, setRelogEnquiry] = useState(true);
+  const [editingDeal, setEditingDeal] = useState<any | null>(null);
+  const [editDealAmount, setEditDealAmount] = useState('');
+  const [editDealNotes, setEditDealNotes] = useState('');
 
   const loadDeals = useCallback(async () => {
     setLoading(true);
@@ -89,8 +92,14 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
 
   useEffect(() => {
     loadDeals();
+    const unsubMutation = onDataMutated(() => {
+      loadDeals();
+    });
     const timer = setInterval(loadDeals, 15000);
-    return () => clearInterval(timer);
+    return () => {
+      unsubMutation();
+      clearInterval(timer);
+    };
   }, [loadDeals]);
 
   const openChecklist = (deal: any) => {
@@ -227,31 +236,45 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                     </Text>
                   </View>
                   {(userRole === 'super_admin' || userRole === 'admin') && (
-                    <TouchableOpacity
-                      onPress={() => {
-                        Alert.alert('Delete Deal', `Delete deal ${item.deal_id}?`, [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Delete',
-                            style: 'destructive',
-                            onPress: async () => {
-                              try {
-                                await mobileApi.deleteDeal(item.deal_id);
-                                loadDeals();
-                              } catch (e: any) {
-                                Alert.alert('Error', e?.message || 'Failed to delete');
-                              }
+                    <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setEditingDeal(item);
+                          setEditDealAmount(String(item.final_price ?? item.deal_amount ?? ''));
+                          setEditDealNotes(item.notes || '');
+                        }}
+                      >
+                        <Ionicons name="create-outline" size={16} color="#1D4ED8" />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => {
+                          Alert.alert('Delete Deal', `Delete deal ${item.deal_id}?`, [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Delete',
+                              style: 'destructive',
+                              onPress: async () => {
+                                try {
+                                  await mobileApi.deleteDeal(item.deal_id);
+                                  loadDeals();
+                                } catch (e: any) {
+                                  Alert.alert('Error', e?.message || 'Failed to delete');
+                                }
+                              },
                             },
-                          },
-                        ]);
-                      }}
-                    >
-                      <Ionicons name="trash-outline" size={16} color="#DC2626" />
-                    </TouchableOpacity>
+                          ]);
+                        }}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                      </TouchableOpacity>
+                    </View>
                   )}
                 </View>
               </View>
               <Text style={styles.customerName}>{item.customer_name}</Text>
+              {item.customer_id ? (
+                <Text style={[styles.subText, { color: '#1D4ED8', fontWeight: '700' }]}>Customer ID: {item.customer_id}</Text>
+              ) : null}
               <Text style={styles.subText}>Property: {item.property_id} • {item.property_society || 'External'}</Text>
               <Text style={styles.subText}>Final Price: ₹{Number(item.final_price ?? item.deal_amount ?? 0).toLocaleString()}</Text>
               {item.owner_ask != null && <Text style={styles.subText}>Owner Ask: ₹{Number(item.owner_ask).toLocaleString()}</Text>}
@@ -329,6 +352,53 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
           )}
         />
       )}
+
+      {/* Edit Deal Modal (Admin / Super Admin) */}
+      <Modal visible={!!editingDeal} animationType="fade" transparent onRequestClose={() => setEditingDeal(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, gap: 10 }}>
+            <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>Edit Deal {editingDeal?.deal_id}</Text>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: '#475569' }}>Final Price / Deal Amount (₹)</Text>
+            <TextInput
+              style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13 }}
+              value={editDealAmount}
+              onChangeText={setEditDealAmount}
+              keyboardType="numeric"
+            />
+            <Text style={{ fontSize: 12, fontWeight: '600', color: '#475569' }}>Notes</Text>
+            <TextInput
+              style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13, minHeight: 70, textAlignVertical: 'top' }}
+              value={editDealNotes}
+              onChangeText={setEditDealNotes}
+              multiline
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <TouchableOpacity onPress={() => setEditingDeal(null)} style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#64748B' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
+                onPress={async () => {
+                  if (!editingDeal) return;
+                  try {
+                    await mobileApi.updateDeal(editingDeal.deal_id, {
+                      final_price: editDealAmount ? Number(editDealAmount) : undefined,
+                      deal_amount: editDealAmount ? Number(editDealAmount) : undefined,
+                      notes: editDealNotes.trim(),
+                    });
+                    setEditingDeal(null);
+                    loadDeals();
+                  } catch (e: any) {
+                    Alert.alert('Error', e?.message || 'Could not update deal');
+                  }
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Documentation Checklist Modal */}
       <Modal visible={!!timelineDeal} animationType="slide" onRequestClose={() => setTimelineDeal(null)}>

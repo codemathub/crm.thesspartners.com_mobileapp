@@ -25,6 +25,7 @@ import {
   MobileMasterOption,
   AutocompleteSuggestion,
   validateMobileNumber,
+  onDataMutated,
 } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { PropertyDetailScreen } from './PropertyDetailScreen';
@@ -66,8 +67,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [sortModalVisible, setSortModalVisible] = useState(false);
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
-  const [filterBhk, setFilterBhk] = useState<string>('All');
-  const [filterPriceRange, setFilterPriceRange] = useState<string>('All');
+  const [filterBhkList, setFilterBhkList] = useState<string[]>([]);
+  const [filterPriceRanges, setFilterPriceRanges] = useState<string[]>([]);
+  const [filterFurnishings, setFilterFurnishings] = useState<string[]>([]);
 
   // Add Property Modal State
   const [addModalVisible, setAddModalVisible] = useState(false);
@@ -78,6 +80,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   // Form State
   const [formTransaction, setFormTransaction] = useState<'rent' | 'sale'>('rent');
   const [formPropertyType, setFormPropertyType] = useState('3 BHK');
+  const [formPropertyTypes, setFormPropertyTypes] = useState<string[]>(['3 BHK']);
+  const [formFloor, setFormFloor] = useState('');
   const [formSocietyId, setFormSocietyId] = useState('');
   const [formSocietyName, setFormSocietyName] = useState('');
   const [formLocation, setFormLocation] = useState('');
@@ -95,6 +99,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [formAvailableDate, setFormAvailableDate] = useState('');
   const [formAreaSqft, setFormAreaSqft] = useState('');
   const [formFurnishing, setFormFurnishing] = useState<'Semi' | 'Fully' | 'Raw'>('Semi');
+  const [formFurnishingOptions, setFormFurnishingOptions] = useState<string[]>(['Semi-Furnished']);
   const [formGeneratedVia, setFormGeneratedVia] = useState('Phone Call');
   const [formGeneratedViaOtherName, setFormGeneratedViaOtherName] = useState('');
   const [formGeneratedViaOtherPhone, setFormGeneratedViaOtherPhone] = useState('');
@@ -178,18 +183,28 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       if (statusFilter === 'Rented') items = items.filter((p) => p.status === 'rented');
       if (statusFilter === 'Sold') items = items.filter((p) => p.status === 'sold');
 
-      // Extended filters
-      if (filterBhk !== 'All') {
-        items = items.filter((p) => (p.property_type || '').toLowerCase().includes(filterBhk.toLowerCase()));
+      // Multi-select extended filters
+      if (filterBhkList.length > 0) {
+        items = items.filter((p) =>
+          filterBhkList.some((b) => (p.property_type || '').toLowerCase().includes(b.toLowerCase()))
+        );
       }
-      if (filterPriceRange === 'under_25k') {
-        items = items.filter((p) => (p.expected_amount || 0) < 25000);
-      } else if (filterPriceRange === '25k_50k') {
-        items = items.filter((p) => (p.expected_amount || 0) >= 25000 && (p.expected_amount || 0) <= 50000);
-      } else if (filterPriceRange === '50k_1l') {
-        items = items.filter((p) => (p.expected_amount || 0) > 50000 && (p.expected_amount || 0) <= 100000);
-      } else if (filterPriceRange === 'above_1l') {
-        items = items.filter((p) => (p.expected_amount || 0) > 100000);
+      if (filterPriceRanges.length > 0) {
+        items = items.filter((p) => {
+          const amt = p.expected_amount || 0;
+          return filterPriceRanges.some((pr) => {
+            if (pr === 'under_25k') return amt < 25000;
+            if (pr === '25k_50k') return amt >= 25000 && amt <= 50000;
+            if (pr === '50k_1l') return amt > 50000 && amt <= 100000;
+            if (pr === 'above_1l') return amt > 100000;
+            return true;
+          });
+        });
+      }
+      if (filterFurnishings.length > 0) {
+        items = items.filter((p) =>
+          filterFurnishings.some((f) => ((p as any).furnishing || '').toLowerCase() === f.toLowerCase())
+        );
       }
 
       // Sort (keep 15-Day Policy / Top Priority at top by default for Admin)
@@ -244,20 +259,27 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   useEffect(() => {
     fetchProperties();
     fetchDropdowns();
-  }, [statusFilter, filterBhk, filterPriceRange, sortBy]);
+  }, [statusFilter, filterBhkList, filterPriceRanges, filterFurnishings, sortBy]);
+
+  const fetchPropertiesRef = React.useRef(fetchProperties);
+  fetchPropertiesRef.current = fetchProperties;
 
   useEffect(() => {
+    const unsubMutation = onDataMutated(() => {
+      fetchPropertiesRef.current();
+    });
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') fetchProperties();
+      if (state === 'active') fetchPropertiesRef.current();
     });
     const timer = setInterval(() => {
-      fetchProperties();
+      fetchPropertiesRef.current();
     }, 15000);
     return () => {
+      unsubMutation();
       sub.remove();
       clearInterval(timer);
     };
-  }, [statusFilter, filterBhk, filterPriceRange, sortBy]);
+  }, [statusFilter, filterBhkList, filterPriceRanges, filterFurnishings, sortBy]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -348,6 +370,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       const payload: any = {
         transaction_type: formTransaction,
         property_type: formPropertyType,
+        floor: formFloor.trim() || undefined,
         society_id: formSocietyId || (societies[0]?.society_id || 'SOC0001'),
         location: formLocation,
         expected_amount: parseFloat(cleanPrice),
@@ -357,7 +380,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         owner_phone: cleanOwnerPhone,
         tenant_type: formTenantType,
         area_sqft: formAreaSqft ? parseFloat(formAreaSqft) : undefined,
-        furnishing: formFurnishing,
+        furnishing: formFurnishingOptions[0] || formFurnishing,
+        furnishing_options: formFurnishingOptions.length > 0 ? formFurnishingOptions : [formFurnishing],
         generated_via: formGeneratedVia,
         generated_via_other: formGeneratedVia === 'Other' ? {
           name: formGeneratedViaOtherName.trim() || undefined,
@@ -440,9 +464,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         <View style={styles.headerTopRow}>
           <View>
             <Text style={styles.headerTitle}>Inventory</Text>
-            <Text style={styles.headerSub}>
-              {properties.length} Properties · {pipelineStr}
-            </Text>
           </View>
           {canModifyInventory && (
             <TouchableOpacity
@@ -450,7 +471,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               onPress={() => setAddModalVisible(true)}
               activeOpacity={0.85}
             >
-              <Ionicons name="add" size={16} color="#FFFFFF" />
               <Text style={styles.headerAddBtnText}>Add Property</Text>
             </TouchableOpacity>
           )}
@@ -476,13 +496,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             )}
           </View>
           <TouchableOpacity
-            style={[styles.iconBtn, (filterBhk !== 'All' || filterPriceRange !== 'All') && { backgroundColor: '#EFF6FF', borderColor: '#2563EB' }]}
+            style={[styles.iconBtn, (filterBhkList.length > 0 || filterPriceRanges.length > 0 || filterFurnishings.length > 0) && { backgroundColor: '#EFF6FF', borderColor: '#2563EB' }]}
             onPress={() => setFilterModalVisible(true)}
           >
             <Ionicons
               name="options-outline"
               size={18}
-              color={filterBhk !== 'All' || filterPriceRange !== 'All' ? '#2563EB' : '#020912'}
+              color={(filterBhkList.length > 0 || filterPriceRanges.length > 0 || filterFurnishings.length > 0) ? '#2563EB' : '#020912'}
             />
           </TouchableOpacity>
           <TouchableOpacity
@@ -731,7 +751,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       >
                         <Ionicons name="share-social-outline" size={17} color="#64748B" />
                       </TouchableOpacity>
-                      <Text style={styles.dossierLinkText}>Dossier →</Text>
+                      <Text style={styles.dossierLinkText}>Details →</Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -741,7 +761,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         </ScrollView>
       )}
 
-      {/* Full-Screen Property Detail Dossier */}
+      {/* Full-Screen Property Detail */}
       {detailProperty && (
         <Modal
           visible={Boolean(detailProperty)}
@@ -815,28 +835,31 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Configuration / BHK Chips */}
+                {/* Configuration / BHK Chips (Single Unit) */}
                 <Text style={styles.formLabel}>Property Type / Configuration *</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                  {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => (
-                    <TouchableOpacity
-                      key={bhk}
-                      style={[
-                        styles.chipOption,
-                        formPropertyType === bhk && styles.chipOptionActive,
-                      ]}
-                      onPress={() => setFormPropertyType(bhk)}
-                    >
-                      <Text
+                  {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '3 BHK + Study/Store', '4 BHK', '4+ BHK', 'Villa', 'Studio', 'Commercial Space'].map((bhk) => {
+                    const selected = formPropertyType === bhk;
+                    return (
+                      <TouchableOpacity
+                        key={bhk}
                         style={[
-                          styles.chipOptionText,
-                          formPropertyType === bhk && styles.chipOptionTextActive,
+                          styles.chipOption,
+                          selected && styles.chipOptionActive,
                         ]}
+                        onPress={() => setFormPropertyType(bhk)}
                       >
-                        {bhk}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Text
+                          style={[
+                            styles.chipOptionText,
+                            selected && styles.chipOptionTextActive,
+                          ]}
+                        >
+                          {bhk}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
                 {/* Society Selector matching Web */}
@@ -954,7 +977,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     style={styles.addChargeSmallBtn}
                     onPress={() => setShowAddChargeModal(true)}
                   >
-                    <Ionicons name="add" size={14} color="#1D4ED8" />
                     <Text style={styles.addChargeSmallBtnText}>Add Charge</Text>
                   </TouchableOpacity>
                 </View>
@@ -1073,6 +1095,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   placeholderTextColor="#9CA3AF"
                 />
 
+                <Text style={styles.formLabel}>Floor</Text>
+                <TextInput
+                  style={styles.formInput}
+                  placeholder="e.g. 4th Floor, Ground, Top"
+                  value={formFloor}
+                  onChangeText={setFormFloor}
+                  placeholderTextColor="#9CA3AF"
+                />
+
                 <Text style={styles.formLabel}>Built-up Area (Sq.ft)</Text>
                 <TextInput
                   style={styles.formInput}
@@ -1083,17 +1114,25 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   placeholderTextColor="#9CA3AF"
                 />
 
-                <Text style={styles.formLabel}>Furnishing *</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-                  {(['Semi', 'Fully', 'Raw'] as const).map((f) => (
-                    <TouchableOpacity
-                      key={f}
-                      style={[styles.chipOption, formFurnishing === f && styles.chipOptionActive]}
-                      onPress={() => setFormFurnishing(f)}
-                    >
-                      <Text style={[styles.chipOptionText, formFurnishing === f && styles.chipOptionTextActive]}>{f}</Text>
-                    </TouchableOpacity>
-                  ))}
+                <Text style={styles.formLabel}>Furnishing * (Multi-Select)</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                  {(['Raw', 'Furnished', 'Semi-Furnished'] as const).map((f) => {
+                    const selected = formFurnishingOptions.includes(f);
+                    return (
+                      <TouchableOpacity
+                        key={f}
+                        style={[styles.chipOption, selected && styles.chipOptionActive]}
+                        onPress={() => {
+                          setFormFurnishingOptions((prev) => {
+                            const next = prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f];
+                            return next;
+                          });
+                        }}
+                      >
+                        <Text style={[styles.chipOptionText, selected && styles.chipOptionTextActive]}>{f}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
                 <Text style={styles.formLabel}>Generated Via (Lead Source)</Text>
@@ -1312,61 +1351,69 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false} style={{ marginVertical: 8 }}>
-                {/* 1. BHK / Property Type */}
-                <Text style={styles.formLabel}>Property Type / Configuration</Text>
+                {/* 1. BHK / Property Type (Multi-Select) */}
+                <Text style={styles.formLabel}>Property Type / Configuration (Multi-Select)</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                  {['All', '1 BHK', '2 BHK', '3 BHK', '4 BHK', 'Villa', 'Commercial'].map((bhk) => (
-                    <TouchableOpacity
-                      key={bhk}
-                      style={[
-                        styles.filterModalChip,
-                        filterBhk === bhk && styles.filterModalChipActive,
-                      ]}
-                      onPress={() => setFilterBhk(bhk)}
-                    >
-                      <Text
-                        style={[
-                          styles.filterModalChipText,
-                          filterBhk === bhk && styles.filterModalChipTextActive,
-                        ]}
+                  {['1 BHK', '2 BHK', '3 BHK', '4 BHK', 'Villa', 'Commercial'].map((bhk) => {
+                    const active = filterBhkList.includes(bhk);
+                    return (
+                      <TouchableOpacity
+                        key={bhk}
+                        style={[styles.filterModalChip, active && styles.filterModalChipActive]}
+                        onPress={() =>
+                          setFilterBhkList((prev) => (prev.includes(bhk) ? prev.filter((x) => x !== bhk) : [...prev, bhk]))
+                        }
                       >
-                        {bhk}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Text style={[styles.filterModalChipText, active && styles.filterModalChipTextActive]}>{bhk}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
-                {/* 2. Budget / Expected Price Range */}
-                <Text style={styles.formLabel}>Budget / Price Range</Text>
+                {/* 2. Budget / Expected Price Range (Multi-Select) */}
+                <Text style={styles.formLabel}>Budget / Price Range (Multi-Select)</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                   {[
-                    { id: 'All', label: 'All Budgets' },
                     { id: 'under_25k', label: '< ₹25,000' },
                     { id: '25k_50k', label: '₹25k - ₹50k' },
                     { id: '50k_1l', label: '₹50k - ₹1 Lakh' },
                     { id: 'above_1l', label: '> ₹1 Lakh' },
-                  ].map((pr) => (
-                    <TouchableOpacity
-                      key={pr.id}
-                      style={[
-                        styles.filterModalChip,
-                        filterPriceRange === pr.id && styles.filterModalChipActive,
-                      ]}
-                      onPress={() => setFilterPriceRange(pr.id)}
-                    >
-                      <Text
-                        style={[
-                          styles.filterModalChipText,
-                          filterPriceRange === pr.id && styles.filterModalChipTextActive,
-                        ]}
+                  ].map((pr) => {
+                    const active = filterPriceRanges.includes(pr.id);
+                    return (
+                      <TouchableOpacity
+                        key={pr.id}
+                        style={[styles.filterModalChip, active && styles.filterModalChipActive]}
+                        onPress={() =>
+                          setFilterPriceRanges((prev) => (prev.includes(pr.id) ? prev.filter((x) => x !== pr.id) : [...prev, pr.id]))
+                        }
                       >
-                        {pr.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Text style={[styles.filterModalChipText, active && styles.filterModalChipTextActive]}>{pr.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
-                {/* 3. Transaction Type */}
+                {/* 3. Furnishing (Multi-Select) */}
+                <Text style={styles.formLabel}>Furnishing (Multi-Select)</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                  {['Unfurnished', 'Semi-Furnished', 'Fully Furnished'].map((f) => {
+                    const active = filterFurnishings.includes(f);
+                    return (
+                      <TouchableOpacity
+                        key={f}
+                        style={[styles.filterModalChip, active && styles.filterModalChipActive]}
+                        onPress={() =>
+                          setFilterFurnishings((prev) => (prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f]))
+                        }
+                      >
+                        <Text style={[styles.filterModalChipText, active && styles.filterModalChipTextActive]}>{f}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* 4. Transaction Type */}
                 <Text style={styles.formLabel}>Transaction Type</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
                   {['All', 'Rent', 'Sale'].map((tt) => (
@@ -1395,8 +1442,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 <TouchableOpacity
                   style={[styles.modalCancelBtn, { flex: 1 }]}
                   onPress={() => {
-                    setFilterBhk('All');
-                    setFilterPriceRange('All');
+                    setFilterBhkList([]);
+                    setFilterPriceRanges([]);
+                    setFilterFurnishings([]);
                     setStatusFilter('All');
                     setFilterModalVisible(false);
                   }}
