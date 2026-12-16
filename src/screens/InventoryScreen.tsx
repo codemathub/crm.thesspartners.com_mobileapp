@@ -17,6 +17,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
+import { showToast } from '../utils/toast';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { ToastHost } from '../components/ToastHost';
 import { EmptyState } from '../components/ui/EmptyState';
 import {
   mobileApi,
@@ -30,6 +33,8 @@ import {
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { PropertyDetailScreen } from './PropertyDetailScreen';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
+import { FadeSlideIn } from '../components/FadeSlideIn';
+import { useLockRootTabSwipe } from '../utils/useTabSwipe';
 
 interface InventoryScreenProps {
   onAddProperty?: () => void;
@@ -50,7 +55,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   onScheduleVisitForProperty,
   userRole,
 }) => {
-  const canModifyInventory = !['executive', 'field_executive'].includes((userRole || '').toLowerCase());
+  const canModifyInventory = ['super_admin', 'admin'].includes((userRole || '').toLowerCase());
   const [properties, setProperties] = useState<MobileProperty[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -119,13 +124,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   // Detail Modal State
   const [detailProperty, setDetailProperty] = useState<MobileProperty | null>(null);
+  useLockRootTabSwipe(
+    Boolean(detailProperty) || addModalVisible || societyModalVisible || showAddChargeModal || filterModalVisible || sortModalVisible
+  );
 
   useEffect(() => {
-    if (initialAction === 'new' || initialAction === 'ADD_PROPERTY') {
+    if ((initialAction === 'new' || initialAction === 'ADD_PROPERTY') && canModifyInventory) {
       setAddModalVisible(true);
-      if (onActionHandled) onActionHandled();
     }
-  }, [initialAction]);
+    if (initialAction && onActionHandled) onActionHandled();
+  }, [initialAction, canModifyInventory]);
 
   useEffect(() => {
     if (targetPropertyId) {
@@ -300,13 +308,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       `_Shared via G² Brothers CRM_`;
 
     Linking.openURL(`whatsapp://send?text=${encodeURIComponent(text)}`).catch(() => {
-      Alert.alert('Notice', 'WhatsApp is not installed on this device.');
+      showToast('Notice', 'WhatsApp is not installed on this device.', 'info');
     });
   };
 
   const handleAddChargeItem = () => {
     if (!newChargeName.trim() || !newChargeAmount.trim()) {
-      Alert.alert('Charge Details', 'Please enter charge name and amount.');
+      showToast('Charge Details', 'Please enter charge name and amount.', 'error');
       return;
     }
     setFormAdditionalCharges([
@@ -332,25 +340,25 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     const cleanOwnerPhone = formOwnerPhone.trim();
 
     if (!cleanPrice) {
-      Alert.alert('Required Field', 'Please fill expected price/rent amount.');
+      showToast('Required Field', 'Please fill expected price/rent amount.', 'error');
       return;
     }
 
     if (!cleanOwnerName || cleanOwnerName.length < 2) {
-      Alert.alert('Required Field', 'Property Owner Name is compulsory (min 2 characters).');
+      showToast('Required Field', 'Property Owner Name is compulsory (min 2 characters).', 'error');
       return;
     }
 
     const ownerPhoneVal = validateMobileNumber(cleanOwnerPhone, 'Property Owner Mobile Number');
     if (!ownerPhoneVal.valid) {
-      Alert.alert('Compulsory Mobile Number', ownerPhoneVal.error);
+      showToast('Compulsory Mobile Number', ownerPhoneVal.error, 'error');
       return;
     }
 
     if (formAgentPhone.trim()) {
       const agentPhoneVal = validateMobileNumber(formAgentPhone.trim(), 'Agent Mobile Number');
       if (!agentPhoneVal.valid) {
-        Alert.alert('Invalid Agent Phone', agentPhoneVal.error);
+        showToast('Invalid Agent Phone', agentPhoneVal.error, 'error');
         return;
       }
     }
@@ -420,7 +428,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       }
 
       await mobileApi.createProperty(payload);
-      Alert.alert('Success', 'Property successfully added to enterprise inventory.');
+      showToast('Property Added', 'Property added to inventory.', 'success');
       setAddModalVisible(false);
       setFormPrice('');
       setFormOwnerName('');
@@ -434,7 +442,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       setFormNotes('');
       fetchProperties();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to create property.');
+      showToast('Error', err.message || 'Failed to create property.', 'error');
     } finally {
       setSavingProperty(false);
     }
@@ -463,7 +471,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       <View style={styles.headerWrapper}>
         <View style={styles.headerTopRow}>
           <View>
-            <Text style={styles.headerTitle}>Inventory</Text>
+            <Text style={styles.headerTitle}>Properties</Text>
           </View>
           {canModifyInventory && (
             <TouchableOpacity
@@ -482,7 +490,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search society, ID, or config..."
+              placeholder="Search by society, property ID or configuration..."
               value={searchQuery}
               onChangeText={handleSearchTextChange}
               onSubmitEditing={fetchProperties}
@@ -619,12 +627,17 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           contentContainerStyle={styles.cardsScroll}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
+          <FadeSlideIn distance={8} duration={220}>
           {properties.length === 0 ? (
             <EmptyState
               title="No Properties Found"
-              description="No properties match your active filter. Use the Add Property button to register a unit."
-              actionLabel="Add Property"
-              onAction={() => setAddModalVisible(true)}
+              description={
+                canModifyInventory
+                  ? 'No properties match your active filter. Use the Add Property button to add one.'
+                  : 'No properties match your current search or filter.'
+              }
+              actionLabel={canModifyInventory ? 'Add Property' : undefined}
+              onAction={canModifyInventory ? () => setAddModalVisible(true) : undefined}
               iconName="home-outline"
             />
           ) : (
@@ -758,6 +771,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               );
             })
           )}
+          </FadeSlideIn>
         </ScrollView>
       )}
 
@@ -802,7 +816,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   <Ionicons name="arrow-back" size={22} color={themeTokens.colors.textPrimary} />
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle}>Add Property Inventory</Text>
+                  <Text style={styles.modalTitle}>Add Property</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
                     Direct unit provisioning into active portfolio
                   </Text>
@@ -1262,17 +1276,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
       {/* Modal 4: Add Additional Charge Mini-Modal */}
       {showAddChargeModal && (
-        <Modal visible={showAddChargeModal} animationType="fade" transparent onRequestClose={() => setShowAddChargeModal(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalBox, { width: '85%' }]}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Add Additional Charge</Text>
-                <TouchableOpacity onPress={() => setShowAddChargeModal(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
+        <Modal visible={showAddChargeModal} animationType="slide" onRequestClose={() => setShowAddChargeModal(false)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScreenHeader title="Add Additional Charge" onBack={() => setShowAddChargeModal(false)} />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
               <Text style={styles.formLabel}>Charge Name *</Text>
               <TextInput
                 style={styles.formInput}
@@ -1312,45 +1319,30 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 </TouchableOpacity>
               </View>
 
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' }}>
-                <TouchableOpacity
-                  style={styles.modalCancelBtn}
-                  onPress={() => setShowAddChargeModal(false)}
-                >
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 20, alignItems: 'center' }}>
+                <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowAddChargeModal(false)}>
                   <Text style={styles.modalCancelBtnText} numberOfLines={1}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.modalSubmitBtn}
-                  onPress={handleAddChargeItem}
-                >
+                <TouchableOpacity style={styles.modalSubmitBtn} onPress={handleAddChargeItem}>
                   <Text style={styles.modalSubmitBtnText} numberOfLines={1}>Add Charge</Text>
                 </TouchableOpacity>
               </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+            </ScrollView>
+            <ToastHost />
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
-      {/* Real Filter Modal */}
+      {/* Full-Page Filter Inventory Screen */}
       {filterModalVisible && (
-        <Modal visible={filterModalVisible} animationType="slide" transparent onRequestClose={() => setFilterModalVisible(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalBox, { width: '90%', maxHeight: '80%' }]}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Filter Inventory</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    Refine property pipeline by BHK, Price & Status
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setFilterModalVisible(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView showsVerticalScrollIndicator={false} style={{ marginVertical: 8 }}>
+        <Modal visible={filterModalVisible} animationType="slide" onRequestClose={() => setFilterModalVisible(false)}>
+          <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+            <ScreenHeader
+              title="Filter Inventory"
+              subtitle="Multi-select BHK, Budget, Furnishing & Type"
+              onBack={() => setFilterModalVisible(false)}
+            />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
                 {/* 1. BHK / Property Type (Multi-Select) */}
                 <Text style={styles.formLabel}>Property Type / Configuration (Multi-Select)</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -1462,8 +1454,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 </TouchableOpacity>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
         </Modal>
       )}
 
@@ -1592,29 +1582,30 @@ const styles = StyleSheet.create({
   filterBar: {
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-    paddingBottom: 8,
+    borderBottomColor: '#E2E8F0',
+    paddingTop: 4,
+    paddingBottom: 12,
   },
   filterScroll: {
     paddingHorizontal: 16,
     gap: 8,
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
   },
   filterChipActive: {
-    backgroundColor: '#1D4ED8', // Stitch primary
+    backgroundColor: '#1D4ED8',
     borderColor: '#1D4ED8',
   },
   filterChipText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
-    color: themeTokens.colors.textSecondary,
+    color: '#475569',
   },
   filterChipTextActive: {
     color: '#FFFFFF',
@@ -1648,7 +1639,8 @@ const styles = StyleSheet.create({
   },
   cardsScroll: {
     paddingHorizontal: 16,
-    paddingBottom: 80,
+    paddingTop: 14,
+    paddingBottom: 88,
   },
   propertyCard: {
     backgroundColor: '#FFFFFF',

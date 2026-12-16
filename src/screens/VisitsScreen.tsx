@@ -17,6 +17,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -27,6 +30,7 @@ import { formatRoleLabel } from '../utils/terminology';
 import { DateTimePickerField, DateTimePickerModal } from '../components/DateTimePickerModal';
 import { parseUtcDate, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder, cancelActivityReminder } from '../services/notifications';
+import { useLockRootTabSwipe } from '../utils/useTabSwipe';
 
 const safeLocale = (val: any): string => {
   if (val === null || val === undefined || isNaN(Number(val))) return '0';
@@ -34,7 +38,7 @@ const safeLocale = (val: any): string => {
 };
 
 interface VisitsScreenProps {
-  initialTab?: 'all' | 'today' | 'completed' | 'history' | 'followups' | 'claim';
+  initialTab?: 'all' | 'today' | 'upcoming' | 'completed' | 'history' | 'followups' | 'claim';
   initialAction?: string;
   onActionHandled?: () => void;
   onScheduleVisit?: () => void;
@@ -49,7 +53,7 @@ interface VisitsScreenProps {
 }
 
 export const VisitsScreen: React.FC<VisitsScreenProps> = ({
-  initialTab = 'all',
+  initialTab = 'today',
   initialAction,
   onActionHandled,
   initialEnquiryId,
@@ -69,7 +73,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setEffectiveUserId(currentUserId);
     }
   }, [currentUserId]);
-  const [activeTab, setActiveTab] = useState<'all' | 'today' | 'completed' | 'history' | 'followups' | 'claim'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'all' | 'today' | 'upcoming' | 'completed' | 'history' | 'followups' | 'claim'>(initialTab);
   const [historySearch, setHistorySearch] = useState('');
   const [detailVisit, setDetailVisit] = useState<any | null>(null);
   const [detailVisitTimeline, setDetailVisitTimeline] = useState<any[]>([]);
@@ -86,11 +90,11 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   }, [initialTab]);
 
   useEffect(() => {
-    if (initialAction === 'SCHEDULE_VISIT') {
+    if (initialAction === 'SCHEDULE_VISIT' && userRole !== 'field_executive') {
       setScheduleModalVisible(true);
-      if (onActionHandled) onActionHandled();
     }
-  }, [initialAction]);
+    if (initialAction && onActionHandled) onActionHandled();
+  }, [initialAction, userRole]);
 
   useEffect(() => {
     mobileApi.getUsers().then((users) => {
@@ -242,6 +246,8 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       } else if (activeTab === 'today') {
         targetDateStr = todayStr;
         params.date = todayStr;
+      } else if (activeTab === 'upcoming') {
+        params.tab = 'upcoming';
       } else if (activeTab === 'completed') {
         params.tab = 'completed';
       } else if (activeTab === 'history') {
@@ -566,17 +572,29 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     month: 'short',
   });
 
+  useLockRootTabSwipe(
+    scheduleModalVisible ||
+      Boolean(completeModalItem) ||
+      Boolean(detailVisit) ||
+      Boolean(rescheduleModalItem) ||
+      Boolean(completeFollowupModalItem) ||
+      addFollowupModalVisible ||
+      Boolean(rescheduleFollowupModalItem) ||
+      Boolean(selectedFollowupDetail) ||
+      showAddNextTouchModal
+  );
+
   return (
     <View style={styles.container}>
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <View style={{ flex: 1, marginRight: 10 }}>
-            <Text style={styles.title} numberOfLines={1}>Daily Schedule</Text>
+            <Text style={styles.title} numberOfLines={1}>Property Visits</Text>
             <Text style={styles.subtitle} numberOfLines={1}>
               {filterDate
-                ? `📅 Filtered: ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
-                : `${formattedDate} • Site Visits`}
+                ? `Filtered: ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
+                : formattedDate}
             </Text>
           </View>
 
@@ -586,7 +604,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               onPress={() => setScheduleModalVisible(true)}
               activeOpacity={0.85}
             >
-              <Text style={styles.scheduleBtnText}>New Visit</Text>
+              <Text style={styles.scheduleBtnText}>Schedule Visit</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -597,7 +615,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         <View style={styles.dateRibbonHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
             <Ionicons name="calendar" size={14} color="#1D4ED8" />
-            <Text style={styles.dateRibbonTitle} numberOfLines={1}>Date</Text>
+            <Text style={styles.dateRibbonTitle} numberOfLines={1}>Select Date</Text>
             {filterDate && (
               <TouchableOpacity
                 style={styles.activeFilterBadge}
@@ -619,7 +637,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               activeOpacity={0.8}
             >
               <Text style={[styles.quickRibbonBtnText, !filterDate && styles.quickRibbonBtnTextActive]}>
-                All
+                All Dates
               </Text>
             </TouchableOpacity>
 
@@ -639,7 +657,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               activeOpacity={0.8}
             >
               <Ionicons name="calendar-outline" size={13} color="#1D4ED8" />
-              <Text style={styles.calendarPickerBtnText}>Pick Date</Text>
+              <Text style={styles.calendarPickerBtnText}>Choose Date</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -725,28 +743,6 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           contentContainerStyle={styles.segmentedTabBarScroll}
         >
           <TouchableOpacity
-            style={[styles.segmentBtn, activeTab === 'all' && styles.segmentBtnActive]}
-            onPress={() => {
-              setFilterDate(null);
-              setActiveTab('all');
-            }}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name="calendar"
-              size={13}
-              color={activeTab === 'all' ? '#FFFFFF' : '#1D4ED8'}
-              style={{ marginRight: 4 }}
-            />
-            <Text
-              style={[styles.segmentBtnText, activeTab === 'all' && styles.segmentBtnTextActive]}
-              numberOfLines={1}
-            >
-              All Scheduled
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
             style={[styles.segmentBtn, activeTab === 'today' && styles.segmentBtnActive]}
             onPress={() => {
               setFilterDate(null);
@@ -765,6 +761,28 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               numberOfLines={1}
             >
               Today ({todayCount})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.segmentBtn, activeTab === 'upcoming' && styles.segmentBtnActive]}
+            onPress={() => {
+              setFilterDate(null);
+              setActiveTab('upcoming');
+            }}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="calendar"
+              size={13}
+              color={activeTab === 'upcoming' ? '#FFFFFF' : '#1D4ED8'}
+              style={{ marginRight: 4 }}
+            />
+            <Text
+              style={[styles.segmentBtnText, activeTab === 'upcoming' && styles.segmentBtnTextActive]}
+              numberOfLines={1}
+            >
+              Upcoming
             </Text>
           </TouchableOpacity>
 
@@ -808,7 +826,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               style={[styles.segmentBtnText, activeTab === 'claim' && styles.segmentBtnTextActive]}
               numberOfLines={1}
             >
-              Claim Pool {openClaimsCount > 0 ? `(${openClaimsCount})` : ''}
+              Available Visits {openClaimsCount > 0 ? `(${openClaimsCount})` : ''}
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -829,7 +847,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           {activeTab === 'claim' && (
             <View style={styles.sectionBlock}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Available Sector Leads (Claim Pool)</Text>
+                <Text style={styles.sectionTitle}>Available Visits to Claim</Text>
                 <Text style={styles.sectionMeta}>Auto-refreshes live</Text>
               </View>
 
@@ -874,7 +892,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                         activeOpacity={0.85}
                       >
                         <Ionicons name="checkbox-outline" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={styles.claimActionBtnText}>Claim Visit</Text>
+                        <Text style={styles.claimActionBtnText}>Accept Visit</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -883,22 +901,24 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             </View>
           )}
 
-          {/* Scheduled, Completed & Total History Visits Section */}
-          {(filterDate || activeTab === 'all' || activeTab === 'today' || activeTab === 'completed' || activeTab === 'history') && (
+          {/* Scheduled, Upcoming, Completed & Total History Visits Section */}
+          {(filterDate || activeTab === 'all' || activeTab === 'today' || activeTab === 'upcoming' || activeTab === 'completed' || activeTab === 'history') && (
             <View style={styles.sectionBlock}>
               <View style={styles.sectionHeaderRow}>
                 <Text style={styles.sectionTitle}>
                   {filterDate
-                    ? `📅 Visits on ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
-                    : activeTab === 'all'
-                    ? 'Active Scheduled Visits'
+                    ? `Visits on ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
                     : activeTab === 'today'
-                    ? "Today's Scheduled Visits"
+                    ? "Today's Visits"
+                    : activeTab === 'upcoming'
+                    ? 'Upcoming Visits'
                     : activeTab === 'history'
-                    ? 'Total Visit History (Up to Date)'
-                    : 'Completed Visits & Booked Deals'}
+                    ? 'Total Visit History'
+                    : activeTab === 'completed'
+                    ? 'Completed Visits'
+                    : 'All Scheduled Visits'}
                 </Text>
-                <Text style={styles.sectionMeta}>{visits.length} showings</Text>
+                <Text style={styles.sectionMeta}>{visits.length} visits</Text>
               </View>
 
               {activeTab === 'history' && (
@@ -922,21 +942,27 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
               {visits.length === 0 ? (
                 <EmptyState
-                  title={filterDate ? 'No Showings on this Date' : activeTab === 'completed' ? 'No Completed Visits' : 'No Visits Scheduled'}
+                  title={filterDate ? 'No Visits on This Date' : activeTab === 'completed' ? 'No Completed Visits' : 'No Visits Scheduled'}
                   description={
                     filterDate
                       ? `No visits were recorded or scheduled for ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}.`
                       : activeTab === 'completed'
                       ? 'No visits have been marked completed yet.'
-                      : 'You have no active visits in this view. Schedule a new showing or check Claim Pool.'
+                      : userRole === 'field_executive'
+                      ? 'No visits assigned to you here. Check available visits to accept one.'
+                      : 'No visits scheduled here. You can schedule a new visit or check available visits.'
                   }
-                  actionLabel="Schedule Visit"
-                  onAction={() => {
-                    if (filterDate) {
-                      setScheduledDate(filterDate);
-                    }
-                    setScheduleModalVisible(true);
-                  }}
+                  actionLabel={userRole !== 'field_executive' ? 'Schedule Visit' : undefined}
+                  onAction={
+                    userRole !== 'field_executive'
+                      ? () => {
+                          if (filterDate) {
+                            setScheduledDate(filterDate);
+                          }
+                          setScheduleModalVisible(true);
+                        }
+                      : undefined
+                  }
                   iconName={filterDate ? 'calendar-outline' : activeTab === 'completed' ? 'trophy-outline' : 'calendar-outline'}
                 />
               ) : (
@@ -1117,7 +1143,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                         <View style={styles.clientNotesBox}>
                           <Ionicons name="reader-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 6 }} />
                           <Text style={styles.clientNotesText} numberOfLines={2}>
-                            {item.remarks || item.notes || 'Client scheduled for site showing. Present unit features and property amenities.'}
+                            {item.remarks || item.notes || 'Client scheduled for a site visit.'}
                           </Text>
                         </View>
                       )}
@@ -1138,7 +1164,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                 activeOpacity={0.85}
                               >
                                 <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
-                                <Text style={styles.primaryActionBtnText}>Complete</Text>
+                                <Text style={styles.primaryActionBtnText}>Mark as Completed</Text>
                               </TouchableOpacity>
                             )}
 
@@ -1152,7 +1178,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               activeOpacity={0.85}
                             >
                               <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
-                              <Text style={styles.secondaryActionBtnText}>Reschedule</Text>
+                              <Text style={styles.secondaryActionBtnText}>Reschedule Visit</Text>
                             </TouchableOpacity>
                           </>
                         ) : (
@@ -1165,7 +1191,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                             </View>
                             {userRole === 'field_executive' ? (
                               <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
-                                <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>Executive Notified</Text>
+                                <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>Admin Notified</Text>
                               </View>
                             ) : (((item.outcome || '').toLowerCase().includes('interested') || (item.outcome || '').toLowerCase().includes('ready') || (item.outcome || '').toLowerCase().includes('close deal')) && !(item.outcome || '').toLowerCase().includes('not interested')) ? (
                               <TouchableOpacity
@@ -1185,7 +1211,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                   }
                                 }}
                               >
-                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>📅 Schedule Meeting</Text>
+                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Schedule Meeting</Text>
                               </TouchableOpacity>
                             ) : ((item.outcome || '').toLowerCase().includes('another') || (item.outcome || '').toLowerCase().includes('revisit')) ? (
                               <TouchableOpacity
@@ -1195,7 +1221,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                   setScheduleModalVisible(true);
                                 }}
                               >
-                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>🔄 Schedule Another Showing</Text>
+                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Schedule Another Visit</Text>
                               </TouchableOpacity>
                             ) : null}
                           </View>
@@ -1225,7 +1251,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <AutocompleteIdInput
                 label="Target Enquiry / Client"
-                placeholder="Search enquiry ID, client, or phone (2-3 chars)..."
+                placeholder="Search enquiry by name, phone, or ID..."
                 value={enquiryId}
                 onChangeId={setEnquiryId}
                 entityType="enquiry"
@@ -1298,7 +1324,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <>
                   <AutocompleteIdInput
                     label="Property ID"
-                    placeholder="Search property ID, society, unit (2-3 chars)..."
+                    placeholder="Search inventory by society, unit, or ID..."
                     value={propertyId}
                     onChangeId={setPropertyId}
                     entityType="property"
@@ -1418,25 +1444,16 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Complete Visit Modal */}
+      {/* Full-Page Complete Visit Screen */}
       {completeModalItem && (
-        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setCompleteModalItem(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: '88%', width: '92%' }]}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Complete Site Visit</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    {completeModalItem.customer_name}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setCompleteModalItem(null)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView showsVerticalScrollIndicator={false}>
+        <Modal visible={true} animationType="slide" onRequestClose={() => setCompleteModalItem(null)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScreenHeader
+              title="Complete Site Visit"
+              subtitle={completeModalItem.customer_name}
+              onBack={() => setCompleteModalItem(null)}
+            />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 {/* Property Context Card */}
                 <View style={styles.modalPropSummaryCard}>
                   <Ionicons name="business" size={16} color="#1D4ED8" />
@@ -1529,31 +1546,28 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   style={{ flex: 1, marginRight: 8 }}
                 />
                 <Button
-                  label={submittingComplete ? 'Saving...' : (outcome.includes('Deal Closed') || outcome.includes('Booked')) ? '🏆 Close & Sync Deal' : 'Complete Visit'}
+                  label={submittingComplete ? 'Saving...' : (outcome.includes('Deal Closed') || outcome.includes('Booked')) ? 'Close & Sync Deal' : 'Complete Visit'}
                   variant="primary"
                   onPress={handleComplete}
                   disabled={submittingComplete}
                   style={{ flex: 1 }}
                 />
               </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+            <ToastHost />
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
-      {/* Full Visit Detail Modal */}
+      {/* Full-Page Visit Detail Screen */}
       {detailVisit && (
-        <Modal visible={!!detailVisit} animationType="slide" transparent onRequestClose={() => setDetailVisit(null)}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: '85%' }]}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Visit Details</Text>
-                <TouchableOpacity onPress={() => setDetailVisit(null)}>
-                  <Ionicons name="close" size={20} color="#0F172A" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView>
+        <Modal visible={!!detailVisit} animationType="slide" onRequestClose={() => setDetailVisit(null)}>
+          <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+            <ScreenHeader
+              title={`Visit #${detailVisit.visit_id}`}
+              subtitle={detailVisit.customer_name}
+              onBack={() => setDetailVisit(null)}
+            />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
                 <View style={{ padding: 12, backgroundColor: '#F8FAFC', borderRadius: 10, gap: 4 }}>
                   <Text style={{ fontWeight: '700', fontSize: 14 }}>
                     {detailVisit.customer_name} ({detailVisit.customer_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
@@ -1587,30 +1601,20 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   </View>
                 ))}
               </ScrollView>
-            </View>
           </View>
         </Modal>
       )}
 
-      {/* Reschedule Visit Modal */}
+      {/* Full-Page Reschedule Visit Screen */}
       {rescheduleModalItem && (
-        <Modal visible={true} animationType="fade" transparent onRequestClose={() => setRescheduleModalItem(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: '88%', width: '92%' }]}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Reschedule Visit</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    {rescheduleModalItem.customer_name}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setRescheduleModalItem(null)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView showsVerticalScrollIndicator={false}>
+        <Modal visible={true} animationType="slide" onRequestClose={() => setRescheduleModalItem(null)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScreenHeader
+              title="Reschedule Visit"
+              subtitle={rescheduleModalItem.customer_name}
+              onBack={() => setRescheduleModalItem(null)}
+            />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 <DateTimePickerField
                   label="New Date & Showing Time"
                   value={newDate}
@@ -1674,9 +1678,8 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   style={{ flex: 1 }}
                 />
               </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+            <ToastHost />
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
@@ -2199,8 +2202,8 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: themeTokens.colors.surface,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: themeTokens.colors.border,
   },
@@ -2291,16 +2294,16 @@ const styles = StyleSheet.create({
   },
   dateRibbonContainer: {
     backgroundColor: '#FFFFFF',
-    paddingVertical: 10,
+    paddingVertical: 7,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
-    paddingHorizontal: 16,
   },
   dateRibbonHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
+    paddingHorizontal: 14,
   },
   dateRibbonTitle: {
     fontSize: 12,
@@ -2359,12 +2362,13 @@ const styles = StyleSheet.create({
   },
   dateRibbonScroll: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 8,
     paddingVertical: 2,
+    paddingHorizontal: 14,
   },
   dateRibbonCard: {
-    width: 52,
-    paddingVertical: 8,
+    width: 42,
+    paddingVertical: 5,
     borderRadius: 10,
     alignItems: 'center',
     backgroundColor: '#F8FAFC',
@@ -2372,22 +2376,18 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   dateRibbonCardSelected: {
-    backgroundColor: '#292A3A',
-    borderColor: '#292A3A',
-    elevation: 0,
-    shadowColor: 'transparent',
-    shadowOpacity: 0,
-    shadowRadius: 0,
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
   },
   dateRibbonCardToday: {
     borderColor: '#1D4ED8',
     borderWidth: 1.5,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: '#EFF6FF',
   },
   dateRibbonCardTodayGreen: {
-    borderColor: '#16A34A',
+    borderColor: '#1D4ED8',
     borderWidth: 1.5,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#EFF6FF',
   },
   dateRibbonDayName: {
     fontSize: 9.5,
@@ -2396,17 +2396,17 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   dateRibbonTextTodayGreen: {
-    color: '#15803D',
+    color: '#1D4ED8',
     fontWeight: '800',
   },
   dateRibbonDayNum: {
-    fontSize: 16,
+    fontSize: 13.5,
     fontWeight: '800',
-    color: '#1E293B',
-    marginVertical: 1,
+    color: '#0F172A',
+    marginVertical: 0.5,
   },
   dateRibbonNumTodayGreen: {
-    color: '#166534',
+    color: '#1D4ED8',
     fontWeight: '900',
   },
   dateRibbonMonth: {
@@ -2444,14 +2444,16 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   tabBarWrapper: {
-    paddingHorizontal: 16,
-    marginTop: 10,
-    marginBottom: 6,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    paddingTop: 10,
+    paddingBottom: 12,
   },
   segmentedTabBarScroll: {
     flexDirection: 'row',
-    gap: 6,
-    paddingVertical: 2,
+    gap: 8,
+    paddingHorizontal: 14,
   },
   segmentedTabBar: {
     flexDirection: 'row',
@@ -2466,21 +2468,21 @@ const styles = StyleSheet.create({
   segmentBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
   segmentBtnActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
   },
   segmentBtnText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0F172A',
+    color: '#475569',
   },
   segmentBtnTextActive: {
     color: '#FFFFFF',

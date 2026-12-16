@@ -15,12 +15,17 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 
-const STATUSBAR_HEIGHT = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0;
 import { Ionicons } from '@expo/vector-icons';
-import { themeTokens } from '../theme/tokens';
+import { themeTokens, SAFE_TOP_PADDING } from '../theme/tokens';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
+
+const STATUSBAR_HEIGHT = SAFE_TOP_PADDING;
 import { mobileApi, MobileCustomer, MobileEnquiry, MobileSociety } from '../services/api';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { parseUtcDate, formatDateTime } from '../utils/dateUtils';
+import { useLockRootTabSwipe } from '../utils/useTabSwipe';
+import { FadeSlideIn } from '../components/FadeSlideIn';
 
 const safeLocale = (val: any): string => {
   if (val === null || val === undefined || isNaN(Number(val))) return '0';
@@ -53,6 +58,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   } | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabMode>('requirements');
+  useLockRootTabSwipe(true);
   
   // User ID -> Full Name map for resolving real human executive names
   const [userMap, setUserMap] = useState<Record<string, string>>({});
@@ -108,7 +114,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       setEnquiryTimeline(res.events || []);
       fetchDossier();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not add timeline note');
+      showToast('Error', err.message || 'Could not add timeline note', 'error');
     } finally {
       setSavingTimelineNote(false);
     }
@@ -117,7 +123,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const handleConfirmCloseDeal = async () => {
     if (!selectedEnquiry) return;
     if (!dealPropId.trim()) {
-      Alert.alert('Required', 'Please enter closed property ID.');
+      showToast('Required', 'Please enter closed property ID.', 'error');
       return;
     }
     setSavingDeal(true);
@@ -132,7 +138,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       setSelectedEnquiry(null);
       fetchDossier();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not close deal');
+      showToast('Error', err.message || 'Could not close deal', 'error');
     } finally {
       setSavingDeal(false);
     }
@@ -141,7 +147,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const handleConfirmAbort = async () => {
     if (!selectedEnquiry) return;
     if (!abortReason.trim()) {
-      Alert.alert('Required', 'Please provide a reason to drop this enquiry.');
+      showToast('Required', 'Please provide a reason to drop this enquiry.', 'error');
       return;
     }
     setSavingAbort(true);
@@ -149,12 +155,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       await mobileApi.abortEnquiry(selectedEnquiry.enquiry_id, {
         reason: abortReason.trim(),
       });
-      Alert.alert('Lead Dropped', `Enquiry ${selectedEnquiry.enquiry_id} has been dropped.`);
+      showToast('Lead Dropped', `Enquiry ${selectedEnquiry.enquiry_id} has been dropped.`, 'info');
       setAbortVisible(false);
       setSelectedEnquiry(null);
       fetchDossier();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not drop enquiry');
+      showToast('Error', err.message || 'Could not drop enquiry', 'error');
     } finally {
       setSavingAbort(false);
     }
@@ -179,8 +185,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [nextFollowupDate, setNextFollowupDate] = useState('');
   const [savingNote, setSavingNote] = useState(false);
 
-  // New Requirement / Enquiry Modal State (Clean live state, zero hardcoded values)
+  // New / Edit Requirement / Enquiry Modal State (Clean live state, zero hardcoded values)
   const [addReqModalVisible, setAddReqModalVisible] = useState(false);
+  const [editingEnquiry, setEditingEnquiry] = useState<MobileEnquiry | null>(null);
   const [reqTransType, setReqTransType] = useState<'rent' | 'sale'>('rent');
   const [reqLookingFor, setReqLookingFor] = useState('');
   const [reqSocietyId, setReqSocietyId] = useState('OTHER');
@@ -245,15 +252,15 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
   const handleConfirmScheduleVisit = async () => {
     if (!scheduleSelectedEnquiryId) {
-      Alert.alert('Enquiry Required', 'Please select or add an active requirement / enquiry for this customer.');
+      showToast('Enquiry Required', 'Please select or add an active requirement.', 'error');
       return;
     }
     if (!scheduleTargetProp?.property_id) {
-      Alert.alert('Property Required', 'Target Property ID is required for a showing.');
+      showToast('Property Required', 'Target Property ID is required.', 'error');
       return;
     }
     if (!scheduleDate) {
-      Alert.alert('Date Required', 'Please select a visit date and time.');
+      showToast('Date Required', 'Please select a visit date and time.', 'error');
       return;
     }
 
@@ -275,7 +282,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       await fetchDossier();
       setActiveTab('timeline');
     } catch (err: any) {
-      Alert.alert('Schedule Error', err.message || 'Could not schedule visit.');
+      showToast('Schedule Error', err.message || 'Could not schedule visit.', 'error');
     } finally {
       setSchedulingVisit(false);
     }
@@ -294,7 +301,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         setEditCustType((res.customer.customer_type as any) || 'tenant');
       }
     } catch (err: any) {
-      Alert.alert('Load Error', err.message || 'Could not load customer detail');
+      showToast('Load Error', err.message || 'Could not load customer detail', 'error');
     } finally {
       setLoading(false);
     }
@@ -323,17 +330,17 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
   const handleCall = () => {
     if (!data?.customer.primary_phone) {
-      Alert.alert('Notice', 'No phone number on file for this client.');
+      showToast('Notice', 'No phone number on file for this client.', 'info');
       return;
     }
     Linking.openURL(`tel:${data.customer.primary_phone}`).catch(() => {
-      Alert.alert('Notice', 'Could not open phone dialer on this device.');
+      showToast('Notice', 'Could not open phone dialer on this device.', 'info');
     });
   };
 
   const handleWhatsApp = () => {
     if (!data?.customer.primary_phone) {
-      Alert.alert('Notice', 'No phone number on file for this client.');
+      showToast('Notice', 'No phone number on file for this client.', 'info');
       return;
     }
     const clean = (data.customer.whatsapp_phone || data.customer.primary_phone).replace(/\D/g, '');
@@ -391,22 +398,41 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
       const targetCustId = data?.customer?.customer_id || customerId;
 
-      await mobileApi.createEnquiry({
-        customer_id: targetCustId,
-        customer_name: data?.customer?.name,
-        customer_phone: data?.customer?.primary_phone,
-        transaction_type: reqTransType,
-        looking_for: reqLookingFor.trim(),
-        preferred_societies: reqSocietyName.trim() ? [reqSocietyName.trim()] : undefined,
-        preferred_locations: reqLocation.trim() ? [reqLocation.trim()] : undefined,
-        tenant_type: reqTenantPref,
-        priority: reqPriority || (data?.customer?.priority as any) || 'urgent',
-        budget_min: bMin,
-        budget_max: bMax,
-        notes: finalNotes || undefined,
-        status: 'new',
-      });
+      if (editingEnquiry) {
+        await mobileApi.updateEnquiry(editingEnquiry.enquiry_id, {
+          transaction_type: reqTransType,
+          looking_for: reqLookingFor.trim(),
+          preferred_societies: reqSocietyName.trim() && reqSocietyName.trim() !== 'Other' ? [reqSocietyName.trim()] : [],
+          preferred_locations: reqLocation.trim() ? [reqLocation.trim()] : [],
+          tenant_type: reqTenantPref,
+          priority: reqPriority || 'urgent',
+          budget_min: bMin,
+          budget_max: bMax,
+          move_in_by: reqMoveInDate ? reqMoveInDate.slice(0, 10) : undefined,
+          notes: finalNotes || undefined,
+        });
+        showToast('Requirement Updated', `Enquiry #${editingEnquiry.enquiry_id} saved.`, 'success');
+      } else {
+        await mobileApi.createEnquiry({
+          customer_id: targetCustId,
+          customer_name: data?.customer?.name,
+          customer_phone: data?.customer?.primary_phone,
+          transaction_type: reqTransType,
+          looking_for: reqLookingFor.trim(),
+          preferred_societies: reqSocietyName.trim() ? [reqSocietyName.trim()] : undefined,
+          preferred_locations: reqLocation.trim() ? [reqLocation.trim()] : undefined,
+          tenant_type: reqTenantPref,
+          priority: reqPriority || (data?.customer?.priority as any) || 'urgent',
+          budget_min: bMin,
+          budget_max: bMax,
+          move_in_by: reqMoveInDate ? reqMoveInDate.slice(0, 10) : undefined,
+          notes: finalNotes || undefined,
+          status: 'new',
+        });
+        showToast('Requirement Added', 'Customer requirement saved.', 'success');
+      }
       setAddReqModalVisible(false);
+      setEditingEnquiry(null);
       setReqLookingFor('');
       setReqSocietyId('OTHER');
       setReqSocietyName('Other');
@@ -415,13 +441,29 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       setReqBudgetMax('');
       setReqMoveInDate('');
       setReqNotes('');
-      Alert.alert('Success', 'Customer requirement registered successfully.');
       fetchDossier();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to add requirement');
+      showToast('Error', err.message || 'Failed to save requirement', 'error');
     } finally {
       setSavingReq(false);
     }
+  };
+
+  const openEditRequirementModal = (enq: MobileEnquiry) => {
+    setEditingEnquiry(enq);
+    setReqTransType((enq.transaction_type as 'rent' | 'sale') || 'rent');
+    setReqLookingFor(enq.looking_for || '');
+    const firstSoc = enq.preferred_societies?.[0] || '';
+    setReqSocietyName(firstSoc || 'Other');
+    setReqSocietyId(firstSoc ? firstSoc : 'OTHER');
+    setReqLocation(enq.preferred_locations?.[0] || '');
+    setReqBudgetMin(enq.budget_min != null ? String(enq.budget_min) : '5000');
+    setReqBudgetMax(enq.budget_max != null ? String(enq.budget_max) : '');
+    setReqTenantPref((enq as any).tenant_type || 'Family Only');
+    setReqPriority(((enq as any).priority as any) || 'urgent');
+    setReqMoveInDate((enq as any).move_in_by || '');
+    setReqNotes(enq.notes || '');
+    setAddReqModalVisible(true);
   };
 
   const handleUpdateProfile = async () => {
@@ -452,7 +494,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={themeTokens.colors.primaryDark} />
-        <Text style={styles.loadingText}>Loading Customer Details...</Text>
+        <Text style={styles.loadingText}>Loading enquiry details...</Text>
       </View>
     );
   }
@@ -548,15 +590,15 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             <View style={[styles.priorityPill, (customer.priority === 'immediate' || customer.priority === 'hot') ? styles.hotPill : styles.warmPill]}>
               <Text style={styles.priorityText}>
                 {(customer.priority === 'immediate' || customer.priority === 'hot'
-                  ? 'IMMEDIATE'
+                  ? 'Immediate'
                   : customer.priority === 'urgent' || customer.priority === 'warm'
-                    ? 'URGENT'
-                    : 'FLEXIBLE')}
+                    ? 'Urgent'
+                    : 'Flexible')}
               </Text>
             </View>
           </View>
           <Text style={styles.headerSubtitle}>
-            {(customer.customer_type || 'Tenant').toUpperCase()}
+            {customer.customer_type ? (customer.customer_type.charAt(0).toUpperCase() + customer.customer_type.slice(1).toLowerCase()) : 'Tenant'}
             {customer.lead_source ? ` • Source: ${customer.lead_source}` : ''}
           </Text>
         </View>
@@ -600,7 +642,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             {stats?.total_enquiries || enquiries.length}
           </Text>
           <Text style={[styles.kpiLabel, activeTab === 'requirements' && styles.kpiLabelActive]}>
-            Queries
+            Requirements
           </Text>
         </TouchableOpacity>
 
@@ -626,7 +668,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             {stats?.total_followups || followups.length}
           </Text>
           <Text style={[styles.kpiLabel, activeTab === 'notes' && styles.kpiLabelActive]}>
-            Notes
+            Follow-up Notes
           </Text>
         </TouchableOpacity>
 
@@ -663,7 +705,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               color={activeTab === 'requirements' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
             />
             <Text style={[styles.tabItemText, activeTab === 'requirements' && styles.activeTabItemText]}>
-              Queries ({enquiries.length})
+              Requirements ({enquiries.length})
             </Text>
           </TouchableOpacity>
 
@@ -691,7 +733,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               color={activeTab === 'notes' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
             />
             <Text style={[styles.tabItemText, activeTab === 'notes' && styles.activeTabItemText]}>
-              Notes ({followups.length})
+              Follow-up Notes ({followups.length})
             </Text>
           </TouchableOpacity>
 
@@ -721,7 +763,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               color={activeTab === 'timeline' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
             />
             <Text style={[styles.tabItemText, activeTab === 'timeline' && styles.activeTabItemText]}>
-              Timeline ({timelineEvents.length})
+              Activity History ({timelineEvents.length})
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -729,16 +771,29 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
       {/* Main Tab Content */}
       <ScrollView style={styles.content} keyboardShouldPersistTaps="handled">
+        <FadeSlideIn key={activeTab} distance={8} duration={160}>
         {/* TAB 1: REQUIREMENTS ("What They Need") */}
         {activeTab === 'requirements' && (
           <View>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>What They Need (Active Enquiries)</Text>
+              <Text style={styles.sectionTitle}>Customer Requirements</Text>
               <TouchableOpacity
                 style={styles.addMiniBtn}
-                onPress={() => setAddReqModalVisible(true)}
+                onPress={() => {
+                  setEditingEnquiry(null);
+                  setReqTransType('rent');
+                  setReqLookingFor('');
+                  setReqSocietyId('OTHER');
+                  setReqSocietyName('Other');
+                  setReqLocation('');
+                  setReqBudgetMin('5000');
+                  setReqBudgetMax('');
+                  setReqMoveInDate('');
+                  setReqNotes('');
+                  setAddReqModalVisible(true);
+                }}
               >
-                <Text style={styles.addMiniBtnText}>Add Requirement</Text>
+                <Text style={styles.addMiniBtnText}>Add New Requirement</Text>
               </TouchableOpacity>
             </View>
 
@@ -761,8 +816,8 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     <View style={styles.statusBadge}>
                       <Text style={styles.statusBadgeText}>
                         {enq.status === 'meeting_scheduled' && !(enq as any).has_active_meeting
-                          ? 'FOLLOW UP'
-                          : (enq.status || 'NEW').replace('_', ' ').toUpperCase()}
+                          ? 'Follow-up Required'
+                          : (enq.status || 'New').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}
                       </Text>
                     </View>
                   </View>
@@ -799,17 +854,29 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     </Text>
                   </View>
 
-                  <View style={styles.enquiryActionRow}>
+                  <View style={[styles.enquiryActionRow, { flexDirection: 'row', gap: 8 }]}>
                     <TouchableOpacity
-                      style={styles.enqScheduleBtn}
+                      style={[styles.enqScheduleBtn, { flex: 1 }]}
                       onPress={(e) => {
                         e.stopPropagation();
                         openScheduleVisitModal(undefined, enq);
                       }}
                     >
                       <Ionicons name="calendar-outline" size={13} color={themeTokens.colors.primaryDark} />
-                      <Text style={styles.enqScheduleBtnText}>+ Schedule Visit</Text>
+                      <Text style={styles.enqScheduleBtnText}>Schedule Visit</Text>
                     </TouchableOpacity>
+                    {(userRole === 'super_admin' || userRole === 'admin') && (
+                      <TouchableOpacity
+                        style={[styles.enqScheduleBtn, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', paddingHorizontal: 14 }]}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          openEditRequirementModal(enq);
+                        }}
+                      >
+                        <Ionicons name="create-outline" size={13} color="#1D4ED8" />
+                        <Text style={[styles.enqScheduleBtnText, { color: '#1D4ED8' }]}>Edit</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </TouchableOpacity>
               ))
@@ -817,7 +884,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
             {/* Customer Contact & Meta Details */}
             <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Customer Contact Detail</Text>
+              <Text style={styles.infoCardTitle}>Customer Contact Details</Text>
               <View style={styles.infoRow}>
                 <Text style={styles.infoKey}>Primary Mobile:</Text>
                 <Text style={styles.infoVal}>{customer.primary_phone}</Text>
@@ -862,7 +929,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 onPress={() => openScheduleVisitModal()}
               >
                 <Ionicons name="calendar" size={14} color={themeTokens.colors.primaryDark} />
-                <Text style={styles.addMiniBtnText}>+ Schedule Visit</Text>
+                <Text style={styles.addMiniBtnText}>Schedule Property Visit</Text>
               </TouchableOpacity>
             </View>
 
@@ -870,12 +937,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               <View style={styles.emptyBox}>
                 <Ionicons name="walk-outline" size={36} color={themeTokens.colors.textSecondary} />
                 <Text style={styles.emptyTitle}>No site visits recorded yet</Text>
-                <Text style={styles.emptyDesc}>Schedule a property showing for this client to begin the visit trail.</Text>
+                <Text style={styles.emptyDesc}>Schedule a property visit for this client to begin the visit trail.</Text>
                 <TouchableOpacity
                   style={[styles.addMiniBtn, { marginTop: 12, paddingHorizontal: 16, paddingVertical: 8 }]}
                   onPress={() => openScheduleVisitModal()}
                 >
-                  <Text style={[styles.addMiniBtnText, { fontWeight: '800' }]}>+ Schedule First Showing</Text>
+                  <Text style={[styles.addMiniBtnText, { fontWeight: '800' }]}>Schedule First Visit</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -901,7 +968,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     <View style={styles.visitCardHeader}>
                       <View style={{ flex: 1, marginRight: 8 }}>
                         <Text style={styles.visitPropTitle} numberOfLines={1}>
-                          #{v.property_id} • {v.property_society || 'Property Showing'}
+                          #{v.property_id} • {v.property_society || 'Property Visit'}
                         </Text>
                         {v.property_bhk ? (
                           <Text style={styles.visitPropSubtitle}>{v.property_bhk} Unit</Text>
@@ -951,7 +1018,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     {/* Outcome Badge if recorded */}
                     {v.outcome ? (
                       <View style={styles.outcomeBox}>
-                        <Text style={styles.outcomeBoxText}>🎯 Outcome: {v.outcome}</Text>
+                        <Text style={styles.outcomeBoxText}>Outcome: {v.outcome}</Text>
                       </View>
                     ) : null}
 
@@ -993,7 +1060,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                             onPress={() => openScheduleVisitModal(undefined, enquiries[0])}
                           >
                             <Ionicons name="repeat" size={13} color={themeTokens.colors.primaryDark} />
-                            <Text style={styles.visitFooterBtnText}>Schedule Another Showing</Text>
+                            <Text style={styles.visitFooterBtnText}>Schedule Another Visit</Text>
                           </TouchableOpacity>
                         );
                       })()}
@@ -1010,10 +1077,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <View>
             {/* Quick Follow-up Note Writer */}
             <View style={styles.noteWriterCard}>
-              <Text style={styles.writerTitle}>Write Follow-up Note</Text>
+              <Text style={styles.writerTitle}>Add Follow-up Note</Text>
               <TextInput
                 style={styles.noteInput}
-                placeholder="Write call agenda, client feedback, or showing notes here..."
+                placeholder="Write call agenda, client feedback, or visit notes here..."
                 placeholderTextColor={themeTokens.colors.textSecondary}
                 multiline
                 numberOfLines={3}
@@ -1038,14 +1105,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 ) : (
                   <>
                     <Ionicons name="save-outline" size={16} color="#FFFFFF" />
-                    <Text style={styles.saveNoteBtnText}>Save Follow-up Note</Text>
+                    <Text style={styles.saveNoteBtnText}>Save Note</Text>
                   </>
                 )}
               </TouchableOpacity>
             </View>
 
             {/* Notes History List */}
-            <Text style={styles.sectionTitle}>Follow-up Notes History ({followups.length})</Text>
+            <Text style={styles.sectionTitle}>Previous Follow-up Notes ({followups.length})</Text>
             {followups.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Ionicons name="chatbubbles-outline" size={32} color={themeTokens.colors.textSecondary} />
@@ -1090,7 +1157,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         {/* TAB 3: HISTORICAL TIMELINE ("there old timeline what did and all") */}
         {activeTab === 'timeline' && (
           <View>
-            <Text style={styles.sectionTitle}>Complete Historical Activity Timeline</Text>
+            <Text style={styles.sectionTitle}>Activity History</Text>
             {timelineEvents.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Ionicons name="time-outline" size={32} color={themeTokens.colors.textSecondary} />
@@ -1196,6 +1263,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         )}
 
         <View style={{ height: 40 }} />
+        </FadeSlideIn>
       </ScrollView>
 
       {/* MODAL 1: ADD REQUIREMENT / WHAT THEY NEED (Full Real Enquiry Form) */}
@@ -1205,9 +1273,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <View style={[styles.modalContent, { maxHeight: '90%' }]}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>Add Requirement</Text>
+                <Text style={styles.modalTitle}>{editingEnquiry ? `Edit Requirement #${editingEnquiry.enquiry_id}` : 'Add Requirement'}</Text>
                 <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                  Live enquiry registration for {data?.customer?.name || 'Client'}
+                  {editingEnquiry ? `Update enquiry details for ${data?.customer?.name || 'Client'}` : `Live enquiry registration for ${data?.customer?.name || 'Client'}`}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setAddReqModalVisible(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -1405,7 +1473,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                   <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-                  <Text style={styles.modalSubmitBtnText} numberOfLines={1}>Save Requirement</Text>
+                  <Text style={styles.modalSubmitBtnText} numberOfLines={1}>
+                    {editingEnquiry ? 'Update Requirement' : 'Save Requirement'}
+                  </Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -1942,7 +2012,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       openScheduleVisitModal(undefined, enq);
                     }}
                   >
-                    <Text style={styles.modalSubmitBtnText}>📅 Schedule Site Visit</Text>
+                    <Text style={styles.modalSubmitBtnText}>Schedule Site Visit</Text>
                   </TouchableOpacity>
                 </View>
               </ScrollView>
@@ -2209,6 +2279,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         </KeyboardAvoidingView>
         </Modal>
       )}
+      <ToastHost />
     </View>
   );
 };

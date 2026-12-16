@@ -17,35 +17,104 @@ import { Ionicons } from '@expo/vector-icons';
 import { mobileApi } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
+import { SAFE_TOP_PADDING } from '../theme/tokens';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
 
-const STATUSBAR_HEIGHT = Platform.OS === 'android' ? Math.max(RNStatusBar.currentHeight || 0, 28) : 0;
+const STATUSBAR_HEIGHT = SAFE_TOP_PADDING;
 
 interface ActivityLogScreenProps {
   onClose: () => void;
 }
 
 const CATEGORIES = [
-  { id: '', label: 'All' },
-  { id: 'properties', label: 'Inventory' },
+  { id: '', label: 'All Activities' },
+  { id: 'properties', label: 'Properties' },
   { id: 'enquiry', label: 'Enquiries' },
   { id: 'visits', label: 'Visits' },
   { id: 'meetings', label: 'Meetings' },
-  { id: 'users', label: 'Users' },
+  { id: 'users', label: 'Staff' },
   { id: 'performance', label: 'Performance' },
-  { id: 'admin', label: 'Admin Logs' },
+  { id: 'admin', label: 'Admin Activities' },
   { id: 'policy', label: '15-Day Policy' },
-  { id: 'deletions', label: 'Deletions' },
+  { id: 'deletions', label: 'Deleted Records' },
 ];
 
 const formatRole = (role?: string) => {
   if (!role) return 'Staff';
+  const r = role.toLowerCase();
+  if (r === 'super_admin') return 'Super Admin';
+  if (r === 'admin') return 'Admin';
+  if (r === 'field_executive') return 'Field Executive';
+  if (r === 'executive') return 'Executive';
   return role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
+const formatEntityLabel = (entityType?: string) => {
+  const t = String(entityType || '').toLowerCase();
+  if (t === 'property' || t === 'properties') return 'Property';
+  if (t === 'enquiry' || t === 'enquiries' || t === 'customer') return 'Enquiry';
+  if (t === 'visit' || t === 'visits') return 'Visit';
+  if (t === 'meeting' || t === 'meetings') return 'Meeting';
+  if (t === 'deal' || t === 'deals') return 'Deal';
+  if (t === 'task' || t === 'tasks') return 'Task';
+  if (t === 'followup' || t === 'followups') return 'Follow-up';
+  if (t === 'user' || t === 'users') return 'Staff';
+  if (t === 'announcement') return 'Notice';
+  return t ? t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Item';
+};
+
+const formatFriendlyTime = (ts?: any) => {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+};
+
+const EVENT_LABELS: Record<string, string> = {
+  'auth.login': 'Signed In',
+  'auth.password_changed': 'Password Updated',
+  'user.created_direct': 'New Staff Account Created',
+  'property.created': 'New Property Added',
+  'property.updated': 'Property Updated',
+  'property.deleted': 'Property Deleted',
+  'property.verified': 'Property Verified',
+  'property.verification_reverted': 'Verification Reverted',
+  'enquiry.created': 'New Enquiry Added',
+  'enquiry.updated': 'Enquiry Updated',
+  'enquiry.claimed': 'Enquiry Claimed',
+  'enquiry.reassigned': 'Enquiry Reassigned',
+  'enquiry.status_changed': 'Enquiry Status Updated',
+  'enquiry.aborted': 'Enquiry Dropped',
+  'visit.created': 'Visit Scheduled',
+  'visit.rescheduled': 'Visit Rescheduled',
+  'visit.completed': 'Visit Completed',
+  'visit.cancelled': 'Visit Cancelled',
+  'visit.claimed': 'Visit Claimed',
+  'meeting.created': 'Meeting Scheduled',
+  'meeting.rescheduled': 'Meeting Rescheduled',
+  'meeting.completed': 'Meeting Completed',
+  'meeting.deleted': 'Meeting Deleted',
+  'followup.created': 'Follow-up Scheduled',
+  'followup.completed': 'Follow-up Completed',
+  'followup.rescheduled': 'Follow-up Rescheduled',
+  'task.created': 'Task Assigned',
+  'task.completed': 'Task Completed',
+  'task.deleted': 'Task Deleted',
 };
 
 const formatEventTitle = (ev: any) => {
   if (ev.action_label) return ev.action_label;
-  const raw = String(ev.event_type || ev.type || 'Activity');
-  return raw.replace(/\./g, ' — ').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const raw = String(ev.event_type || ev.type || 'Activity').toLowerCase();
+  if (EVENT_LABELS[raw]) return EVENT_LABELS[raw];
+  return raw.replace(/\./g, ' • ').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 };
 
 const extractPlainDetails = (item: any): string => {
@@ -222,37 +291,51 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
   };
 
   const openRecordTimeline = async (entityTypeRaw: string, entityIdRaw: string) => {
-    const et = (entityTypeRaw || '').toLowerCase();
+    const rawEt = (entityTypeRaw || '').toLowerCase().trim();
+    const et =
+      rawEt === 'properties' ? 'property'
+      : rawEt === 'enquiries' || rawEt === 'customer' ? 'enquiry'
+      : rawEt === 'visits' ? 'visit'
+      : rawEt === 'meetings' ? 'meeting'
+      : rawEt === 'deals' ? 'deal'
+      : rawEt;
     const eid = String(entityIdRaw || '').trim();
     if (!eid) return;
 
     setSelectedRecord({
       entityType: et || 'record',
       entityId: eid,
-      title: `${formatRole(et || 'Record')} • ${eid}`,
+      title: `${formatEntityLabel(et || 'record')} • ${eid}`,
     });
     setTimelineLoading(true);
     try {
       let items: any[] = [];
-      if (et === 'enquiry') {
-        const res = await mobileApi.getEnquiryTimeline(eid);
-        items = (res.events || []).map((e: any) => ({ ...e, timestamp: e.created_at || e.timestamp }));
-      } else if (et === 'property') {
-        const res: any = await mobileApi.getPropertyTimeline(eid);
-        items = res.events || res.items || [];
-      } else if (et === 'visit') {
-        const res = await mobileApi.getVisitTimeline(eid);
-        items = res.items || [];
-      } else if (et === 'meeting') {
-        const res = await mobileApi.getMeetingTimeline(eid);
-        items = res.items || [];
-      } else if (et === 'deal') {
-        const res = await mobileApi.getDealTimeline(eid);
-        items = res.items || [];
-      } else {
-        const res = await mobileApi.getAuditLogs({ entity_type: et || undefined, entity_id: eid, include_admin: true, limit: 200 });
+      try {
+        if (et === 'enquiry') {
+          const res = await mobileApi.getEnquiryTimeline(eid);
+          items = (res.events || []).map((e: any) => ({ ...e, timestamp: e.created_at || e.timestamp }));
+        } else if (et === 'property') {
+          const res: any = await mobileApi.getPropertyTimeline(eid);
+          items = res.events || res.items || [];
+        } else if (et === 'visit') {
+          const res = await mobileApi.getVisitTimeline(eid);
+          items = res.items || [];
+        } else if (et === 'meeting') {
+          const res = await mobileApi.getMeetingTimeline(eid);
+          items = res.items || [];
+        } else if (et === 'deal') {
+          const res = await mobileApi.getDealTimeline(eid);
+          items = res.items || [];
+        }
+      } catch {
+        items = [];
+      }
+
+      if (items.length === 0) {
+        const res = await mobileApi.getAuditLogs({ entity_id: eid, include_admin: true, limit: 200 });
         items = res.items || [];
       }
+
       items.sort(
         (a, b) => new Date(a.timestamp || a.created_at || 0).getTime() - new Date(b.timestamp || b.created_at || 0).getTime()
       );
@@ -272,7 +355,7 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
       <View style={styles.header}>
         <TouchableOpacity onPress={onClose} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={20} color="#0F172A" />
-          <Text style={styles.headerTitle}>Admin Activity Log</Text>
+          <Text style={styles.headerTitle}>Activity History</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => {
@@ -291,7 +374,7 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
         <Ionicons name="search" size={16} color="#64748B" />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search employee, customer, society, ID, or notes..."
+          placeholder="Search by staff name, customer, society or ID..."
           value={search}
           onChangeText={setSearch}
           returnKeyType="search"
@@ -304,31 +387,33 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
         )}
       </View>
 
-      {/* Plain-Language Category Chips */}
-      <View style={styles.filterWrap}>
-        {CATEGORIES.map((c) => {
-          const active = category === c.id;
-          return (
-            <TouchableOpacity
-              key={c.id || 'all'}
-              onPress={() => setCategory(c.id)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
+      {/* Plain-Language Category Chips (Sleek Horizontal Bar) */}
+      <View style={{ backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingVertical: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterWrap}>
+          {CATEGORIES.map((c) => {
+            const active = category === c.id;
+            return (
+              <TouchableOpacity
+                key={c.id || 'all'}
+                onPress={() => setCategory(c.id)}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {/* Include Admin Actions Optional Toggle */}
       {category !== 'performance' && category !== 'users' && category !== 'policy' && (
-        <View style={{ paddingHorizontal: 14, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <TouchableOpacity
             onPress={() => setIncludeAdmin(!includeAdmin)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
           >
-            <Ionicons name={includeAdmin ? 'checkbox' : 'square-outline'} size={17} color="#2563EB" />
-            <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>Include Admin Actions</Text>
+            <Ionicons name={includeAdmin ? 'checkbox' : 'square-outline'} size={17} color="#1D4ED8" />
+            <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>Show Admin Activities</Text>
           </TouchableOpacity>
           {selectedEntityId ? (
             <TouchableOpacity onPress={() => setSelectedEntityId('')}>
@@ -566,18 +651,18 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
                     activeOpacity={0.75}
                   >
                     <View style={styles.rowBetween}>
-                      <Text style={styles.eventText}>{formatEventTitle(item)}</Text>
-                      <Text style={styles.entityPill}>
-                        {item.entity_name || `${formatRole(item.entity_type)} ${item.entity_id || ''}`}
+                      <Text style={styles.eventText} numberOfLines={1}>{formatEventTitle(item)}</Text>
+                      <Text style={styles.entityPill} numberOfLines={1}>
+                        {item.entity_name || formatEntityLabel(item.entity_type)}
                       </Text>
                     </View>
                     <Text style={styles.actorText}>
-                      By: {item.actor_name || 'Staff'} • {formatRole(item.actor_role)}
+                      {item.actor_name || 'Staff'} · {formatRole(item.actor_role)}
                     </Text>
-                    {noteText ? <Text style={styles.noteText}>{noteText}</Text> : null}
-                    <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                      <Text style={styles.timeText}>{ts ? new Date(ts).toLocaleString() : ''}</Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    {noteText ? <Text style={styles.noteText} numberOfLines={3}>{noteText}</Text> : null}
+                    <View style={[styles.rowBetween, { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }]}>
+                      <Text style={styles.timeText}>{formatFriendlyTime(ts)}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                         {item.id && (
                           <TouchableOpacity
                             onPress={(e) => {
@@ -591,18 +676,19 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
                                     try {
                                       await mobileApi.deleteAuditLog(item.id);
                                       setLogs((prev) => prev.filter((x) => x.id !== item.id));
+                                      showToast('Log Deleted', 'Activity log entry removed.', 'success');
                                     } catch (err: any) {
-                                      Alert.alert('Error', err?.message || 'Could not delete log entry');
+                                      showToast('Error', err?.message || 'Could not delete log entry', 'error');
                                     }
                                   },
                                 },
                               ]);
                             }}
                           >
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Delete</Text>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#DC2626' }}>Delete</Text>
                           </TouchableOpacity>
                         )}
-                        <Text style={styles.drillText}>View Full Story →</Text>
+                        <Text style={styles.drillText}>View Full History →</Text>
                       </View>
                     </View>
                   </TouchableOpacity>
@@ -646,14 +732,14 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
             </TouchableOpacity>
           </View>
           <Text style={styles.subBanner}>
-            Complete Start-to-End History (including Admin actions, notes, links & external property details)
+            Complete history from start to now (including Admin actions and notes)
           </Text>
           {timelineLoading ? (
             <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 40 }} />
           ) : (
             <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
               {timelineItems.length === 0 ? (
-                <Text style={styles.emptyText}>No timeline events recorded for this item yet.</Text>
+                <Text style={styles.emptyText}>No history recorded for this item yet.</Text>
               ) : (
                 timelineItems.map((ev, idx) => {
                   const notes = extractPlainDetails(ev);
@@ -661,8 +747,8 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
                   return (
                     <View key={idx} style={styles.timelineCard}>
                       <View style={styles.rowBetween}>
-                        <Text style={styles.stepBadge}>Step {idx + 1} • {formatEventTitle(ev)}</Text>
-                        <Text style={styles.timeText}>{ts ? new Date(ts).toLocaleString() : ''}</Text>
+                        <Text style={styles.stepBadge}>{idx + 1}. {formatEventTitle(ev)}</Text>
+                        <Text style={styles.timeText}>{formatFriendlyTime(ts)}</Text>
                       </View>
                       <Text style={styles.actorText}>
                         {ev.actor_name || ev.actor || 'Staff'} • {formatRole(ev.actor_role)}
@@ -722,6 +808,7 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
           )}
         </View>
       </Modal>
+      <ToastHost />
     </View>
   );
 };
@@ -766,34 +853,32 @@ const styles = StyleSheet.create({
   },
   filterWrap: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     paddingHorizontal: 14,
-    paddingBottom: 8,
-    gap: 6,
+    gap: 8,
   },
   chip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 99,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#E2E8F0',
   },
-  chipActive: { backgroundColor: '#1E293B', borderColor: '#1E293B' },
+  chipActive: { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' },
   chipText: { fontSize: 12, fontWeight: '600', color: '#475569' },
-  chipTextActive: { color: '#FFFFFF' },
+  chipTextActive: { color: '#FFFFFF', fontWeight: '700' },
   sectionTitle: { fontSize: 13, fontWeight: '800', color: '#0F172A', marginBottom: 8 },
   summaryCard: {
     width: '48%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,

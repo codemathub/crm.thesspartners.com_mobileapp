@@ -17,13 +17,18 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 
-const STATUSBAR_HEIGHT = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0;
 import { Ionicons } from '@expo/vector-icons';
-import { themeTokens } from '../theme/tokens';
+import { themeTokens, SAFE_TOP_PADDING } from '../theme/tokens';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
+
+const STATUSBAR_HEIGHT = SAFE_TOP_PADDING;
 import { mobileApi, MobileProperty } from '../services/api';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { formatDateTime } from '../utils/dateUtils';
+import { useLockRootTabSwipe } from '../utils/useTabSwipe';
+import { FadeSlideIn } from '../components/FadeSlideIn';
 
 interface PropertyDetailScreenProps {
   propertyId: string;
@@ -46,6 +51,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const [loading, setLoading] = useState(!initialProperty);
   const [copiedId, setCopiedId] = useState(false);
   const [activeDetailTab, setActiveDetailTab] = useState<'specs' | 'owner' | 'verification' | 'timeline'>('specs');
+  useLockRootTabSwipe(true);
 
   // Status Change State
   const [statusModalVisible, setStatusModalVisible] = useState(false);
@@ -55,7 +61,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   // Log Owner Note / Follow-up State
   const [ownerNoteModalVisible, setOwnerNoteModalVisible] = useState(false);
   const [ownerNoteText, setOwnerNoteText] = useState('');
-  const [ownerNoteCategory, setOwnerNoteCategory] = useState('📞 Owner Call');
+  const [ownerNoteCategory, setOwnerNoteCategory] = useState('Owner Call');
   const [ownerNextCallDate, setOwnerNextCallDate] = useState('');
   const [savingOwnerNote, setSavingOwnerNote] = useState(false);
 
@@ -128,12 +134,12 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const handleSaveFullEdit = async () => {
     if (!property) return;
     if (!editSocietyName.trim() || !editLocation.trim() || !editOwnerName.trim()) {
-      Alert.alert('Validation Error', 'Society, Location, and Owner Name are required.');
+      showToast('Validation Error', 'Society, Location, and Owner Name are required.', 'error');
       return;
     }
     const amt = Number(editExpectedAmount);
     if (!Number.isFinite(amt) || amt <= 0) {
-      Alert.alert('Validation Error', 'Please enter a valid expected amount.');
+      showToast('Validation Error', 'Please enter a valid expected amount.', 'error');
       return;
     }
     setSavingEdit(true);
@@ -165,7 +171,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       setStatusMessage('Property details updated.');
       fetchPropertyData();
     } catch (err: any) {
-      Alert.alert('Save Error', err.message || 'Could not update property.');
+      showToast('Save Error', err.message || 'Could not update property.', 'error');
     } finally {
       setSavingEdit(false);
     }
@@ -182,7 +188,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       setInstagramLinkInput(vl.instagram_link || '');
       if (onPropertyUpdated) onPropertyUpdated(res);
     } catch (err: any) {
-      Alert.alert('Load Error', err.message || 'Could not load property details');
+      showToast('Load Error', err.message || 'Could not load property details', 'error');
     } finally {
       setLoading(false);
     }
@@ -204,7 +210,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       setStatusMessage(`Status changed to ${newStatus.replace('_', ' ').toUpperCase()}`);
       setTimeout(() => setStatusMessage(null), 3500);
     } catch (err: any) {
-      Alert.alert('Update Failed', err.message || 'Could not update status.');
+      showToast('Update Failed', err.message || 'Could not update status.', 'error');
     } finally {
       setUpdatingStatus(false);
     }
@@ -214,7 +220,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
     if (!property) return;
     setCopiedId(true);
     setTimeout(() => setCopiedId(false), 2000);
-    Alert.alert('Copied', `Property ID #${property.property_id} copied to clipboard.`);
+    showToast('Copied', `Property ID #${property.property_id} copied.`, 'success');
   };
 
   const handleShareBrochure = async () => {
@@ -259,13 +265,13 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
     const targetPhone = property.owner_phone ? property.owner_phone.replace(/\D/g, '') : '';
     const url = targetPhone ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
     Linking.openURL(url).catch(() => {
-      Alert.alert('Notice', 'Could not open WhatsApp.');
+      showToast('Notice', 'Could not open WhatsApp.', 'info');
     });
   };
 
   const handleCallOwner = () => {
     if (!property?.owner_phone) {
-      Alert.alert('Notice', 'No owner phone number provided.');
+      showToast('Notice', 'No owner phone number provided.', 'info');
       return;
     }
     Linking.openURL(`tel:${property.owner_phone}`).catch(() => {
@@ -275,7 +281,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
   const handleCallAgent = () => {
     if (!property?.agent_phone) {
-      Alert.alert('Notice', 'No agent/broker phone number provided.');
+      showToast('Notice', 'No agent/broker phone number provided.', 'info');
       return;
     }
     Linking.openURL(`tel:${property.agent_phone}`).catch(() => {
@@ -286,7 +292,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const handleSaveOwnerNote = async () => {
     if (!property) return;
     if (!ownerNoteText.trim()) {
-      Alert.alert('Note Required', 'Please enter owner conversation notes or remarks.');
+      showToast('Note Required', 'Please enter owner conversation notes or remarks.', 'error');
       return;
     }
     setSavingOwnerNote(true);
@@ -301,14 +307,15 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       setOwnerNoteModalVisible(false);
       setOwnerNoteText('');
       setOwnerNextCallDate('');
-      Alert.alert(
-        'Success',
+      showToast(
+        'Saved',
         ownerNextCallDate
-          ? 'Owner note recorded & callback added to your Daily Schedule!'
-          : 'Owner conversation note recorded.'
+          ? 'Owner note saved and follow-up scheduled.'
+          : 'Owner note saved.',
+        'success'
       );
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not save owner note.');
+      showToast('Error', err.message || 'Could not save owner note.', 'error');
     } finally {
       setSavingOwnerNote(false);
     }
@@ -362,14 +369,19 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
     <SafeAreaView style={styles.container}>
       {/* Top Navigation Header */}
       <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={onClose} activeOpacity={0.7}>
-          <Ionicons name="arrow-back" size={20} color="#1F2937" />
-          <Text style={styles.backBtnLabel}>Inventory</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          <TouchableOpacity
+            style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}
+            onPress={onClose}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="arrow-back" size={19} color="#0F172A" />
+          </TouchableOpacity>
 
-        <View style={styles.topBarCenter}>
-          <Text style={styles.topBarTitle}>Property Detail</Text>
-          <Text style={styles.topBarSubtitle}>#{property.property_id}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.topBarTitle} numberOfLines={1}>Property Details</Text>
+            <Text style={styles.topBarSubtitle} numberOfLines={1}>#{property.property_id}</Text>
+          </View>
         </View>
 
         <View style={styles.topBarRight}>
@@ -396,7 +408,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                         onPropertyUpdated?.(property);
                         onClose();
                       } catch (e: any) {
-                        Alert.alert('Error', e?.message || 'Could not delete property');
+                        showToast('Error', e?.message || 'Could not delete property', 'error');
                       }
                     },
                   },
@@ -408,9 +420,6 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           )}
           <TouchableOpacity style={styles.iconCircleBtn} onPress={handleShareBrochure}>
             <Ionicons name="share-social-outline" size={18} color="#1D4ED8" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.iconCircleBtn} onPress={onClose}>
-            <Ionicons name="close" size={20} color="#4B5563" />
           </TouchableOpacity>
         </View>
       </View>
@@ -445,8 +454,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               activeOpacity={0.8}
             >
               <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-              <Text style={[styles.statusPillText, { color: statusColor }]}>
-                {property.status.replace('_', ' ').toUpperCase()}
+              <Text style={[styles.statusPillText, { color: statusColor, textTransform: 'capitalize' }]}>
+                {property.status.replace('_', ' ')}
               </Text>
               <Ionicons name="chevron-down" size={12} color={statusColor} style={{ marginLeft: 3 }} />
             </TouchableOpacity>
@@ -467,23 +476,23 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           <View style={styles.pricingSection}>
             <View>
               <Text style={styles.priceSubLabel}>
-                {property.transaction_type === 'rent' ? 'MONTHLY ASKING RENT' : 'EXPECTED SALE PRICE'}
+                {property.transaction_type === 'rent' ? 'Expected Monthly Rent' : 'Expected Selling Price'}
               </Text>
               <View style={styles.priceRow}>
                 <Text style={styles.priceValue}>
                   ₹{(property.expected_amount ?? 0).toLocaleString('en-IN')}
                 </Text>
-                {property.transaction_type === 'rent' && <Text style={styles.priceUnit}>/ month</Text>}
+                {property.transaction_type === 'rent' && <Text style={styles.priceUnit}>/month</Text>}
                 <View style={[styles.negBadge, { backgroundColor: property.negotiable ? '#FEF3C7' : '#F3F4F6' }]}>
                   <Text style={[styles.negBadgeText, { color: property.negotiable ? '#92400E' : '#4B5563' }]}>
-                    {property.negotiable ? 'Negotiable' : 'Fixed Price'}
+                    {property.negotiable ? 'Price Negotiable' : 'Fixed Price'}
                   </Text>
                 </View>
               </View>
             </View>
 
             <View style={styles.transTypeBox}>
-              <Text style={styles.transTypeText}>{property.transaction_type.toUpperCase()}</Text>
+              <Text style={styles.transTypeText}>{property.transaction_type === 'rent' ? 'For Rent' : 'For Sale'}</Text>
             </View>
           </View>
 
@@ -516,10 +525,10 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}
           >
             {[
-              { id: 'specs', label: 'Specs & Financials', icon: 'home-outline' },
-              { id: 'owner', label: 'Owner & Logs', icon: 'person-outline' },
-              { id: 'verification', label: 'Verification', icon: 'shield-checkmark-outline' },
-              { id: 'timeline', label: `Timeline (${propTimeline.length})`, icon: 'time-outline' },
+              { id: 'specs', label: 'Property Details', icon: 'home-outline' },
+              { id: 'owner', label: 'Owner & Agent', icon: 'person-outline' },
+              { id: 'verification', label: 'Documents & Verification', icon: 'shield-checkmark-outline' },
+              { id: 'timeline', label: `Activity History (${propTimeline.length})`, icon: 'time-outline' },
             ].map((tab) => {
               const active = activeDetailTab === tab.id;
               return (
@@ -553,16 +562,19 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           </ScrollView>
         </View>
 
+        {/* TAB CONTENT */}
+        <View>
+          <FadeSlideIn key={activeDetailTab} distance={8} duration={160}>
         {/* TAB 1: PHYSICAL SPECIFICATIONS & FINANCIAL BREAKDOWN */}
         {activeDetailTab === 'specs' && (
           <>
             <View style={styles.tabContentCard}>
-              <Text style={styles.sectionHeading}>PHYSICAL SPECIFICATIONS</Text>
+              <Text style={styles.sectionHeading}>Property Specifications</Text>
               <View style={styles.specsGrid}>
                 <View style={styles.specItem}>
                   <Ionicons name="home-outline" size={16} color="#1D4ED8" />
                   <View>
-                    <Text style={styles.specLabel}>Configuration</Text>
+                    <Text style={styles.specLabel}>BHK / Configuration</Text>
                     <Text style={styles.specValue}>
                       {Array.isArray((property as any).property_types) && (property as any).property_types.length > 0
                         ? (property as any).property_types.join(', ')
@@ -590,7 +602,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 <View style={styles.specItem}>
                   <Ionicons name="bed-outline" size={16} color="#1D4ED8" />
                   <View>
-                    <Text style={styles.specLabel}>Furnishing</Text>
+                    <Text style={styles.specLabel}>Furnishing Status</Text>
                     <Text style={styles.specValue}>
                       {Array.isArray((property as any).furnishing_options) && (property as any).furnishing_options.length > 0
                         ? (property as any).furnishing_options.join(', ')
@@ -602,7 +614,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 <View style={styles.specItem}>
                   <Ionicons name="megaphone-outline" size={16} color="#1D4ED8" />
                   <View>
-                    <Text style={styles.specLabel}>Generated Via</Text>
+                    <Text style={styles.specLabel}>Added Through</Text>
                     <Text style={styles.specValue}>{(property as any).generated_via || 'Direct'}</Text>
                   </View>
                 </View>
@@ -624,7 +636,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 <View style={styles.specItem}>
                   <Ionicons name="cash-outline" size={16} color="#16A34A" />
                   <View>
-                    <Text style={styles.specLabel}>Owner Brokerage</Text>
+                    <Text style={styles.specLabel}>Owner&apos;s Brokerage</Text>
                     <Text style={styles.specValue}>{(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}</Text>
                   </View>
                 </View>
@@ -654,17 +666,17 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               <View style={styles.notesSection}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                   <Ionicons name="information-circle-outline" size={16} color="#1D4ED8" />
-                  <Text style={styles.notesSectionTitle}>Showing & Tenant Guidelines</Text>
+                  <Text style={styles.notesSectionTitle}>Visit & Tenant Instructions</Text>
                 </View>
                 <Text style={styles.notesBody}>
-                  {property.notes || 'Standard operational showing guidelines apply. Confirm showing 2 hours prior with branch executive.'}
+                  {property.notes || 'Standard visit guidelines apply. Please confirm 2 hours before the visit.'}
                 </Text>
               </View>
             </View>
 
-            {/* SECTION 2: FINANCIAL BREAKDOWN & EXTRA CHARGES */}
+            {/* SECTION 2: RENT & OTHER CHARGES */}
             <View style={styles.tabContentCard}>
-              <Text style={styles.sectionHeading}>FINANCIAL BREAKDOWN & CHARGES</Text>
+              <Text style={styles.sectionHeading}>Rent & Other Charges</Text>
               <View style={styles.financialList}>
                 <View style={styles.financialRow}>
                   <Text style={styles.finLabel}>Asking Rate / Price</Text>
@@ -773,7 +785,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     } catch (err: any) {
                       setProperty(prevProp);
                       if (onPropertyUpdated) onPropertyUpdated(prevProp);
-                      Alert.alert('Error', err?.message || 'Could not update mobile visibility');
+                      showToast('Error', err?.message || 'Could not update mobile visibility', 'error');
                     }
                   }}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, padding: 8, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}
@@ -854,7 +866,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                         }}
                         style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Revert Verification</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Undo Verification</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -864,21 +876,21 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                       <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Optional Media Links</Text>
                       <TextInput
                         style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                        placeholder="Google Drive link (optional)..."
+                        placeholder="Property Photos / Documents Link (optional)..."
                         value={driveLinkInput}
                         onChangeText={setDriveLinkInput}
                         autoCapitalize="none"
                       />
                       <TextInput
                         style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                        placeholder="YouTube link (optional)..."
+                        placeholder="Property Video Link (optional)..."
                         value={youtubeLinkInput}
                         onChangeText={setYoutubeLinkInput}
                         autoCapitalize="none"
                       />
                       <TextInput
                         style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                        placeholder="Instagram video link (optional)..."
+                        placeholder="Instagram Video Link (optional)..."
                         value={instagramLinkInput}
                         onChangeText={setInstagramLinkInput}
                         autoCapitalize="none"
@@ -888,7 +900,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
                   {[
                     { key: 'photos_collected', label: 'Photos Collected' },
-                    { key: 'video_collected', label: 'Live Video Collected' },
+                    { key: 'video_collected', label: 'Property Video Collected' },
                   ].map((item) => {
                     const entry = checklist[item.key] || {};
                     return (
@@ -928,7 +940,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                           } catch (err: any) {
                             setProperty(prevProp);
                             if (onPropertyUpdated) onPropertyUpdated(prevProp);
-                            Alert.alert('Checklist Error', err?.message || 'Could not update verification checklist.');
+                            showToast('Checklist Error', err?.message || 'Could not update verification checklist.', 'error');
                           }
                         }}
                       >
@@ -957,7 +969,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     </Text>
                     {[
                       { key: 'photos_collected', label: '1. Photos Collected' },
-                      { key: 'video_collected', label: '2. Live Video Collected' },
+                      { key: 'video_collected', label: '2. Property Video Collected' },
                       { key: 'posted_listed', label: '3. Posted / Listed (15-Day Urgent)' },
                     ].map((todo) => {
                       const entry = checklist[todo.key] || {};
@@ -994,7 +1006,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                             } catch (err: any) {
                               setProperty(prevProp);
                               if (onPropertyUpdated) onPropertyUpdated(prevProp);
-                              Alert.alert('Policy To-Do Error', err?.message || 'Could not update 15-Day Policy item.');
+                              showToast('Policy To-Do Error', err?.message || 'Could not update 15-Day Policy item.', 'error');
                             }
                           }}
                         >
@@ -1083,6 +1095,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
         )}
 
         <View style={{ height: 100 }} />
+          </FadeSlideIn>
+        </View>
       </ScrollView>
 
       {/* Sticky Bottom Action Bar */}
@@ -1098,7 +1112,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           activeOpacity={0.85}
         >
           <Ionicons name="calendar-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
-          <Text style={styles.bottomScheduleBtnText} numberOfLines={1}>Visit</Text>
+          <Text style={styles.bottomScheduleBtnText} numberOfLines={1}>Schedule Visit</Text>
         </TouchableOpacity>
 
         {userRole !== 'field_executive' && (
@@ -1113,13 +1127,13 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             activeOpacity={0.85}
           >
             <Ionicons name="briefcase-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
-            <Text style={styles.bottomScheduleBtnText} numberOfLines={1}>Meeting</Text>
+            <Text style={styles.bottomScheduleBtnText} numberOfLines={1}>Schedule Meeting</Text>
           </TouchableOpacity>
         )}
 
         <TouchableOpacity style={styles.bottomWaBtn} onPress={handleWhatsAppShare} activeOpacity={0.85}>
           <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
-          <Text style={styles.bottomWaBtnText} numberOfLines={1}>Share</Text>
+          <Text style={styles.bottomWaBtnText} numberOfLines={1}>Share Property</Text>
         </TouchableOpacity>
       </View>
 
@@ -1129,7 +1143,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setRevertModalVisible(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="arrow-back" size={20} color="#0F172A" />
-              <Text style={styles.modalTitle}>Revert Verification</Text>
+              <Text style={styles.modalTitle}>Undo Verification</Text>
             </TouchableOpacity>
           </View>
           <ScrollView contentContainerStyle={{ padding: 16 }}>
@@ -1145,7 +1159,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               style={{ backgroundColor: '#DC2626', paddingVertical: 12, borderRadius: 8, alignItems: 'center' }}
               onPress={async () => {
                 if (revertReason.trim().length < 3) {
-                  Alert.alert('Reason Required', 'Please enter a reason.');
+                  showToast('Reason Required', 'Please enter a reason.', 'error');
                   return;
                 }
                 try {
@@ -1156,9 +1170,9 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   setRevertModalVisible(false);
                   const tl: any = await mobileApi.getPropertyTimeline(property.property_id).catch(() => null);
                   if (tl) setPropTimeline(tl.events || tl.items || []);
-                  Alert.alert('Reverted', 'Verification status reset to pending.');
+                  showToast('Reverted', 'Verification status reset to pending.', 'success');
                 } catch (err: any) {
-                  Alert.alert('Error', err?.message || 'Failed to revert verification');
+                  showToast('Error', err?.message || 'Failed to revert verification', 'error');
                 } finally {
                   setReverting(false);
                 }
@@ -1212,7 +1226,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               style={{ backgroundColor: '#2563EB', paddingVertical: 12, borderRadius: 10, alignItems: 'center', marginTop: 16 }}
               onPress={async () => {
                 if (!meetingEnquiryId.trim()) {
-                  Alert.alert('Required', 'Please select an Enquiry / Client.');
+                  showToast('Required', 'Please select an Enquiry / Client.', 'error');
                   return;
                 }
                 try {
@@ -1224,9 +1238,9 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     notes: meetingNotes.trim() || undefined,
                   });
                   setMeetingModalVisible(false);
-                  Alert.alert('Scheduled', `Meeting scheduled for ${property.property_id}.`);
+                  showToast('Scheduled', `Meeting scheduled for ${property.property_id}.`, 'success');
                 } catch (err: any) {
-                  Alert.alert('Cannot Schedule Meeting', err?.message || 'Could not schedule meeting');
+                  showToast('Cannot Schedule Meeting', err?.message || 'Could not schedule meeting', 'error');
                 } finally {
                   setSchedulingMeeting(false);
                 }
@@ -1316,11 +1330,11 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   <Text style={styles.formLabel}>Conversation Category</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
                     {[
-                      '📞 Owner Call',
-                      '💰 Rent / Price Talk',
-                      '🔑 Key / Access',
-                      '📅 Availability Update',
-                      '🛠️ Repair / Inspection',
+                      'Owner Call',
+                      'Rent / Price Talk',
+                      'Key / Access',
+                      'Availability Update',
+                      'Repair / Inspection',
                     ].map((cat) => (
                       <TouchableOpacity
                         key={cat}
@@ -1519,6 +1533,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           </SafeAreaView>
         </Modal>
       )}
+      <ToastHost />
     </SafeAreaView>
   );
 };

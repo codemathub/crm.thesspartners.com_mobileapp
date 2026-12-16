@@ -142,7 +142,6 @@ export const AutocompleteIdInput: React.FC<AutocompleteIdInputProps> = ({
           <Text style={styles.label}>
             {label} {required && <Text style={{ color: '#DC2626' }}>*</Text>}
           </Text>
-          <Text style={styles.autoHint}>Smart Autocomplete (2-3 chars)</Text>
         </View>
       )}
 

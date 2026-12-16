@@ -108,8 +108,7 @@ export async function cleanUpLegacyRemindersAsync() {
   }
 }
 
-// Immediately clean up legacy reminders on module load
-cleanUpLegacyRemindersAsync().catch(() => {});
+// Legacy reminders are cleaned up explicitly on logout only
 
 /**
  * Schedule local reminder notifications for an upcoming visit or callback:

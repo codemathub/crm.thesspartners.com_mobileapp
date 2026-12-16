@@ -31,6 +31,12 @@ import { DealsPipelineScreen } from './DealsPipelineScreen';
 import { MeetingsScreen } from './MeetingsScreen';
 import { ActivityLogScreen } from './ActivityLogScreen';
 import { FollowUpsScreen } from './FollowUpsScreen';
+import { showToast } from '../utils/toast';
+import { useHardwareBack } from '../utils/backStack';
+import { FadeSlideIn } from '../components/FadeSlideIn';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { ToastHost } from '../components/ToastHost';
+import { useLockRootTabSwipe } from '../utils/useTabSwipe';
 
 interface MoreScreenProps {
   currentUser?: any;
@@ -54,6 +60,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   onOpenQuickAction,
 }) => {
   const [activeModal, setActiveModal] = useState<string | null>(initialModal || null);
+  useLockRootTabSwipe(Boolean(activeModal));
 
   useEffect(() => {
     if (initialModal) {
@@ -99,6 +106,16 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   const [visitHistorySearch, setVisitHistorySearch] = useState('');
   const [loadingVisitHistory, setLoadingVisitHistory] = useState(false);
   const [selectedVisitHistory, setSelectedVisitHistory] = useState<any | null>(null);
+
+  useHardwareBack(Boolean(activeModal), () => {
+    if (activeModal === 'VISIT_HISTORY' && selectedVisitHistory) {
+      setSelectedVisitHistory(null);
+      return;
+    }
+    setActiveModal(null);
+    setShowAddUserForm(false);
+    setUserMsg(null);
+  });
   const [visitHistoryTimeline, setVisitHistoryTimeline] = useState<any[]>([]);
   const [loadingVisitTimeline, setLoadingVisitTimeline] = useState(false);
 
@@ -158,12 +175,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     setBioEnabled(val);
     await setBiometricsEnabled(val);
     if (!val) {
-      Alert.alert('Biometrics Disabled', 'Face ID / Fingerprint fast unlock has been disabled.');
+      showToast('Biometrics Disabled', 'Face ID / Fingerprint unlock disabled.', 'info');
     } else {
-      Alert.alert(
-        'Biometrics Enabled',
-        `${biometrics.biometricLabel} is now active for 7-day quick unlocks on site visits.`
-      );
+      showToast('Biometrics Enabled', `${biometrics.biometricLabel} is now active.`, 'success');
     }
   };
 
@@ -179,7 +193,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           onPress: async () => {
             await clearBiometricSession();
             setBioEnabled(false);
-            Alert.alert('Session Cleared', 'Stored biometric credentials removed.');
+            showToast('Session Cleared', 'Stored biometric credentials removed.', 'success');
           },
         },
       ]
@@ -192,15 +206,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         `Testing ${biometrics.biometricLabel} hardware response`
       );
       if (res.success) {
-        Alert.alert(
-          'Verification Successful',
-          `Your device ${biometrics.biometricLabel} is configured correctly and ready for 7-day instant field unlocks.`
-        );
+        showToast('Verification Successful', `${biometrics.biometricLabel} is working properly.`, 'success');
       } else if (res.error && res.error !== 'Authentication cancelled') {
-        Alert.alert('Authentication Test Result', res.error);
+        showToast('Authentication Test', res.error, 'error');
       }
     } catch (err: any) {
-      Alert.alert('Notice', err.message || 'Could not trigger biometric test.');
+      showToast('Notice', err.message || 'Could not trigger biometric test.', 'info');
     }
   };
 
@@ -302,7 +313,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               await mobileApi.deactivateUser(u.id);
               fetchUsers();
             } catch (err: any) {
-              Alert.alert('Error', err.message || 'Failed to deactivate account');
+              showToast('Error', err.message || 'Failed to deactivate account', 'error');
             }
           },
         },
@@ -315,7 +326,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       await mobileApi.reactivateUser(u.id);
       fetchUsers();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to reactivate account');
+      showToast('Error', err.message || 'Failed to reactivate account', 'error');
     }
   };
 
@@ -332,9 +343,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             try {
               await mobileApi.deleteUser(u.id);
               fetchUsers();
-              Alert.alert('Deleted', `Account ${u.email} permanently removed.`);
+              showToast('Account Deleted', `${u.email} permanently removed.`, 'success');
             } catch (err: any) {
-              Alert.alert('Error', err.message || 'Failed to delete account');
+              showToast('Error', err.message || 'Failed to delete account', 'error');
             }
           },
         },
@@ -345,161 +356,168 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   return (
     <View style={styles.rootWrapper}>
       <ScrollView contentContainerStyle={styles.container}>
-      {/* Identity Card */}
-      <View style={styles.identityCard}>
-        <View style={styles.avatarContainer}>
-          <View style={styles.avatarCircle}>
-            <Ionicons name="person" size={24} color="#1D4ED8" />
-          </View>
-          <View style={styles.onlineBadge} />
-        </View>
-
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={styles.profileName}>{userName}</Text>
-            <View style={styles.adminBadge}>
-              <Text style={styles.adminBadgeText}>{userRole.toUpperCase()}</Text>
-            </View>
-          </View>
-          <View style={styles.branchRow}>
-            <Ionicons name="business-outline" size={12} color={themeTokens.colors.textSecondary} />
-            <Text style={styles.branchText}>Authorized Operations Workspace</Text>
-          </View>
-        </View>
-
-        <TouchableOpacity style={styles.idBadgeBtn} onPress={() => setActiveModal('ID_CARD')}>
-          <Ionicons name="id-card-outline" size={20} color={themeTokens.colors.primaryDark} />
-        </TouchableOpacity>
+      {/* DAILY WORK Section */}
+      <FadeSlideIn delay={0} distance={10}>
+      <View style={[styles.sectionHeaderRow, { marginTop: 4 }]}>
+        <Text style={styles.sectionTitle}>Daily Work</Text>
       </View>
 
-      {/* CORE OPERATIONS Card Grid */}
-      <View style={[styles.sectionHeaderRow, { marginTop: 14 }]}>
-        <Text style={styles.sectionTitle}>WORKSPACE</Text>
-        <Text style={styles.sectionSubtitle}>Quick Access</Text>
-      </View>
-
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
         {userRole !== 'executive' && (
           <TouchableOpacity
-            style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+            style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', gap: 12 }}
             onPress={() => setActiveModal('MEETINGS')}
             activeOpacity={0.75}
           >
-            <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
+            <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 0, marginRight: 0 }]}>
               <Ionicons name="people" size={18} color="#1D4ED8" />
             </View>
-            <Text style={styles.menuTitle}>{userRole === 'field_executive' ? 'Assigned Meetings' : 'Meetings'}</Text>
-            <Text style={styles.menuSubtitle} numberOfLines={2}>
-              {userRole === 'field_executive' ? 'View & reschedule meetings' : 'Schedule, notes & token'}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuTitle}>{userRole === 'field_executive' ? 'Assigned Meetings' : 'Meetings'}</Text>
+              <Text style={styles.menuSubtitle} numberOfLines={1}>
+                {userRole === 'field_executive' ? 'View & reschedule meetings' : 'Schedule, notes & token'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
           </TouchableOpacity>
         )}
 
         {userRole !== 'field_executive' && (
           <TouchableOpacity
-            style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+            style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', gap: 12 }}
             onPress={() => setActiveModal('DEALS')}
             activeOpacity={0.75}
           >
-            <View style={[styles.menuIconBox, { backgroundColor: '#DCFCE7', marginBottom: 10, marginRight: 0 }]}>
+            <View style={[styles.menuIconBox, { backgroundColor: '#DCFCE7', marginBottom: 0, marginRight: 0 }]}>
               <Ionicons name="checkmark-circle" size={18} color="#166534" />
             </View>
-            <Text style={styles.menuTitle}>Closing & Closed Deals</Text>
-            <Text style={styles.menuSubtitle} numberOfLines={2}>Docs checklist & closed deals</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuTitle}>Closing & Closed Deals</Text>
+              <Text style={styles.menuSubtitle} numberOfLines={1}>Document checklist & closed deals</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
           </TouchableOpacity>
         )}
 
         <TouchableOpacity
-          style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+          style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', gap: 12 }}
           onPress={() => {
             if (onOpenTasks) onOpenTasks();
             else setActiveModal('TASKS');
           }}
           activeOpacity={0.75}
         >
-          <View style={[styles.menuIconBox, { backgroundColor: '#FEF3C7', marginBottom: 10, marginRight: 0 }]}>
+          <View style={[styles.menuIconBox, { backgroundColor: '#FEF3C7', marginBottom: 0, marginRight: 0 }]}>
             <Ionicons name="checkbox-outline" size={18} color="#B45309" />
           </View>
-          <Text style={styles.menuTitle}>Tasks</Text>
-          <Text style={styles.menuSubtitle} numberOfLines={2}>My tasks & assignments</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuTitle}>Tasks</Text>
+            <Text style={styles.menuSubtitle} numberOfLines={1}>My tasks & assignments</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            padding: 14,
+            borderBottomWidth: userRole !== 'field_executive' ? 1 : 0,
+            borderBottomColor: '#E2E8F0',
+            gap: 12,
+          }}
           onPress={() => {
             setSelectedVisitHistory(null);
             setActiveModal('VISIT_HISTORY');
           }}
           activeOpacity={0.75}
         >
-          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
+          <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 0, marginRight: 0 }]}>
             <Ionicons name="calendar-outline" size={18} color="#1D4ED8" />
           </View>
-          <Text style={styles.menuTitle}>Visit History</Text>
-          <Text style={styles.menuSubtitle} numberOfLines={2}>All past visits & full details</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuTitle}>Visit History</Text>
+            <Text style={styles.menuSubtitle} numberOfLines={1}>All past visits & details</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
         </TouchableOpacity>
 
         {userRole !== 'field_executive' && (
           <TouchableOpacity
-            style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+            style={{ flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 }}
             onPress={() => setActiveModal('FOLLOWUPS')}
             activeOpacity={0.75}
           >
-            <View style={[styles.menuIconBox, { backgroundColor: '#ECFDF5', marginBottom: 10, marginRight: 0 }]}>
+            <View style={[styles.menuIconBox, { backgroundColor: '#ECFDF5', marginBottom: 0, marginRight: 0 }]}>
               <Ionicons name="call-outline" size={18} color="#059669" />
             </View>
-            <Text style={styles.menuTitle}>Follow-ups</Text>
-            <Text style={styles.menuSubtitle} numberOfLines={2}>Customer & inventory callbacks</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuTitle}>Follow-ups</Text>
+              <Text style={styles.menuSubtitle} numberOfLines={1}>Customer and property follow-ups</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* ADMINISTRATION Group - Strictly for Admins */}
+      {/* ADMIN Section - Strictly for Admins */}
       {isSuperOrAdmin && (
-        <>
+        <FadeSlideIn delay={60} distance={12}>
           <View style={[styles.sectionHeaderRow, { marginTop: 18 }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.sectionTitle}>ADMINISTRATION</Text>
-              <View style={styles.adminOnlyBadge}>
-                <Text style={styles.adminOnlyBadgeText}>Admin Only</Text>
-              </View>
-            </View>
-            <Text style={styles.sectionSubtitle}>Control Center</Text>
+            <Text style={styles.sectionTitle}>Administration</Text>
           </View>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
             <TouchableOpacity
-              style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+              style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', gap: 12 }}
               onPress={() => setActiveModal('ACTIVITY_LOG')}
               activeOpacity={0.75}
             >
-              <View style={[styles.menuIconBox, { backgroundColor: '#F3E8FF', marginBottom: 10, marginRight: 0 }]}>
+              <View style={[styles.menuIconBox, { backgroundColor: '#F3E8FF', marginBottom: 0, marginRight: 0 }]}>
                 <Ionicons name="time-outline" size={18} color="#7C3AED" />
               </View>
-              <Text style={styles.menuTitle}>Activity Log</Text>
-              <Text style={styles.menuSubtitle} numberOfLines={2}>Full audit & start-to-end flow</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuTitle}>Activity History</Text>
+                <Text style={styles.menuSubtitle} numberOfLines={1}>Track team activities</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={{ width: '48.3%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}
+              style={{ flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 }}
               onPress={() => setActiveModal('USER_MGMT')}
               activeOpacity={0.75}
             >
-              <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 10, marginRight: 0 }]}>
+              <View style={[styles.menuIconBox, { backgroundColor: '#EFF6FF', marginBottom: 0, marginRight: 0 }]}>
                 <Ionicons name="people-outline" size={18} color="#1D4ED8" />
               </View>
-              <Text style={styles.menuTitle}>User Management</Text>
-              <Text style={styles.menuSubtitle} numberOfLines={2}>Manage staff accounts & roles</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuTitle}>Staff Management</Text>
+                <Text style={styles.menuSubtitle} numberOfLines={1}>Manage staff and permissions</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
             </TouchableOpacity>
           </View>
-        </>
+        </FadeSlideIn>
       )}
+      </FadeSlideIn>
 
-      {/* Raw Text Sign Out */}
+      {/* Clean Sign Out Card */}
       <TouchableOpacity
-        style={{ alignSelf: 'center', marginTop: 24, paddingVertical: 8, paddingHorizontal: 16 }}
+        style={{
+          marginTop: 20,
+          backgroundColor: '#FEF2F2',
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: '#FECACA',
+          paddingVertical: 13,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+        }}
         onPress={() => {
-          Alert.alert('Sign Out', 'Are you sure you want to log out of this workspace?', [
+          Alert.alert('Sign Out', 'Are you sure you want to log out of your account?', [
             { text: 'Cancel', style: 'cancel' },
             {
               text: 'Sign Out',
@@ -511,36 +529,42 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             },
           ]);
         }}
-        activeOpacity={0.6}
+        activeOpacity={0.75}
       >
-        <Text style={{ fontSize: 13, fontWeight: '700', color: '#DC2626' }}>Sign Out</Text>
+        <Ionicons name="log-out-outline" size={18} color="#DC2626" />
+        <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>Sign Out</Text>
       </TouchableOpacity>
 
-      {/* =========================================================================
-          OPERATIONAL SUBMODULE MODALS (REAL WORKING DATA & LIVE ACTIONS)
-      ========================================================================= */}
-      {activeModal && (
-        <Modal visible={Boolean(activeModal)} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              {/* Modal Header */}
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>
-                  {activeModal === 'TASKS'
-                    ? 'Assigned Tasks'
-                    : activeModal === 'NOTIFICATIONS'
-                    ? 'Notification Center'
-                    : activeModal === 'USER_MGMT'
-                    ? 'User Management'
-                    : 'Staff Profile'}
-                </Text>
-                <TouchableOpacity onPress={() => setActiveModal(null)} style={{ padding: 4 }}>
-                  <Ionicons name="close" size={22} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
+      {/* Full-Screen Submodule Pages (User Management, Tasks, Notifications) */}
+      {['USER_MGMT', 'TASKS', 'NOTIFICATIONS', 'ID_CARD'].includes(activeModal || '') && (
+        <Modal
+          visible={true}
+          animationType="slide"
+          onRequestClose={() => {
+            setActiveModal(null);
+            setShowAddUserForm(false);
+            setUserMsg(null);
+          }}
+        >
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScreenHeader
+              title={
+                activeModal === 'TASKS'
+                  ? 'Assigned Tasks'
+                  : activeModal === 'NOTIFICATIONS'
+                  ? 'Notifications'
+                  : activeModal === 'USER_MGMT'
+                  ? 'User Management'
+                  : 'My Profile'
+              }
+              onBack={() => {
+                setActiveModal(null);
+                setShowAddUserForm(false);
+                setUserMsg(null);
+              }}
+            />
 
-              <ScrollView style={{ maxHeight: 520 }} keyboardShouldPersistTaps="handled">
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
                 {/* -------------------------------------------------------------------
                     1. USER MANAGEMENT SUBMODULE
                 ------------------------------------------------------------------- */}
@@ -607,7 +631,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                     userRoleFilter.toLowerCase() === r.toLowerCase() && styles.filterChipTextActive,
                                   ]}
                                 >
-                                  {r}
+                                  {r.replace(/_/g, ' ')}
                                 </Text>
                               </TouchableOpacity>
                             ))}
@@ -617,14 +641,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                             style={styles.actionPillBtn}
                             onPress={() => setShowAddUserForm(!showAddUserForm)}
                           >
-                            <Ionicons
-                              name={showAddUserForm ? 'remove' : 'add'}
-                              size={14}
-                              color="#FFFFFF"
-                              style={{ marginRight: 4 }}
-                            />
                             <Text style={styles.actionPillBtnText}>
-                              {showAddUserForm ? 'Close' : '+ Add Executive'}
+                              {showAddUserForm ? 'Cancel' : 'Add Staff Member'}
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -782,7 +800,13 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                       <Text style={styles.userItemName}>{u.full_name}</Text>
                                       <View style={[styles.roleBadge, { backgroundColor: roleBg }]}>
                                         <Text style={[styles.roleBadgeText, { color: roleColor }]}>
-                                          {u.role.replace('_', ' ').toUpperCase()}
+                                          {u.role === 'super_admin'
+                                            ? 'Super Admin'
+                                            : u.role === 'admin'
+                                            ? 'Admin'
+                                            : u.role === 'field_executive'
+                                            ? 'Field Executive'
+                                            : 'Executive'}
                                         </Text>
                                       </View>
                                     </View>
@@ -801,7 +825,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                         u.account_status === 'active' ? styles.statusPillTextActive : styles.statusPillTextInactive,
                                       ]}
                                     >
-                                      {u.account_status}
+                                      {u.account_status === 'active' ? 'Active' : 'Inactive'}
                                     </Text>
                                   </View>
                                 </View>
@@ -815,7 +839,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                         style={styles.userMiniBtn}
                                       >
                                         <Ionicons name="ban-outline" size={12} color="#DC2626" style={{ marginRight: 3 }} />
-                                        <Text style={[styles.userMiniBtnText, { color: '#DC2626' }]}>Deactivate</Text>
+                                        <Text style={[styles.userMiniBtnText, { color: '#DC2626' }]}>Deactivate Account</Text>
                                       </TouchableOpacity>
                                     ) : (
                                       <TouchableOpacity
@@ -831,7 +855,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                       style={[styles.userMiniBtn, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
                                     >
                                       <Ionicons name="trash-outline" size={12} color="#DC2626" style={{ marginRight: 3 }} />
-                                      <Text style={[styles.userMiniBtnText, { color: '#DC2626' }]}>Delete</Text>
+                                      <Text style={[styles.userMiniBtnText, { color: '#DC2626' }]}>Delete Account</Text>
                                     </TouchableOpacity>
                                   </View>
                                 ) : null}
@@ -953,20 +977,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                   </View>
                 )}
               </ScrollView>
-
-              <TouchableOpacity
-                style={styles.closeModalBtn}
-                onPress={() => {
-                  setActiveModal(null);
-                  setShowAddUserForm(false);
-                  setUserMsg(null);
-                }}
-              >
-                <Text style={styles.closeModalBtnText}>Close Modal</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+            <ToastHost />
+          </KeyboardAvoidingView>
         </Modal>
       )}
       </ScrollView>
@@ -991,26 +1003,21 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           else setActiveModal(null);
         }}
       >
-        <View style={{ flex: 1, backgroundColor: '#F8FAFC', paddingTop: Platform.OS === 'android' ? 24 : 0 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
-            <TouchableOpacity
-              onPress={() => {
-                if (selectedVisitHistory) setSelectedVisitHistory(null);
-                else setActiveModal(null);
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-            >
-              <Ionicons name="arrow-back" size={20} color="#0F172A" />
-              <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>
-                {selectedVisitHistory ? (selectedVisitHistory.customer_name || 'Visit Details') : 'Visit History'}
-              </Text>
-            </TouchableOpacity>
-            {!selectedVisitHistory && (
-              <TouchableOpacity onPress={() => loadVisitHistory()} style={{ padding: 6 }}>
-                <Ionicons name="refresh" size={18} color="#1D4ED8" />
-              </TouchableOpacity>
-            )}
-          </View>
+        <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+          <ScreenHeader
+            title={selectedVisitHistory ? (selectedVisitHistory.customer_name || 'Visit Details') : 'Property Visit History'}
+            onBack={() => {
+              if (selectedVisitHistory) setSelectedVisitHistory(null);
+              else setActiveModal(null);
+            }}
+            rightAction={
+              !selectedVisitHistory ? (
+                <TouchableOpacity onPress={() => loadVisitHistory()} style={{ padding: 6 }}>
+                  <Ionicons name="refresh" size={18} color="#1D4ED8" />
+                </TouchableOpacity>
+              ) : undefined
+            }
+          />
 
           {selectedVisitHistory ? (
             <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
@@ -1070,7 +1077,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
                 <TextInput
                   style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, backgroundColor: '#F8FAFC' }}
-                  placeholder="Search past visits by client, property, or ID..."
+                  placeholder="Search by customer name, property, visit ID..."
                   value={visitHistorySearch}
                   onChangeText={(t) => {
                     setVisitHistorySearch(t);
@@ -1093,16 +1100,28 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                         activeOpacity={0.8}
                       >
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#1D4ED8' }}>{v.customer_name || 'Client'}</Text>
-                          <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569' }}>{String(v.status || '').toUpperCase()}</Text>
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{v.customer_name || 'Client'}</Text>
+                          <View style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#475569', textTransform: 'capitalize' }}>
+                              {String(v.status || '').replace(/_/g, ' ')}
+                            </Text>
+                          </View>
                         </View>
-                        <Text style={{ fontSize: 12, color: '#334155' }}>
+                        <Text style={{ fontSize: 12.5, color: '#334155', fontWeight: '600' }}>
                           {v.property_society || v.external_property_label || v.property_id}
                         </Text>
-                        <Text style={{ fontSize: 11, color: '#64748B' }}>
-                          {v.scheduled_at ? new Date(v.scheduled_at).toLocaleString() : '—'}
-                          {v.outcome ? ` • ${v.outcome}` : ''}
-                        </Text>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                          <Text style={{ fontSize: 11.5, color: '#64748B', flex: 1 }} numberOfLines={1}>
+                            {v.scheduled_at
+                              ? new Date(v.scheduled_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                              : '—'}
+                            {v.outcome ? ` · ${v.outcome}` : ''}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Details</Text>
+                            <Ionicons name="chevron-forward" size={14} color="#1D4ED8" />
+                          </View>
+                        </View>
                       </TouchableOpacity>
                     ))
                   )}

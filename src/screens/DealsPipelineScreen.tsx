@@ -15,6 +15,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { mobileApi, onDataMutated } from '../services/api';
 import { themeTokens } from '../theme/tokens';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
 
 interface DealsPipelineScreenProps {
   onClose?: () => void;
@@ -84,7 +86,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
       const res = await mobileApi.getDeals({ stage, search: search.trim() || undefined });
       setDeals(res.items || []);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not load deals');
+      showToast('Error', err.message || 'Could not load deals', 'error');
     } finally {
       setLoading(false);
     }
@@ -138,14 +140,14 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
       });
       if (finalizeAfter) {
         await mobileApi.finalizeDeal(selectedDeal.deal_id);
-        Alert.alert('Success', `${selectedDeal.deal_id} moved to Closed Deals!`);
+        showToast('Deal Closed', `${selectedDeal.deal_id} moved to Closed Deals.`, 'success');
       } else {
-        Alert.alert('Saved', 'Checklist progress updated.');
+        showToast('Saved', 'Checklist progress updated.', 'success');
       }
       setSelectedDeal(null);
       loadDeals();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not update deal');
+      showToast('Error', err.message || 'Could not update deal', 'error');
     } finally {
       setSaving(false);
     }
@@ -153,7 +155,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
 
   const handleVoidTenure = async () => {
     if (!voidDeal || !voidReason.trim()) {
-      Alert.alert('Required', 'Please enter a reason for voiding tenure.');
+      showToast('Required', 'Please enter a reason for voiding tenure.', 'error');
       return;
     }
     setSaving(true);
@@ -163,12 +165,12 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
         reason: voidReason.trim(),
         relog_enquiry: relogEnquiry,
       });
-      Alert.alert('Done', `Property ${voidDeal.property_id} re-opened as Available.`);
+      showToast('Tenure Voided', `Property ${voidDeal.property_id} re-opened as Available.`, 'success');
       setVoidDeal(null);
       setVoidReason('');
       loadDeals();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not void tenure');
+      showToast('Error', err.message || 'Could not void tenure', 'error');
     } finally {
       setSaving(false);
     }
@@ -258,7 +260,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                                   await mobileApi.deleteDeal(item.deal_id);
                                   loadDeals();
                                 } catch (e: any) {
-                                  Alert.alert('Error', e?.message || 'Failed to delete');
+                                  showToast('Error', e?.message || 'Failed to delete', 'error');
                                 }
                               },
                             },
@@ -291,10 +293,10 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                         onPress={async () => {
                           try {
                             await mobileApi.decideDealAbort(item.deal_id, true);
-                            Alert.alert('Approved', `Deal ${item.deal_id} aborted.`);
+                            showToast('Approved', `Deal ${item.deal_id} aborted.`, 'success');
                             loadDeals();
                           } catch (e: any) {
-                            Alert.alert('Error', e?.message || 'Failed');
+                            showToast('Error', e?.message || 'Failed', 'error');
                           }
                         }}
                       >
@@ -305,10 +307,10 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                         onPress={async () => {
                           try {
                             await mobileApi.decideDealAbort(item.deal_id, false);
-                            Alert.alert('Rejected', `Abort request rejected for ${item.deal_id}.`);
+                            showToast('Rejected', `Abort request rejected for ${item.deal_id}.`, 'info');
                             loadDeals();
                           } catch (e: any) {
-                            Alert.alert('Error', e?.message || 'Failed');
+                            showToast('Error', e?.message || 'Failed', 'error');
                           }
                         }}
                       >
@@ -389,7 +391,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                     setEditingDeal(null);
                     loadDeals();
                   } catch (e: any) {
-                    Alert.alert('Error', e?.message || 'Could not update deal');
+                    showToast('Error', e?.message || 'Could not update deal', 'error');
                   }
                 }}
               >
@@ -528,16 +530,16 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                 style={[styles.tabBtn, { flex: 1, backgroundColor: '#DC2626', borderColor: '#DC2626' }]}
                 onPress={async () => {
                   if (!abortDeal || abortReason.trim().length < 3) {
-                    Alert.alert('Required', 'Please enter an abort request reason.');
+                    showToast('Required', 'Please enter an abort request reason.', 'error');
                     return;
                   }
                   try {
                     await mobileApi.requestDealAbort(abortDeal.deal_id, abortReason.trim());
-                    Alert.alert('Sent to Admin', 'Abort request submitted for Admin approval.');
+                    showToast('Sent to Admin', 'Abort request submitted for Admin approval.', 'success');
                     setAbortDeal(null);
                     loadDeals();
                   } catch (e: any) {
-                    Alert.alert('Error', e?.message || 'Failed to submit abort request');
+                    showToast('Error', e?.message || 'Failed to submit abort request', 'error');
                   }
                 }}
               >
@@ -593,6 +595,7 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
           </ScrollView>
         </View>
       </Modal>
+      <ToastHost />
     </View>
   );
 };

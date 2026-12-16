@@ -206,7 +206,7 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
           <View style={styles.headerRow}>
             <View>
               <Text style={styles.headerTitle}>{title}</Text>
-              <Text style={styles.headerSubtitle}>Field appointment date and showing time</Text>
+              <Text style={styles.headerSubtitle}>Pick date and time</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
               <Ionicons name="close" size={20} color="#374151" />
@@ -252,50 +252,6 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
             {/* TAB 1: CALENDAR VIEW */}
             {activeTab === 'date' && (
               <View>
-                {/* Quick Presets */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetsRow}>
-                  {allowPast ? (
-                    <>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(0, 11, 0)}>
-                        <Text style={styles.presetText}>Today</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(-1, 11, 0)}>
-                        <Text style={styles.presetText}>Yesterday</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(-7, 11, 0)}>
-                        <Text style={styles.presetText}>7d Ago</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(-30, 11, 0)}>
-                        <Text style={styles.presetText}>30d Ago</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={[styles.presetChip, { backgroundColor: '#EEF2FF', borderColor: '#1D4ED8' }]} onPress={() => applyPreset(-45, 11, 0)}>
-                        <Text style={[styles.presetText, { color: '#1D4ED8', fontWeight: '800' }]}>45d Ago</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(-60, 11, 0)}>
-                        <Text style={styles.presetText}>60d Ago</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(-90, 11, 0)}>
-                        <Text style={styles.presetText}>90d Ago</Text>
-                      </TouchableOpacity>
-                    </>
-                  ) : (
-                    <>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(0, 11, 0)}>
-                        <Text style={styles.presetText}>Today</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(1, 11, 0)}>
-                        <Text style={styles.presetText}>Tomorrow</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(2, 16, 0)}>
-                        <Text style={styles.presetText}>+2 Days</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.presetChip} onPress={() => applyPreset(7, 11, 0)}>
-                        <Text style={styles.presetText}>+1 Week</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
-                </ScrollView>
-
                 {/* Month & Year Navigation */}
                 <View style={styles.monthNavRow}>
                   <TouchableOpacity style={styles.navArrowBtn} onPress={handlePrevMonth}>
@@ -322,35 +278,36 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                 <View style={styles.daysGrid}>
                   {dayCells.map((item, idx) => {
                     if (item.day === null) {
-                      return <View key={`blank-${idx}`} style={styles.dayCellEmpty} />;
+                      return <View key={`blank-${idx}`} style={styles.dayCellWrapper} />;
                     }
                     const selected = isDaySelected(item.day);
                     const disabled = isDayDisabled(item.day);
                     const today = isToday(item.day);
 
                     return (
-                      <TouchableOpacity
-                        key={`day-${item.day}`}
-                        style={[
-                          styles.dayCell,
-                          today && !selected && styles.dayCellToday,
-                          selected && styles.dayCellSelected,
-                          disabled && styles.dayCellDisabled,
-                        ]}
-                        onPress={() => !disabled && handleSelectDay(item.day!)}
-                        disabled={disabled}
-                      >
-                        <Text
+                      <View key={`day-${item.day}`} style={styles.dayCellWrapper}>
+                        <TouchableOpacity
                           style={[
-                            styles.dayText,
-                            today && !selected && styles.dayTextToday,
-                            selected && styles.dayTextSelected,
-                            disabled && styles.dayTextDisabled,
+                            styles.dayCell,
+                            today && !selected && styles.dayCellToday,
+                            selected && styles.dayCellSelected,
+                            disabled && styles.dayCellDisabled,
                           ]}
+                          onPress={() => !disabled && handleSelectDay(item.day!)}
+                          disabled={disabled}
                         >
-                          {item.day}
-                        </Text>
-                      </TouchableOpacity>
+                          <Text
+                            style={[
+                              styles.dayText,
+                              today && !selected && styles.dayTextToday,
+                              selected && styles.dayTextSelected,
+                              disabled && styles.dayTextDisabled,
+                            ]}
+                          >
+                            {item.day}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     );
                   })}
                 </View>
@@ -360,8 +317,8 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
             {/* TAB 2: TIME SELECTOR */}
             {activeTab === 'time' && (
               <View style={{ paddingVertical: 6 }}>
-                {/* Popular Showing Slots */}
-                <Text style={styles.sectionHeading}>POPULAR SHOWING HOURS</Text>
+                {/* Popular Time Slots */}
+                <Text style={styles.sectionHeading}>POPULAR TIMES</Text>
                 <View style={styles.timeSlotsGrid}>
                   {POPULAR_TIMES.map((slot) => {
                     let h = slot.hour % 12;
@@ -701,12 +658,12 @@ const styles = StyleSheet.create({
   },
   weekdayRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     marginBottom: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   weekdayText: {
-    width: 38,
+    width: '14.2857%',
     textAlign: 'center',
     fontSize: 11,
     fontWeight: '700',
@@ -715,8 +672,14 @@ const styles = StyleSheet.create({
   daysGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 2,
+  },
+  dayCellWrapper: {
+    width: '14.2857%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 2,
   },
   dayCell: {
     width: 38,
@@ -724,10 +687,9 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 2,
   },
   dayCellEmpty: {
-    width: 38,
+    width: '14.2857%',
     height: 38,
     marginVertical: 2,
   },

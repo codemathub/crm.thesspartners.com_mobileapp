@@ -30,6 +30,8 @@ export interface NotificationModalProps {
   onOpenCustomer?: (customerId: string) => void;
   onOpenProperty?: (propertyId: string) => void;
   onOpenSchedule?: (subTab?: string) => void;
+  onOpenMeetings?: () => void;
+  onOpenFollowUps?: () => void;
   onUpdateUnreadCount?: (newCount: number) => void;
 }
 
@@ -43,6 +45,8 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   onOpenCustomer,
   onOpenProperty,
   onOpenSchedule,
+  onOpenMeetings,
+  onOpenFollowUps,
   onUpdateUnreadCount,
 }) => {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
@@ -62,13 +66,16 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
         mobileApi.getNotifications(true).catch(() => ({ items: [], total: 0, unread_count: 0 })),
         mobileApi.getAnnouncements().catch(() => []),
       ]);
-      const notifItems = notifsRes.items || [];
+      const notifItems = (notifsRes.items || []).filter(
+        (n) => n.entity_type !== 'announcement' && n.notification_type !== 'announcement'
+      );
       setNotifications(notifItems);
       setTasks([]);
-      setAnnouncements(noticesRes || []);
+      const activeNotices = noticesRes || [];
+      setAnnouncements(activeNotices);
       setTodayVisits([]);
 
-      const unreadCount = notifItems.filter((n) => !n.is_read).length;
+      const unreadCount = notifItems.filter((n) => !n.is_read).length + activeNotices.length;
       onUpdateUnreadCount?.(unreadCount);
     } catch {
       // offline fallback
@@ -132,73 +139,40 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
       // 2. Persist to MongoDB backend
       await mobileApi.markNotificationRead(item.id);
 
-      // 3. Navigation to target item like a real enterprise app
+      // 3. Navigation to target item (check explicit entity_type/notification_type before text hints)
       onClose();
       const entity = String(item.entity_type || '').toLowerCase().trim();
       const notifType = String(item.notification_type || '').toLowerCase().trim();
       const cleanId = String(item.entity_id || '').trim();
       const textHint = `${item.title || ''} ${item.body || ''}`.toLowerCase();
 
-      // Visit / Showing / Callback
-      if (
-        entity === 'visit' ||
-        entity === 'followup' ||
-        notifType.includes('visit') ||
-        notifType.includes('followup') ||
-        textHint.includes('visit') ||
-        textHint.includes('showing') ||
-        textHint.includes('callback')
-      ) {
-        if (entity === 'followup' || textHint.includes('callback')) {
-          onOpenSchedule?.('followups');
-        } else if (notifType.includes('claim')) {
-          onOpenSchedule?.('claim');
-        } else {
-          onOpenSchedule?.('today');
-        }
-      } else if (
-        entity === 'property' ||
-        notifType.includes('property') ||
-        textHint.includes('property') ||
-        textHint.includes('unit')
-      ) {
+      if (entity === 'meeting' || notifType.includes('meeting')) {
+        onOpenMeetings?.();
+      } else if (entity === 'followup' || notifType.includes('followup')) {
+        if (onOpenFollowUps) onOpenFollowUps();
+        else onOpenSchedule?.('followups');
+      } else if (entity === 'task' || entity === 'directive' || entity === 'announcement' || notifType.includes('task') || notifType.includes('announcement')) {
+        onOpenTasksScreen?.(entity === 'task' || entity === 'directive' ? cleanId || undefined : undefined);
+      } else if (entity === 'visit' || notifType.includes('visit')) {
+        onOpenSchedule?.(notifType.includes('claim') ? 'claim' : 'today');
+      } else if (entity === 'property' || notifType.includes('property')) {
         onOpenProperty?.(cleanId);
-      } else if (
-        entity === 'customer' ||
-        entity === 'client' ||
-        notifType.includes('customer') ||
-        notifType.includes('client') ||
-        textHint.includes('customer') ||
-        textHint.includes('client')
-      ) {
-        if (onOpenCustomer && cleanId) {
-          onOpenCustomer(cleanId);
-        } else {
-          onOpenEnquiries?.();
-        }
-      } else if (
-        entity === 'enquiry' ||
-        entity === 'lead' ||
-        entity === 'deal' ||
-        notifType.includes('lead') ||
-        notifType.includes('enquiry') ||
-        notifType.includes('deal') ||
-        textHint.includes('enquiry') ||
-        textHint.includes('lead') ||
-        textHint.includes('deal')
-      ) {
+      } else if (entity === 'customer' || entity === 'client' || notifType.includes('customer') || notifType.includes('client')) {
+        if (onOpenCustomer && cleanId) onOpenCustomer(cleanId);
+        else onOpenEnquiries?.();
+      } else if (entity === 'enquiry' || entity === 'lead' || entity === 'deal' || notifType.includes('lead') || notifType.includes('enquiry') || notifType.includes('deal')) {
         onOpenEnquiries?.(cleanId);
-      } else if (
-        entity === 'task' ||
-        entity === 'directive' ||
-        entity === 'announcement' ||
-        notifType.includes('task') ||
-        notifType.includes('announcement') ||
-        textHint.includes('task') ||
-        textHint.includes('directive') ||
-        textHint.includes('announcement')
-      ) {
-        onOpenTasksScreen?.(cleanId || undefined);
+      } else if (textHint.includes('meeting')) {
+        onOpenMeetings?.();
+      } else if (textHint.includes('callback') || textHint.includes('follow-up') || textHint.includes('followup')) {
+        if (onOpenFollowUps) onOpenFollowUps();
+        else onOpenSchedule?.('followups');
+      } else if (textHint.includes('visit') || textHint.includes('showing')) {
+        onOpenSchedule?.('today');
+      } else if (textHint.includes('property') || textHint.includes('unit')) {
+        onOpenProperty?.(cleanId);
+      } else if (textHint.includes('enquiry') || textHint.includes('lead') || textHint.includes('deal')) {
+        onOpenEnquiries?.(cleanId);
       } else {
         onOpenTasksScreen?.();
       }
@@ -319,6 +293,9 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
                       style={styles.alertCard}
                       activeOpacity={0.88}
                       onPress={() => {
+                        setAnnouncements((prev) => prev.filter((item) => item.id !== a.id));
+                        onUpdateUnreadCount?.(unreadNotifsCount + Math.max(0, announcements.length - 1));
+                        mobileApi.dismissAnnouncement(a.id).catch(() => {});
                         onClose();
                         onOpenTasksScreen?.();
                       }}
@@ -380,7 +357,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
                   ))}
 
                 {/* EMPTY STATE */}
-                {unreadNotifsCount === 0 && tasks.length === 0 && (
+                {unreadNotifsCount === 0 && announcements.length === 0 && tasks.length === 0 && (
                   <View style={styles.emptyContainer}>
                     <Ionicons name="checkmark-circle-outline" size={48} color="#9CA3AF" />
                     <Text style={styles.emptyTitle}>You're all caught up!</Text>
@@ -389,14 +366,6 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
                     </Text>
                   </View>
                 )}
-
-                {/* SUBTLE SYSTEM FOOTER HINT */}
-                <View style={styles.systemPushNotice}>
-                  <Ionicons name="shield-checkmark" size={14} color="#1D4ED8" />
-                  <Text style={styles.systemPushText}>
-                    Background push notifications active • Alerts trigger even when G² Brothers CRM is minimized.
-                  </Text>
-                </View>
               </>
             )}
           </ScrollView>

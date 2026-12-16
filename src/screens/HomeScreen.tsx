@@ -17,6 +17,7 @@ import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { mobileApi, MobileVisit, MobileFollowUp, MobileTask, onDataMutated } from '../services/api';
 import { CustomerDetailScreen } from './CustomerDetailScreen';
+import { FadeSlideIn } from '../components/FadeSlideIn';
 import { parseUtcDate, formatTime, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder } from '../services/notifications';
 
@@ -189,59 +190,151 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {/* Stitch Header */}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A' }} numberOfLines={1}>
-              Good morning, {userName}
-            </Text>
-            <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-              {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · {roleLabel}
-            </Text>
-          </View>
-        </View>
+        {/* Motivating Hero Banner */}
+        {(() => {
+          const hr = new Date().getHours();
+          const greeting =
+            hr < 5
+              ? 'Good night'
+              : hr < 12
+                ? 'Good morning'
+                : hr < 17
+                  ? 'Good afternoon'
+                  : hr < 21
+                    ? 'Good evening'
+                    : 'Good night';
+          const quotes = [
+            'Every follow-up brings you closer to a closed deal.',
+            'Stay consistent today — great results follow.',
+            'One great visit can turn a lead into a lifelong client.',
+            'Focus on today’s priorities and keep momentum strong.',
+            'Small steps every day build big success.',
+          ];
+          const dailyLine = quotes[new Date().getDate() % quotes.length];
+          return (
+            <FadeSlideIn delay={0} distance={10}>
+              <View
+                style={{
+                  backgroundColor: '#1E3A8A',
+                  borderRadius: 16,
+                  padding: 15,
+                  marginBottom: 12,
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#BFDBFE' }}>
+                    {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'short' })}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 19, fontWeight: '800', color: '#FFFFFF' }} numberOfLines={1}>
+                  {greeting}, {String(userName || 'Agent').toUpperCase()}
+                </Text>
+                <Text style={{ fontSize: 12.5, color: '#DBEAFE', marginTop: 4, lineHeight: 17 }}>
+                  {dailyLine}
+                </Text>
+              </View>
+            </FadeSlideIn>
+          );
+        })()}
 
-        {/* Stitch Morning Briefing & Concise 4-Column Horizontal Status Strip */}
-        <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, marginBottom: 16 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', letterSpacing: 0.8 }}>MORNING BRIEFING</Text>
-            {isFieldSales && (
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563EB' }}>
-                Assigned Visits Only
-              </Text>
-            )}
-          </View>
-          <Text style={{ fontSize: 13, color: '#0F172A', lineHeight: 19, marginBottom: 14 }}>
-            {isFieldSales
-              ? `You have ${todayVisits.length} site visits today and ${todayTasks.length} tasks due.`
-              : `You have ${totalEnquiries} enquiries in pipeline, ${todayVisits.length} visits today, and ${followups.length} callbacks due.`}
-          </Text>
-
-          <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 12 }}>
-            {!isFieldSales && (
-              <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Enquiries')}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>{totalEnquiries}</Text>
-                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Enquiries</Text>
-              </TouchableOpacity>
-            )}
-            {!isFieldSales && (
-              <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Inventory')}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: '#2563EB' }}>{availableProps}</Text>
-                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Units</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity style={{ flex: 1, alignItems: 'center', borderRightWidth: !isFieldSales ? 1 : 0, borderRightColor: '#E2E8F0' }} onPress={() => onNavigateTab('Schedule')}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>{todayVisits.length}</Text>
-              <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Visits</Text>
+        {/* Compact Live KPI Grid */}
+        <FadeSlideIn delay={60} distance={12}>
+        {!isFieldSales ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            <TouchableOpacity
+              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+              onPress={() => onNavigateTab('Enquiries')}
+              activeOpacity={0.8}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="people" size={15} color="#1D4ED8" />
+                </View>
+                <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+              </View>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: '#0F172A' }}>{totalEnquiries}</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Enquiries</Text>
             </TouchableOpacity>
-            {!isFieldSales && (
-              <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => onNavigateTab('More', 'FOLLOWUPS')}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: '#D97706' }}>{followups.length}</Text>
-                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Callbacks</Text>
-              </TouchableOpacity>
-            )}
+
+            <TouchableOpacity
+              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+              onPress={() => onNavigateTab('Inventory')}
+              activeOpacity={0.8}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="business" size={15} color="#4338CA" />
+                </View>
+                <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+              </View>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: '#1D4ED8' }}>{availableProps}</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Properties</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+              onPress={() => onNavigateTab('Visits', 'today')}
+              activeOpacity={0.8}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="calendar" size={15} color="#059669" />
+                </View>
+                <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+              </View>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: '#059669' }}>{todayVisits.length}</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Today&apos;s Visits</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+              onPress={() => onNavigateTab('More', 'FOLLOWUPS')}
+              activeOpacity={0.8}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: overdueFollowupsCount > 0 ? '#FEF2F2' : '#FFFBEB', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="call" size={15} color={overdueFollowupsCount > 0 ? '#DC2626' : '#D97706'} />
+                </View>
+                {overdueFollowupsCount > 0 ? (
+                  <View style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999 }}>
+                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#DC2626' }}>{overdueFollowupsCount} due</Text>
+                  </View>
+                ) : (
+                  <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+                )}
+              </View>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: overdueFollowupsCount > 0 ? '#DC2626' : '#D97706' }}>{followups.length}</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Follow-ups</Text>
+            </TouchableOpacity>
           </View>
-        </View>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+            <TouchableOpacity
+              style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+              onPress={() => onNavigateTab('Visits', 'today')}
+              activeOpacity={0.8}
+            >
+              <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                <Ionicons name="calendar" size={15} color="#1D4ED8" />
+              </View>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: '#0F172A' }}>{todayVisits.length}</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Today&apos;s Visits</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+              onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
+              activeOpacity={0.8}
+            >
+              <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                <Ionicons name="checkbox" size={15} color="#B45309" />
+              </View>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: '#B45309' }}>{todayTasks.length + previousPendingTasks.length}</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Pending Tasks</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        </FadeSlideIn>
 
         {/* Overdue Tasks (Stitch Hairline-Divided Container) */}
         {previousPendingTasks.length > 0 && (
@@ -249,7 +342,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#DC2626' }} />
-                <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Overdue tasks</Text>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Overdue Tasks</Text>
               </View>
               <Text style={{ fontSize: 13, fontWeight: '700', color: '#DC2626' }}>{previousPendingTasks.length}</Text>
             </View>
@@ -296,7 +389,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
               {todayVisits.length === 0 ? (
                 <View style={{ padding: 18, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 13, color: '#64748B' }}>No active visits scheduled right now.</Text>
+                  <Text style={{ fontSize: 13, color: '#64748B' }}>No visits scheduled right now.</Text>
                 </View>
               ) : (
                 todayVisits.slice(0, 5).map((v, idx) => (
@@ -334,7 +427,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Today's Tasks (Stitch Hairline-Divided Container) */}
         <View style={{ marginBottom: 24 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Today&apos;s tasks</Text>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Today&apos;s Tasks</Text>
             <TouchableOpacity onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}>
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#2563EB' }}>{todayTasks.length} items · View all →</Text>
             </TouchableOpacity>
@@ -342,7 +435,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
             {todayTasks.length === 0 ? (
               <View style={{ padding: 18, alignItems: 'center' }}>
-                <Text style={{ fontSize: 13, color: '#64748B' }}>No pending tasks for today.</Text>
+                <Text style={{ fontSize: 13, color: '#64748B' }}>No tasks scheduled for today.</Text>
               </View>
             ) : (
               todayTasks.map((task, idx) => (

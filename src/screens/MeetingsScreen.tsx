@@ -18,6 +18,8 @@ import { mobileApi, onDataMutated } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
 import { formatRoleLabel } from '../utils/terminology';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
 
 interface MeetingsScreenProps {
   onClose?: () => void;
@@ -77,7 +79,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
       const res = await mobileApi.getMeetings(statusFilter !== 'all' ? { status: statusFilter } : {});
       setMeetings(res.items || []);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not load meetings');
+      showToast('Error', err.message || 'Could not load meetings', 'error');
     } finally {
       setLoading(false);
     }
@@ -99,7 +101,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
   const handleSchedule = async () => {
     if (saving) return;
     if (!enqId.trim() || !propId.trim()) {
-      Alert.alert('Required', 'Please enter Enquiry ID and Property ID');
+      showToast('Required', 'Please enter Enquiry ID and Property ID', 'error');
       return;
     }
     setSaving(true);
@@ -120,7 +122,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
       setRespUserName('');
       loadMeetings();
     } catch (e: any) {
-      Alert.alert('Cannot Schedule Meeting', e?.message || 'Failed to schedule meeting.');
+      showToast('Cannot Schedule Meeting', e?.message || 'Failed to schedule meeting.', 'error');
     } finally {
       setSaving(false);
     }
@@ -128,7 +130,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
 
   const handleConfirmDeal = async () => {
     if (!dealMeeting || !finalPrice.trim()) {
-      Alert.alert('Required', 'Please enter Final Price');
+      showToast('Required', 'Please enter Final Price', 'error');
       return;
     }
     try {
@@ -145,11 +147,11 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
           token_receipt_shared: tokenReceiptShared,
         },
       });
-      Alert.alert('Success', 'Moved to Closing Deals!');
+      showToast('Moved to Closing Deals', 'Deal moved to Closing Deals.', 'success');
       setDealMeeting(null);
       loadMeetings();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not close deal');
+      showToast('Error', err.message || 'Could not close deal', 'error');
     }
   };
 
@@ -158,12 +160,12 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>Meetings</Text>
-          <Text style={styles.headerSub}>One active meeting per Property + Customer</Text>
+          <Text style={styles.headerSub}>One active meeting per property and customer</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           {userRole !== 'field_executive' && (
             <TouchableOpacity style={styles.addBtn} onPress={() => setScheduleOpen(true)}>
-              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Schedule</Text>
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>Schedule Meeting</Text>
             </TouchableOpacity>
           )}
           {onClose && (
@@ -177,11 +179,11 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
       <View style={styles.tabWrap}>
         <View style={styles.tabBar}>
           {[
-            { id: 'all', label: 'All' },
+            { id: 'all', label: 'All Meetings' },
             { id: 'scheduled', label: 'Active' },
-            { id: 'meeting_followup', label: 'Follow-up' },
+            { id: 'meeting_followup', label: 'Follow-up Required' },
             { id: 'deal_closed', label: 'Successful' },
-            { id: 'meeting_fail', label: 'Failed' },
+            { id: 'meeting_fail', label: 'Unsuccessful' },
           ].map((t) => (
             <TouchableOpacity
               key={t.id}
@@ -224,7 +226,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                                 await mobileApi.deleteMeeting(item.id);
                                 loadMeetings();
                               } catch (e: any) {
-                                Alert.alert('Error', e?.message || 'Failed to delete');
+                                showToast('Error', e?.message || 'Failed to delete', 'error');
                               }
                             },
                           },
@@ -341,7 +343,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                 style={[styles.actionBtn, { flex: 1, backgroundColor: '#2563EB' }]}
                 onPress={async () => {
                   if (!followupMeeting || followupNotes.trim().length < 3) {
-                    Alert.alert('Required', 'Please enter meeting notes.');
+                    showToast('Required', 'Please enter meeting notes.', 'error');
                     return;
                   }
                   try {
@@ -349,7 +351,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                     setFollowupMeeting(null);
                     loadMeetings();
                   } catch (e: any) {
-                    Alert.alert('Error', e?.message || 'Failed to update meeting follow-up');
+                    showToast('Error', e?.message || 'Failed to update meeting follow-up', 'error');
                   }
                 }}
               >
@@ -388,17 +390,17 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                 disabled={saving}
                 onPress={async () => {
                   if (!notifyMeeting || notifyNotes.trim().length < 3) {
-                    Alert.alert('Required', 'Please enter meeting notes (at least 3 characters).');
+                    showToast('Required', 'Please enter meeting notes (at least 3 characters).', 'error');
                     return;
                   }
                   setSaving(true);
                   try {
                     await mobileApi.notifyExecutiveMeeting(notifyMeeting.id, { notes: notifyNotes.trim() });
-                    Alert.alert('Notified', 'Executive has been notified to complete this meeting and start documentation.');
+                    showToast('Notified', 'Executive has been notified to complete this meeting.', 'success');
                     setNotifyMeeting(null);
                     loadMeetings();
                   } catch (e: any) {
-                    Alert.alert('Error', e?.message || 'Failed to notify executive');
+                    showToast('Error', e?.message || 'Failed to notify executive', 'error');
                   } finally {
                     setSaving(false);
                   }
@@ -435,7 +437,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                 style={[styles.actionBtn, { flex: 1, backgroundColor: '#D97706' }]}
                 onPress={async () => {
                   if (!reschedMeeting || !reschedAt || !reschedReason.trim()) {
-                    Alert.alert('Required', 'New date/time and reason are required.');
+                    showToast('Required', 'New date/time and reason are required.', 'error');
                     return;
                   }
                   try {
@@ -443,7 +445,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                     setReschedMeeting(null);
                     loadMeetings();
                   } catch (e: any) {
-                    Alert.alert('Error', e?.message || 'Failed to reschedule meeting');
+                    showToast('Error', e?.message || 'Failed to reschedule meeting', 'error');
                   }
                 }}
               >
@@ -610,7 +612,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               )}
 
               <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B', marginBottom: 8 }}>
-                ACTIVITY TIMELINE ({timelineEvents.length})
+                Activity History ({timelineEvents.length})
               </Text>
               {timelineEvents.length === 0 ? (
                 <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 20 }}>No timeline events yet.</Text>
@@ -632,6 +634,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
           )}
         </View>
       </Modal>
+      <ToastHost />
     </View>
   );
 };
@@ -642,11 +645,11 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 },
   headerSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#2563EB', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  tabWrap: { backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  tabWrap: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
   tabBar: { flexDirection: 'row', backgroundColor: '#F1F5F9', padding: 4, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 4 },
-  filterPill: { flex: 1, paddingVertical: 7, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  filterPill: { flex: 1, paddingVertical: 7, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   filterPillActive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
-  filterText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  filterText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
   filterTextActive: { color: '#0F172A', fontWeight: '700' },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },

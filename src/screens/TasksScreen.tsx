@@ -25,6 +25,9 @@ import {
 } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
 import { formatRoleLabel } from '../utils/terminology';
 
 interface TasksScreenProps {
@@ -141,10 +144,10 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const handleAcknowledge = async (task: MobileTask) => {
     try {
       const updated = await mobileApi.acknowledgeTask(task.task_id);
-      Alert.alert('Task Accepted', `Task #${task.task_id} is now in progress.`);
+      showToast('Task Accepted', `Task #${task.task_id} is now in progress.`, 'success');
       setTasks((prev) => prev.map((t) => (t.task_id === task.task_id ? updated : t)));
     } catch (err: any) {
-      Alert.alert('Acknowledgment Error', err.message);
+      showToast('Error', err?.message || 'Could not accept task.', 'error');
     }
   };
 
@@ -153,12 +156,12 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     setSubmittingComplete(true);
     try {
       const updated = await mobileApi.completeTask(completingTask.task_id, completionRemarks.trim() || undefined);
-      Alert.alert('Task Completed', `Task #${completingTask.task_id} marked as done.`);
+      showToast('Task Completed', `Task #${completingTask.task_id} marked as done.`, 'success');
       setTasks((prev) => prev.map((t) => (t.task_id === completingTask.task_id ? updated : t)));
       setCompletingTask(null);
       setCompletionRemarks('');
     } catch (err: any) {
-      Alert.alert('Completion Error', err.message);
+      showToast('Error', err?.message || 'Could not complete task.', 'error');
     } finally {
       setSubmittingComplete(false);
     }
@@ -168,7 +171,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 
   const handleCreateTask = async () => {
     if (!newTitle.trim() || !newAssigneeId) {
-      Alert.alert('Required', 'Please enter a task title and select an Executive or Field Executive.');
+      showToast('Required', 'Please enter a task title and select a staff member.', 'error');
       return;
     }
     setCreatingTask(true);
@@ -203,9 +206,9 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       setNewAssetPref('');
       setNewLockboxTag('');
       loadData();
-      Alert.alert('Task Assigned', 'Task created and assigned successfully.');
+      showToast('Task Assigned', 'Task created and assigned.', 'success');
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not assign task.');
+      showToast('Error', err?.message || 'Could not assign task.', 'error');
     } finally {
       setCreatingTask(false);
     }
@@ -432,9 +435,10 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                                   onPress: async () => {
                                     try {
                                       await mobileApi.deleteTask(task.task_id);
+                                      showToast('Task Deleted', 'Task removed.', 'success');
                                       loadData();
                                     } catch (e: any) {
-                                      Alert.alert('Error', e?.message || 'Could not delete task');
+                                      showToast('Error', e?.message || 'Could not delete task', 'error');
                                     }
                                   },
                                 },
@@ -455,122 +459,98 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         )}
       </ScrollView>
 
-      {/* MODAL: Edit Task (Admin / Super Admin) */}
+      {/* FULL-SCREEN: Edit Task (Admin / Super Admin) */}
       {editingTask && (
-        <Modal visible={Boolean(editingTask)} animationType="fade" transparent onRequestClose={() => setEditingTask(null)}>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-            <View style={styles.modalOverlay}>
-              <View style={styles.modalBox}>
-                <View style={styles.modalHeader}>
-                  <Text style={styles.modalHeaderTitle}>Edit Task #{editingTask.task_id}</Text>
-                  <TouchableOpacity onPress={() => setEditingTask(null)}>
-                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+        <Modal visible={Boolean(editingTask)} animationType="slide" onRequestClose={() => setEditingTask(null)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScreenHeader title={`Edit Task #${editingTask.task_id}`} onBack={() => setEditingTask(null)} />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+              <Text style={styles.inputLabel}>Title *</Text>
+              <TextInput
+                style={[styles.modalTextInput, { minHeight: 44 }]}
+                value={editTaskTitle}
+                onChangeText={setEditTaskTitle}
+                placeholder="Task title..."
+              />
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>Priority</Text>
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
+                {(['low', 'medium', 'high', 'urgent'] as const).map((p) => (
+                  <TouchableOpacity
+                    key={p}
+                    onPress={() => setEditTaskPriority(p)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      backgroundColor: editTaskPriority === p ? '#1D4ED8' : '#F1F5F9',
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: editTaskPriority === p ? '#FFFFFF' : '#334155', textTransform: 'uppercase' }}>{p}</Text>
                   </TouchableOpacity>
-                </View>
-                <Text style={styles.inputLabel}>Title *</Text>
-                <TextInput
-                  style={[styles.modalTextInput, { minHeight: 42 }]}
-                  value={editTaskTitle}
-                  onChangeText={setEditTaskTitle}
-                  placeholder="Task title..."
-                />
-                <Text style={[styles.inputLabel, { marginTop: 10 }]}>Priority</Text>
-                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
-                  {(['low', 'medium', 'high', 'urgent'] as const).map((p) => (
-                    <TouchableOpacity
-                      key={p}
-                      onPress={() => setEditTaskPriority(p)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 6,
-                        borderRadius: 6,
-                        alignItems: 'center',
-                        backgroundColor: editTaskPriority === p ? '#1D4ED8' : '#F1F5F9',
-                      }}
-                    >
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: editTaskPriority === p ? '#FFFFFF' : '#334155', textTransform: 'uppercase' }}>{p}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <Text style={styles.inputLabel}>Instructions</Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  value={editTaskInstructions}
-                  onChangeText={setEditTaskInstructions}
-                  multiline
-                  numberOfLines={3}
-                  placeholder="Instructions..."
-                />
-                <TouchableOpacity
-                  style={[styles.primaryActionButton, { marginTop: 12, opacity: savingTaskEdit ? 0.6 : 1 }]}
-                  disabled={savingTaskEdit}
-                  onPress={async () => {
-                    if (!editTaskTitle.trim()) {
-                      Alert.alert('Validation Error', 'Title is required.');
-                      return;
-                    }
-                    setSavingTaskEdit(true);
-                    try {
-                      await mobileApi.updateTask(editingTask.task_id, {
-                        title: editTaskTitle.trim(),
-                        instructions: editTaskInstructions.trim(),
-                        priority: editTaskPriority,
-                      });
-                      setEditingTask(null);
-                      loadData();
-                    } catch (e: any) {
-                      Alert.alert('Error', e?.message || 'Could not update task');
-                    } finally {
-                      setSavingTaskEdit(false);
-                    }
-                  }}
-                >
-                  <Text style={styles.primaryActionText}>{savingTaskEdit ? 'Saving...' : 'Save Changes'}</Text>
-                </TouchableOpacity>
+                ))}
               </View>
-            </View>
+              <Text style={styles.inputLabel}>Instructions</Text>
+              <TextInput
+                style={[styles.modalTextInput, { minHeight: 96, textAlignVertical: 'top' }]}
+                value={editTaskInstructions}
+                onChangeText={setEditTaskInstructions}
+                multiline
+                placeholder="Instructions..."
+              />
+              <TouchableOpacity
+                style={[styles.primaryActionButton, { marginTop: 16, opacity: savingTaskEdit ? 0.6 : 1 }]}
+                disabled={savingTaskEdit}
+                onPress={async () => {
+                  if (!editTaskTitle.trim()) {
+                    showToast('Title Required', 'Please enter a task title.', 'error');
+                    return;
+                  }
+                  setSavingTaskEdit(true);
+                  try {
+                    await mobileApi.updateTask(editingTask.task_id, {
+                      title: editTaskTitle.trim(),
+                      instructions: editTaskInstructions.trim(),
+                      priority: editTaskPriority,
+                    });
+                    setEditingTask(null);
+                    showToast('Task Updated', 'Changes saved.', 'success');
+                    loadData();
+                  } catch (e: any) {
+                    showToast('Error', e?.message || 'Could not update task', 'error');
+                  } finally {
+                    setSavingTaskEdit(false);
+                  }
+                }}
+              >
+                <Text style={styles.primaryActionText}>{savingTaskEdit ? 'Saving...' : 'Save Changes'}</Text>
+              </TouchableOpacity>
+            </ScrollView>
+            <ToastHost />
           </KeyboardAvoidingView>
         </Modal>
       )}
 
-      {/* MODAL: Complete Task */}
+      {/* FULL-SCREEN: Complete Task */}
       {completingTask && (
-        <Modal visible={Boolean(completingTask)} animationType="fade" transparent onRequestClose={() => setCompletingTask(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalBox}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalHeaderTitle}>Complete Task #{completingTask.task_id}</Text>
-                <TouchableOpacity onPress={() => setCompletingTask(null)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
+        <Modal visible={Boolean(completingTask)} animationType="slide" onRequestClose={() => setCompletingTask(null)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScreenHeader title={`Complete Task #${completingTask.task_id}`} onBack={() => setCompletingTask(null)} />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
               <Text style={styles.modalTaskTitle}>{completingTask.title}</Text>
-
               <Text style={styles.inputLabel}>Completion Remarks</Text>
               <TextInput
-                style={styles.modalTextInput}
-                placeholder="e.g. Physical keys verified in lockbox rack. Lead called and visit confirmed."
+                style={[styles.modalTextInput, { minHeight: 96, textAlignVertical: 'top' }]}
+                placeholder="e.g. Keys verified, lead called and visit confirmed."
                 value={completionRemarks}
                 onChangeText={setCompletionRemarks}
                 multiline
-                numberOfLines={3}
               />
-
-              <View style={styles.modalFooter}>
-                <TouchableOpacity
-                  style={styles.modalCancelBtn}
-                  onPress={() => setCompletingTask(null)}
-                >
+              <View style={[styles.modalFooter, { marginTop: 18 }]}>
+                <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setCompletingTask(null)}>
                   <Text style={styles.modalCancelText} numberOfLines={1}>Cancel</Text>
                 </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.modalSubmitBtn}
-                  onPress={handleConfirmComplete}
-                  disabled={submittingComplete}
-                >
+                <TouchableOpacity style={styles.modalSubmitBtn} onPress={handleConfirmComplete} disabled={submittingComplete}>
                   {submittingComplete ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
@@ -578,28 +558,20 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                   )}
                 </TouchableOpacity>
               </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+            </ScrollView>
+            <ToastHost />
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
-      {/* MODAL: View Lead / Task Details */}
+      {/* FULL-SCREEN: View Task Details */}
       {viewingTask && (
-        <Modal visible={Boolean(viewingTask)} animationType="slide" transparent onRequestClose={() => setViewingTask(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalBox}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalHeaderTitle}>Task Details #{viewingTask.task_id}</Text>
-                <TouchableOpacity onPress={() => setViewingTask(null)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={{ maxHeight: 360 }}>
+        <Modal visible={Boolean(viewingTask)} animationType="slide" onRequestClose={() => setViewingTask(null)}>
+          <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+            <ScreenHeader title={`Task #${viewingTask.task_id}`} onBack={() => setViewingTask(null)} />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+              <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' }}>
                 <Text style={styles.modalTaskTitle}>{viewingTask.title}</Text>
-
                 <View style={styles.detailRow}>
                   <Text style={styles.detailKey}>Type:</Text>
                   <Text style={styles.detailVal}>{viewingTask.task_type}</Text>
@@ -608,7 +580,6 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                   <Text style={styles.detailKey}>Status:</Text>
                   <Text style={styles.detailVal}>{viewingTask.status.toUpperCase()}</Text>
                 </View>
-
                 {viewingTask.target_client_name && (
                   <View style={styles.detailRow}>
                     <Text style={styles.detailKey}>Target Client:</Text>
@@ -634,24 +605,15 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                   </View>
                 )}
                 {viewingTask.instructions && (
-                  <View style={{ marginTop: 8 }}>
+                  <View style={{ marginTop: 10 }}>
                     <Text style={styles.detailKey}>Instructions:</Text>
                     <Text style={styles.detailVal}>{viewingTask.instructions}</Text>
                   </View>
                 )}
-              </ScrollView>
-
-              <View style={styles.modalFooter}>
-                <TouchableOpacity
-                  style={[styles.modalSubmitBtn, { flex: 1 }]}
-                  onPress={() => setViewingTask(null)}
-                >
-                  <Text style={styles.modalSubmitText}>Close</Text>
-                </TouchableOpacity>
               </View>
-            </View>
+            </ScrollView>
+            <ToastHost />
           </View>
-        </KeyboardAvoidingView>
         </Modal>
       )}
 

@@ -1,3 +1,10 @@
+import { Platform, StatusBar } from 'react-native';
+import Constants from 'expo-constants';
+
+export const SAFE_TOP_PADDING = Platform.OS === 'android'
+  ? Math.max(StatusBar.currentHeight || 0, (Constants as any)?.statusBarHeight || 0, 28)
+  : 44;
+
 export const themeTokens = {
   colors: {
     appBackground: '#F8FAFC', // Crisp Slate Canvas (Light Theme)

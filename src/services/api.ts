@@ -128,6 +128,12 @@ export function getApiBaseUrl(): string {
 const REQUEST_TIMEOUT_MS = 8000;
 
 let authToken: string | null = null;
+let sessionExpiredHandler: (() => void) | null = null;
+let lastSessionExpiredAt = 0;
+
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  sessionExpiredHandler = handler;
+}
 
 type MutationListener = (info: { method: string; endpoint: string }) => void;
 const mutationListeners = new Set<MutationListener>();
@@ -195,6 +201,55 @@ export async function pingServer(): Promise<{
   }
 }
 
+function toFriendlyErrorMessage(raw: string, statusCode?: number, endpoint?: string): string {
+  const s = String(raw || '').trim();
+  const lower = s.toLowerCase();
+  const isLoginEndpoint = Boolean(endpoint && endpoint.startsWith('/auth/login'));
+
+  if (lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('server unreachable')) {
+    return 'Unable to connect to the server. Please try again shortly.';
+  }
+  if (lower.includes('timed out') || lower.includes('timeout') || lower.includes('abort')) {
+    return 'The server is taking too long to respond. Please check your internet and try again.';
+  }
+  if (
+    lower.includes('network request failed') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('offline')
+  ) {
+    return 'No internet connection. Please check your Wi-Fi or mobile data and try again.';
+  }
+  if (isLoginEndpoint && (statusCode === 401 || lower.includes('incorrect') || lower.includes('invalid') || lower.includes('credentials') || lower.includes('password'))) {
+    return 'Incorrect email or password. Please try again.';
+  }
+  if (statusCode === 401 || lower.includes('token') || lower.includes('unauthorized') || lower.includes('session expired')) {
+    return 'Your session has expired. Please log in again.';
+  }
+  if (statusCode === 403 || lower.includes('forbidden') || lower.includes('permission')) {
+    return s && !lower.includes('forbidden') && !lower.includes('http 403')
+      ? s
+      : "You don't have permission to perform this action.";
+  }
+  if (statusCode === 404 || lower.includes('not found') || lower.includes('object does not exist')) {
+    return s && !lower.includes('404') && !lower.includes('object does not exist')
+      ? s
+      : 'This item could not be found. It may have been deleted.';
+  }
+  if (
+    (statusCode && statusCode >= 500) ||
+    lower.includes('integrityerror') ||
+    lower.includes('internal server error') ||
+    lower.includes('request failed with status code')
+  ) {
+    return 'Something went wrong on our server. Please try again in a moment.';
+  }
+  if (lower.includes('json') || lower.includes('syntaxerror') || lower.includes('unexpected token')) {
+    return 'Could not load data right now. Please try again.';
+  }
+  if (!s) return 'Please check your details and try again.';
+  return s;
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const baseUrl = getApiBaseUrl();
   const headers: Record<string, string> = {
@@ -219,17 +274,10 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     });
   } catch (err: any) {
     clearTimeout(timeoutId);
-    if (err.name === 'AbortError') {
-      throw new Error(
-        `Server unreachable — request to ${baseUrl}${endpoint} timed out after ${REQUEST_TIMEOUT_MS / 1000}s. ` +
-        'Ensure the backend is running (run_backend.bat) on 0.0.0.0:8000 and your phone is on the same Wi-Fi network.'
-      );
+    if (err?.name === 'AbortError') {
+      throw new Error('The server is taking too long to respond. Please check your internet and try again.');
     }
-    // Network failure (no Wi-Fi, DNS, refused connection, etc.)
-    throw new Error(
-      `Network error — could not reach server at ${baseUrl}. ` +
-      'Check that run_backend.bat is running on your PC and your phone is connected to the same Wi-Fi network.'
-    );
+    throw new Error('No internet connection. Please check your Wi-Fi or mobile data and try again.');
   } finally {
     clearTimeout(timeoutId);
   }
@@ -237,13 +285,25 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null);
     const rawDetail = errorBody?.detail;
-    let msg = 'Please check the entered details and try again.';
+    let msg = 'Please check your details and try again.';
     if (response.status >= 500) {
-      msg = 'Something went wrong on our end. Please try again in a moment.';
+      msg = 'Something went wrong on our server. Please try again in a moment.';
     } else if (response.status === 401) {
-      msg = 'Your session has expired. Please sign in again.';
+      if (endpoint.startsWith('/auth/login')) {
+        msg =
+          typeof rawDetail === 'string' && rawDetail.trim() && !rawDetail.toLowerCase().includes('token')
+            ? toFriendlyErrorMessage(rawDetail.trim(), 401, endpoint)
+            : 'Incorrect email or password. Please try again.';
+      } else {
+        msg = 'Your session has expired. Please log in again.';
+        if (authToken && sessionExpiredHandler && Date.now() - lastSessionExpiredAt > 3000) {
+          lastSessionExpiredAt = Date.now();
+          authToken = null;
+          setTimeout(() => sessionExpiredHandler?.(), 0);
+        }
+      }
     } else if (typeof rawDetail === 'string' && rawDetail.trim()) {
-      msg = rawDetail.trim();
+      msg = toFriendlyErrorMessage(rawDetail.trim(), response.status, endpoint);
     } else if (Array.isArray(rawDetail) && rawDetail.length > 0) {
       const fieldMap: Record<string, string> = {
         first_party_phone: '1st Party Mobile',
@@ -253,6 +313,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
         agent_phone: 'Agent Mobile',
         scheduled_at: 'Date & Time',
         new_scheduled_at: 'New Date & Time',
+        new_password: 'New Password',
+        current_password: 'Current Password',
         reason: 'Reason',
         remarks: 'Notes',
         notes: 'Notes',
@@ -266,13 +328,13 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
         })
         .join('; ');
     } else if (rawDetail && typeof rawDetail === 'object' && rawDetail.message) {
-      msg = String(rawDetail.message);
+      msg = toFriendlyErrorMessage(String(rawDetail.message), response.status);
     } else if (response.status === 403) {
-      msg = 'You do not have permission to perform this action.';
+      msg = 'You do not have permission for this action.';
     } else if (response.status === 404) {
-      msg = 'The requested record could not be found.';
+      msg = 'We could not find this item. It may have been removed.';
     } else if (response.status === 409) {
-      msg = 'This action conflicts with an existing record. Please refresh and try again.';
+      msg = 'This conflicts with an existing record. Please refresh and try again.';
     }
     throw new Error(msg);
   }
@@ -296,8 +358,9 @@ export interface MobileUser {
   full_name: string;
   email: string;
   mobile?: string;
-  role: 'super_admin' | 'admin' | 'executive';
+  role: 'super_admin' | 'admin' | 'executive' | 'field_executive';
   account_status: 'active' | 'invited' | 'deactivated';
+  must_change_password?: boolean;
   created_at?: string;
   last_login_at?: string;
 }
@@ -576,6 +639,11 @@ export const mobileApi = {
     return res;
   },
   me: () => request<any>('/auth/me'),
+  changePassword: (newPassword: string, currentPassword?: string) =>
+    request<MobileUser>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ new_password: newPassword, current_password: currentPassword }),
+    }),
   logout: () => {
     setMobileAuthToken(null);
   },
@@ -901,6 +969,8 @@ export const mobileApi = {
     request<{ detail: string }>(`/notifications/${id}/read`, { method: 'POST' }),
   markAllNotificationsRead: () =>
     request<{ message: string; detail: string }>('/notifications/read-all', { method: 'POST' }),
+  unregisterPushToken: () =>
+    request<{ message: string }>('/notifications/push-token', { method: 'DELETE' }),
   registerPushToken: (pushToken: string) =>
     request<{ detail: string }>('/notifications/push-token', {
       method: 'POST',

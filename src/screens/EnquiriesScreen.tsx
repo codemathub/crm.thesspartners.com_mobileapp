@@ -17,6 +17,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { ToastHost } from '../components/ToastHost';
+import { showToast } from '../utils/toast';
 import { EmptyState } from '../components/ui/EmptyState';
 import {
   mobileApi,
@@ -32,6 +35,8 @@ import { DuplicateCheckModal } from '../components/DuplicateCheckModal';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { formatDateTime } from '../utils/dateUtils';
+import { FadeSlideIn } from '../components/FadeSlideIn';
+import { useLockRootTabSwipe } from '../utils/useTabSwipe';
 
 const safeLocale = (val: any): string => {
   if (val === null || val === undefined || isNaN(Number(val))) return '0';
@@ -630,6 +635,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     groupedCustomers.sort((a, b) => new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime());
   }
 
+  useLockRootTabSwipe(
+    addModalVisible ||
+      societyModalVisible ||
+      locationModalVisible ||
+      matchesModalVisible ||
+      Boolean(customer360Id) ||
+      Boolean(selectedEnquiry) ||
+      closeDealVisible ||
+      abortVisible ||
+      meetingModalVisible ||
+      sortModalVisible ||
+      filterModalVisible
+  );
+
   return (
     <View style={styles.container}>
       {/* Stitch Enquiries Header (Matches Inventory Header Parity) */}
@@ -644,7 +663,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               onPress={() => setAddModalVisible(true)}
               activeOpacity={0.85}
             >
-              <Text style={styles.headerAddBtnText}>New Enquiry</Text>
+              <Text style={styles.headerAddBtnText}>Add New Enquiry</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -655,7 +674,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             <Ionicons name="search" size={16} color={themeTokens.colors.textSecondary} style={{ marginRight: 8 }} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search enquiry, name, phone, #ENQ, society..."
+              placeholder="Search by customer name, phone, enquiry ID or society..."
               value={searchQuery}
               onChangeText={handleSearchTextChange}
               onSubmitEditing={fetchDirectory}
@@ -766,7 +785,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
             { id: 'All', label: `Active (${activeCustomerCount})` },
-            { id: 'Unclaimed', label: `Open Pool (${unclaimedCount})` },
+            { id: 'Unclaimed', label: `Available Enquiries (${unclaimedCount})` },
             { id: 'New', label: 'New' },
             { id: 'History', label: 'History' },
           ].map((chip) => (
@@ -798,6 +817,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
           contentContainerStyle={styles.cardsScroll}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
+          <FadeSlideIn distance={8} duration={220}>
           {groupedCustomers.length === 0 ? (
             <EmptyState
               title="No customer pipelines"
@@ -856,7 +876,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     <View style={{ flex: 1 }}>
                       <Text style={styles.customerName}>{cust.name}</Text>
                       <Text style={styles.custMetaText}>
-                        {cust.customer_type ? cust.customer_type.toUpperCase() : 'TENANT'} • {cust.primary_phone}
+                        {cust.customer_type ? (cust.customer_type.charAt(0).toUpperCase() + cust.customer_type.slice(1).toLowerCase()) : 'Tenant'} • {cust.primary_phone}
                       </Text>
                     </View>
                     <TouchableOpacity
@@ -888,29 +908,29 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                             <View style={styles.visitScheduledBadge}>
                               <Text style={styles.visitScheduledBadgeText}>
                                 {enq.status === 'visit_scheduled'
-                                  ? '📅 Visit Scheduled'
+                                  ? 'Visit Scheduled'
                                   : (enq.status === 'meeting_scheduled' && (enq as any).has_active_meeting)
-                                    ? '🤝 Meeting Scheduled'
+                                    ? 'Meeting Scheduled'
                                     : enq.status === 'meeting_scheduled'
-                                      ? 'FOLLOW UP'
+                                      ? 'Follow-up Required'
                                       : enq.status === 'deal_closed' || enq.status === 'fulfilled'
-                                        ? '🤝 Deal Closed / Fulfilled'
+                                        ? 'Deal Closed'
                                         : enq.status === 'aborted'
-                                          ? '❌ Aborted'
+                                          ? 'Aborted'
                                           : enq.status === 'not_interested'
                                             ? 'Not Interested'
                                             : enq.status === 'new'
-                                              ? 'New Enquiry'
-                                              : enq.status.replace('_', ' ').toUpperCase()}
+                                              ? 'New'
+                                              : enq.status.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}
                               </Text>
                             </View>
                           </View>
                           <Text style={styles.enquiryReqText}>
-                            Looking for {enq.looking_for} ({enq.transaction_type ? enq.transaction_type.toUpperCase() : 'RENT'})
+                            Looking for {enq.looking_for} {enq.transaction_type?.toLowerCase() === 'sale' ? 'for Sale' : 'on Rent'}
                           </Text>
                           <View style={styles.enquiryBudgetRow}>
                             <Text style={styles.enquiryBudgetText}>
-                              💵 Budget: ₹{(enq.budget_min || 0) / 1000}k - ₹{(enq.budget_max || 0) / 1000}k/mo
+                              Budget: ₹{Math.round(enq.budget_min || 0).toLocaleString('en-IN')}–₹{Math.round(enq.budget_max || 0).toLocaleString('en-IN')}{enq.transaction_type?.toLowerCase() === 'sale' ? '' : '/month'}
                             </Text>
                             {!(enq as any).claimed_by && !(enq as any).assigned_to && enq.status !== 'aborted' && enq.status !== 'deal_closed' ? (
                               <TouchableOpacity
@@ -925,11 +945,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                                   }
                                 }}
                               >
-                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Claim & Lock</Text>
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Accept</Text>
                               </TouchableOpacity>
                             ) : (
                               <Text style={styles.enquiryUpdatedText}>
-                                🕒 {enq.created_at ? formatDateTime(enq.created_at) : 'Active'}
+                                {enq.created_at ? formatDateTime(enq.created_at) : 'Active'}
                               </Text>
                             )}
                           </View>
@@ -955,44 +975,36 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       </TouchableOpacity>
                     </View>
                     <TouchableOpacity onPress={() => setCustomer360Id(cust.customer_id)}>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Details →</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>View Details →</Text>
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
               );
             })
           )}
+          </FadeSlideIn>
         </ScrollView>
       )}
 
-      {/* Modal 1: Add Customer & Enquiry with 100% Options Parity matching Web Super Admin Console */}
+      {/* Full-Page Add Customer & Enquiry Screen */}
       {addModalVisible && (
-        <Modal visible={addModalVisible} animationType="slide" transparent onRequestClose={() => setAddModalVisible(false)}>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-            <View style={styles.modalOverlay}>
-              <View style={[styles.modalContent, { maxHeight: '90%' }]}>
-                <View style={styles.modalHeader}>
-                  <View>
-                    <Text style={styles.modalTitle}>Register Enquiry</Text>
-                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                      Direct lead entry & pipeline assignment
-                    </Text>
-                  </View>
-                  <TouchableOpacity onPress={() => setAddModalVisible(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                  </TouchableOpacity>
-                </View>
-
-                <ScrollView style={{ flexGrow: 1, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+        <Modal visible={addModalVisible} animationType="slide" onRequestClose={() => setAddModalVisible(false)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <ScreenHeader
+              title="Register Enquiry"
+              subtitle="Direct lead entry & pipeline assignment"
+              onBack={() => setAddModalVisible(false)}
+            />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                   {/* Stitch Image 6 Duplicate Warning Banner */}
                   {duplicateWarning && (
                     <View style={styles.duplicateBanner}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                         <Ionicons name="copy-outline" size={16} color="#9B1C1C" />
-                        <Text style={styles.duplicateTitle}>DUPLICATE MATCH DETECTED</Text>
+                        <Text style={styles.duplicateTitle}>Possible Duplicate Enquiry Found</Text>
                       </View>
                       <Text style={styles.duplicateDesc}>
-                        Matched phone ({custPhone}) already exists under profile #{duplicateWarning.customer_id} ({duplicateWarning.name}).
+                        Matched phone ({custPhone}) already exists for customer #{duplicateWarning.customer_id} ({duplicateWarning.name}).
                       </Text>
 
                       <View style={{ gap: 6, marginTop: 8 }}>
@@ -1001,7 +1013,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           onPress={() => setForceSeparateProfile(false)}
                         >
                           <Text style={[styles.duplicateActionText, !forceSeparateProfile && styles.duplicateActionTextActive]}>
-                            ✓ Add New Enquiry to Existing Profile ({duplicateWarning.customer_id})
+                            Add Enquiry to Existing Customer ({duplicateWarning.customer_id})
                           </Text>
                         </TouchableOpacity>
 
@@ -1010,7 +1022,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           onPress={() => setForceSeparateProfile(true)}
                         >
                           <Text style={[styles.duplicateActionText, forceSeparateProfile && styles.duplicateActionTextActive]}>
-                            Create Separate Profile (Requires Reason)
+                            Create New Customer Profile (Reason Required)
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -1358,23 +1370,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </>
                   )}
 
-                  {/* Last Move-In Date */}
-                  <Text style={styles.formLabel}>Last Move-In Date (Planning to Move In By)</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="YYYY-MM-DD (e.g. 2026-12-31)"
-                    value={expectedMoveInDate}
-                    onChangeText={setExpectedMoveInDate}
-                    placeholderTextColor="#9CA3AF"
-                  />
-
                   {/* SECTION 3: Notes & Action */}
                   <Text style={[styles.sectionHeadingText, { marginTop: 12 }]}>3. Notes & Additional Info</Text>
 
                   <View style={{ marginBottom: 10 }}>
                     <DateTimePickerField
                       mode="date"
-                      label="Target Move-In Date (Optional)"
+                      label="Last Move-In Date (Planning to Move In By)"
                       value={expectedMoveInDate}
                       onChangeValue={setExpectedMoveInDate}
                       placeholder="Select move-in date from calendar..."
@@ -1414,8 +1416,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     )}
                   </TouchableOpacity>
                 </View>
-              </View>
-            </View>
+            <ToastHost />
           </KeyboardAvoidingView>
         </Modal>
       )}
@@ -2065,7 +2066,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       }
                     }}
                   >
-                    <Text style={styles.modalSubmitBtnText}>📅 Schedule / Manage Meetings</Text>
+                    <Text style={styles.modalSubmitBtnText}>Schedule / Manage Meetings</Text>
                   </TouchableOpacity>
                 </View>
               </ScrollView>
@@ -2238,12 +2239,15 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   entityType="property"
                   required
                 />
-                <TextInput
-                  style={[styles.formInput, { marginTop: 8 }]}
-                  placeholder="Date/Time (YYYY-MM-DDTHH:MM or leave blank for +2h)"
-                  value={meetingDate}
-                  onChangeText={setMeetingDate}
-                />
+                <View style={{ marginTop: 8 }}>
+                  <DateTimePickerField
+                    mode="datetime"
+                    label="Meeting Date & Time"
+                    value={meetingDate}
+                    onChangeValue={setMeetingDate}
+                    placeholder="Select date & time (or +2 hrs)"
+                  />
+                </View>
                 <TextInput
                   style={[styles.formInput, { marginTop: 8 }]}
                   placeholder="Meeting location / notes"
@@ -2374,25 +2378,16 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         </Modal>
       )}
 
-      {/* Multi-Select Filter Modal (Matching Inventory Filters) */}
+      {/* Full-Page Multi-Select Filter Screen (Matching Inventory Filters) */}
       {filterModalVisible && (
-        <Modal visible={filterModalVisible} animationType="slide" transparent onRequestClose={() => setFilterModalVisible(false)}>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-            <View style={styles.modalOverlay}>
-              <View style={[styles.modalContent, { width: '92%', maxHeight: '82%' }]}>
-                <View style={styles.modalHeader}>
-                  <View>
-                    <Text style={styles.modalTitle}>Filter Enquiries</Text>
-                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                      Multi-select BHK, Budget, Transaction, Furnishing & Urgency
-                    </Text>
-                  </View>
-                  <TouchableOpacity onPress={() => setFilterModalVisible(false)}>
-                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                  </TouchableOpacity>
-                </View>
-
-                <ScrollView showsVerticalScrollIndicator={false} style={{ marginVertical: 8 }}>
+        <Modal visible={filterModalVisible} animationType="slide" onRequestClose={() => setFilterModalVisible(false)}>
+          <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+            <ScreenHeader
+              title="Filter Enquiries"
+              subtitle="Multi-select BHK, Budget, Furnishing & Urgency"
+              onBack={() => setFilterModalVisible(false)}
+            />
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
                   <Text style={styles.formLabel}>Property Type / Configuration (Multi-Select)</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                     {['1 BHK', '2 BHK', '3 BHK', '4 BHK', 'Villa', 'Commercial'].map((bhk) => {
@@ -2507,9 +2502,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     <Text style={styles.modalSubmitBtnText}>Apply Filters</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
+          </View>
         </Modal>
       )}
     </View>
@@ -2588,29 +2581,30 @@ const styles = StyleSheet.create({
   filterBar: {
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-    paddingBottom: 8,
+    borderBottomColor: '#E2E8F0',
+    paddingTop: 4,
+    paddingBottom: 12,
   },
   filterScroll: {
     paddingHorizontal: 16,
     gap: 8,
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
   },
   filterChipActive: {
-    backgroundColor: '#1D4ED8', // Stitch primary dark slate
+    backgroundColor: '#1D4ED8',
     borderColor: '#1D4ED8',
   },
   filterChipText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
-    color: themeTokens.colors.textSecondary,
+    color: '#475569',
   },
   filterChipTextActive: {
     color: '#FFFFFF',
@@ -2674,7 +2668,8 @@ const styles = StyleSheet.create({
   },
   cardsScroll: {
     paddingHorizontal: 16,
-    paddingBottom: 80,
+    paddingTop: 14,
+    paddingBottom: 88,
   },
   customerCard: {
     backgroundColor: '#FFFFFF',
