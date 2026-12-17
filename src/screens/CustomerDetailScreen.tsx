@@ -2982,6 +2982,8 @@ const styles = StyleSheet.create({
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
     paddingVertical: 6,
     borderBottomWidth: 1,
     borderBottomColor: themeTokens.colors.softSurface,
@@ -2989,8 +2991,11 @@ const styles = StyleSheet.create({
   infoKey: {
     fontSize: 12,
     color: themeTokens.colors.textSecondary,
+    flexShrink: 0,
   },
   infoVal: {
+    flex: 1,
+    textAlign: 'right',
     fontSize: 12,
     fontWeight: '600',
     color: themeTokens.colors.textPrimary,
