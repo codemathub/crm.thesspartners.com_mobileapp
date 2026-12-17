@@ -43,7 +43,7 @@ interface GroupedFollowUpCard {
 export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onClose }) => {
   const isFieldExec = userRole.toLowerCase() === 'field_executive';
   const [scope, setScope] = useState<'enquiry' | 'property'>('enquiry');
-  const [range, setRange] = useState<'today' | 'upcoming' | 'completed'>('today');
+  const [range, setRange] = useState<'today' | 'overdue' | 'upcoming' | 'completed'>('today');
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<MobileFollowUp[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,21 +77,10 @@ export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onCl
       setLoading(true);
       const res = await mobileApi.getFollowUps({
         entity_type: scope,
-        range: range === 'today' ? 'all' : range,
+        range,
         search: search.trim() || undefined,
       });
-      let filtered = res.items || [];
-      if (range === 'today') {
-        const endOfToday = new Date();
-        endOfToday.setHours(23, 59, 59, 999);
-        filtered = filtered.filter(
-          (f) =>
-            f.status !== 'completed' &&
-            f.status !== 'cancelled' &&
-            new Date(f.scheduled_at || 0).getTime() <= endOfToday.getTime()
-        );
-      }
-      const sorted = [...filtered].sort((a, b) => {
+      const sorted = [...(res.items || [])].sort((a, b) => {
         const aDone = a.status === 'completed' || a.status === 'cancelled' ? 1 : 0;
         const bDone = b.status === 'completed' || b.status === 'cancelled' ? 1 : 0;
         if (aDone !== bDone) return aDone - bDone;
@@ -325,10 +314,11 @@ export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onCl
         )}
       </View>
 
-      {/* Range Pills (Today, Upcoming, Completed) */}
-      <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 10 }}>
+      {/* Range Pills (Today, Overdue, Upcoming, Completed) */}
+      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
         {[
           { id: 'today', label: 'Today' },
+          { id: 'overdue', label: 'Overdue' },
           { id: 'upcoming', label: 'Upcoming' },
           { id: 'completed', label: 'Completed' },
         ].map((r) => (
