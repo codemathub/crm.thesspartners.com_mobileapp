@@ -77,10 +77,21 @@ export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onCl
       setLoading(true);
       const res = await mobileApi.getFollowUps({
         entity_type: scope,
-        range,
+        range: range === 'today' ? 'all' : range,
         search: search.trim() || undefined,
       });
-      const sorted = [...(res.items || [])].sort((a, b) => {
+      let filtered = res.items || [];
+      if (range === 'today') {
+        const endOfToday = new Date();
+        endOfToday.setHours(23, 59, 59, 999);
+        filtered = filtered.filter(
+          (f) =>
+            f.status !== 'completed' &&
+            f.status !== 'cancelled' &&
+            new Date(f.scheduled_at || 0).getTime() <= endOfToday.getTime()
+        );
+      }
+      const sorted = [...filtered].sort((a, b) => {
         const aDone = a.status === 'completed' || a.status === 'cancelled' ? 1 : 0;
         const bDone = b.status === 'completed' || b.status === 'cancelled' ? 1 : 0;
         if (aDone !== bDone) return aDone - bDone;
