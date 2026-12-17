@@ -2049,6 +2049,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </TouchableOpacity>
                   )}
 
+                  {['visit_completed', 'ready_for_meeting', 'meeting_scheduled'].includes(String(selectedEnquiry.status || '').toLowerCase()) && (
                   <TouchableOpacity
                     style={[styles.modalSubmitBtn, { backgroundColor: '#0F172A' }]}
                     onPress={async () => {
@@ -2068,6 +2069,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   >
                     <Text style={styles.modalSubmitBtnText}>Schedule / Manage Meetings</Text>
                   </TouchableOpacity>
+                  )}
                 </View>
               </ScrollView>
             </View>
