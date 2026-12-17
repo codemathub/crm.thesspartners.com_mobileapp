@@ -315,21 +315,33 @@ export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onCl
       </View>
 
       {/* Range Pills (Today, Overdue, Upcoming, Completed) */}
-      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
-        {[
-          { id: 'today', label: 'Today' },
-          { id: 'overdue', label: 'Overdue' },
-          { id: 'upcoming', label: 'Upcoming' },
-          { id: 'completed', label: 'Completed' },
-        ].map((r) => (
-          <TouchableOpacity
-            key={r.id}
-            style={[styles.rangePill, { flex: 1, alignItems: 'center' }, range === r.id && styles.rangePillActive]}
-            onPress={() => setRange(r.id as any)}
-          >
-            <Text style={[styles.rangeText, range === r.id && styles.rangeTextActive]}>{r.label}</Text>
-          </TouchableOpacity>
-        ))}
+      <View style={{ backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 10, alignItems: 'center' }}
+        >
+          {[
+            { id: 'today', label: 'Today' },
+            { id: 'overdue', label: 'Overdue' },
+            { id: 'upcoming', label: 'Upcoming' },
+            { id: 'completed', label: 'Completed' },
+          ].map((r) => (
+            <TouchableOpacity
+              key={r.id}
+              style={[
+                styles.rangePill,
+                { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 99 },
+                range === r.id && styles.rangePillActive,
+              ]}
+              onPress={() => setRange(r.id as any)}
+            >
+              <Text style={[styles.rangeText, range === r.id && styles.rangeTextActive]} numberOfLines={1}>
+                {r.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       {loading && items.length === 0 ? (
