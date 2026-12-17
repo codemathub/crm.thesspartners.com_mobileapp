@@ -99,12 +99,12 @@ export async function getBiometricCapabilities(): Promise<BiometricCapabilities>
     let biometricType: BiometricCapabilities['biometricType'] = 'Biometrics';
     let biometricLabel = 'Biometric Unlock';
 
-    if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
-      biometricType = 'FaceID';
-      biometricLabel = Platform.OS === 'ios' ? 'Face ID' : 'Face Unlock';
-    } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
+    if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
       biometricType = 'Fingerprint';
       biometricLabel = Platform.OS === 'ios' ? 'Touch ID' : 'Fingerprint';
+    } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
+      biometricType = 'FaceID';
+      biometricLabel = Platform.OS === 'ios' ? 'Face ID' : 'Fingerprint';
     } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.IRIS)) {
       biometricType = 'Iris';
       biometricLabel = 'Iris Scanner';

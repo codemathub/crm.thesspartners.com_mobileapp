@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
+  TextInput,
   Modal,
   TouchableOpacity,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
+import { mobileApi } from '../services/api';
 
 export interface DateTimePickerModalProps {
   visible: boolean;
@@ -19,6 +21,7 @@ export interface DateTimePickerModalProps {
   minDate?: Date | null;
   mode?: 'datetime' | 'date' | 'time';
   allowPast?: boolean;
+  assigneeId?: string;
 }
 
 const MONTH_NAMES = [
@@ -49,7 +52,9 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
   minDate,
   mode = 'datetime',
   allowPast = false,
+  assigneeId,
 }) => {
+  const [busyTimes, setBusyTimes] = useState<Date[]>([]);
   // Parse initial value
   const parseInitialDate = (): Date => {
     if (value instanceof Date) return value;
@@ -185,6 +190,36 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
   });
 
   const formattedTimeStr = `${selectedHour.toString().padStart(2, '0')}:${selectedMinute.toString().padStart(2, '0')} ${isPM ? 'PM' : 'AM'}`;
+
+  useEffect(() => {
+    if (!visible || mode !== 'datetime') {
+      setBusyTimes([]);
+      return;
+    }
+    const y = selectedDate.getFullYear();
+    const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
+    const d = String(selectedDate.getDate()).padStart(2, '0');
+    mobileApi
+      .getBusySlots(`${y}-${m}-${d}`, assigneeId)
+      .then((res) => {
+        const parsed = (res.busy_times || [])
+          .map((iso) => new Date(iso))
+          .filter((dt) => !isNaN(dt.getTime()));
+        setBusyTimes(parsed);
+      })
+      .catch(() => setBusyTimes([]));
+  }, [visible, mode, selectedDate, assigneeId]);
+
+  const isSlotLocked = (hour24: number, minute: number) => {
+    if (busyTimes.length === 0) return false;
+    const candidate = new Date(selectedDate);
+    candidate.setHours(hour24, minute, 0, 0);
+    const candMs = candidate.getTime();
+    return busyTimes.some((b) => Math.abs(b.getTime() - candMs) < 29 * 60 * 1000);
+  };
+
+  const currentHour24 = (selectedHour % 12) + (isPM ? 12 : 0);
+  const currentTimeLocked = mode === 'datetime' && isSlotLocked(currentHour24, selectedMinute);
 
   // Build calendar matrix
   const totalDays = daysInMonth(viewYear, viewMonth);
@@ -328,19 +363,26 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                       selectedMinute === slot.minute &&
                       isPM === (slot.hour >= 12);
 
+                    const locked = isSlotLocked(slot.hour, slot.minute);
                     return (
                       <TouchableOpacity
                         key={slot.label}
-                        style={[styles.timeSlotChip, isSlotMatch && styles.timeSlotChipActive]}
+                        disabled={locked}
+                        style={[
+                          styles.timeSlotChip,
+                          isSlotMatch && !locked && styles.timeSlotChipActive,
+                          locked && { backgroundColor: '#FEE2E2', borderColor: '#FECACA', opacity: 0.7 },
+                        ]}
                         onPress={() => handleSelectTimeSlot(slot)}
                       >
                         <Text
                           style={[
                             styles.timeSlotText,
-                            isSlotMatch && styles.timeSlotTextActive,
+                            isSlotMatch && !locked && styles.timeSlotTextActive,
+                            locked && { color: '#B91C1C', textDecorationLine: 'line-through' },
                           ]}
                         >
-                          {slot.label}
+                          {locked ? `${slot.label} (Locked)` : slot.label}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -360,7 +402,18 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                       >
                         <Ionicons name="chevron-down" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
-                      <Text style={styles.stepperVal}>{selectedHour.toString().padStart(2, '0')}</Text>
+                      <TextInput
+                        style={[styles.stepperVal, { minWidth: 36, textAlign: 'center', paddingVertical: 2, borderBottomWidth: 1, borderBottomColor: '#CBD5E1' }]}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        value={String(selectedHour)}
+                        onChangeText={(txt) => {
+                          const clean = txt.replace(/[^0-9]/g, '');
+                          if (!clean) return;
+                          const num = parseInt(clean, 10);
+                          if (num >= 1 && num <= 12) setSelectedHour(num);
+                        }}
+                      />
                       <TouchableOpacity
                         style={styles.stepperBtn}
                         onPress={() => setSelectedHour((prev) => (prev >= 12 ? 1 : prev + 1))}
@@ -382,7 +435,21 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                       >
                         <Ionicons name="chevron-down" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
-                      <Text style={styles.stepperVal}>{selectedMinute.toString().padStart(2, '0')}</Text>
+                      <TextInput
+                        style={[styles.stepperVal, { minWidth: 36, textAlign: 'center', paddingVertical: 2, borderBottomWidth: 1, borderBottomColor: '#CBD5E1' }]}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        value={selectedMinute.toString().padStart(2, '0')}
+                        onChangeText={(txt) => {
+                          const clean = txt.replace(/[^0-9]/g, '');
+                          if (!clean) {
+                            setSelectedMinute(0);
+                            return;
+                          }
+                          const num = parseInt(clean, 10);
+                          if (num >= 0 && num <= 59) setSelectedMinute(num);
+                        }}
+                      />
                       <TouchableOpacity
                         style={styles.stepperBtn}
                         onPress={() => setSelectedMinute((prev) => (prev >= 45 ? 0 : prev + 15))}
@@ -413,11 +480,17 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
           </ScrollView>
 
           {/* Live Preview Summary Bar */}
-          <View style={styles.previewBar}>
+          <View style={[styles.previewBar, currentTimeLocked && { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="checkmark-circle" size={16} color="#16A34A" />
-              <Text style={styles.previewText}>
-                {formattedDateStr} • {formattedTimeStr}
+              <Ionicons
+                name={currentTimeLocked ? 'alert-circle' : 'checkmark-circle'}
+                size={16}
+                color={currentTimeLocked ? '#DC2626' : '#16A34A'}
+              />
+              <Text style={[styles.previewText, currentTimeLocked && { color: '#B91C1C' }]}>
+                {currentTimeLocked
+                  ? `${formattedTimeStr} is already locked for this staff member`
+                  : `${formattedDateStr} • ${formattedTimeStr}`}
               </Text>
             </View>
           </View>
@@ -447,6 +520,7 @@ export interface DateTimePickerFieldProps {
   helperText?: string;
   required?: boolean;
   mode?: 'datetime' | 'date' | 'time';
+  assigneeId?: string;
 }
 
 export const DateTimePickerField: React.FC<DateTimePickerFieldProps> = ({
@@ -458,6 +532,7 @@ export const DateTimePickerField: React.FC<DateTimePickerFieldProps> = ({
   helperText,
   required = false,
   mode = 'datetime',
+  assigneeId,
 }) => {
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -538,6 +613,7 @@ export const DateTimePickerField: React.FC<DateTimePickerFieldProps> = ({
         value={value}
         minDate={minDate}
         mode={mode}
+        assigneeId={assigneeId}
         onConfirm={(_, isoString) => onChangeValue(isoString)}
         onClose={() => setModalOpen(false)}
       />

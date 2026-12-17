@@ -554,7 +554,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     filterFurnishings.length +
     filterPriorities.length;
 
-  const CLOSED_STATUSES = ['deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled', 'archived', 'lost'];
+  const CLOSED_STATUSES = ['closing', 'closing_initiated', 'deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled', 'archived', 'lost'];
   const isClosedStatus = (st?: string) => CLOSED_STATUSES.includes(String(st || '').toLowerCase());
 
   const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && !isClosedStatus(e.status)).length;
@@ -2669,7 +2669,7 @@ const styles = StyleSheet.create({
   cardsScroll: {
     paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 88,
+    paddingBottom: 105,
   },
   customerCard: {
     backgroundColor: '#FFFFFF',

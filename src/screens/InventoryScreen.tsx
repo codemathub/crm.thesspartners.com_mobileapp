@@ -31,6 +31,7 @@ import {
   onDataMutated,
 } from '../services/api';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
+import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
 import { PropertyDetailScreen } from './PropertyDetailScreen';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { FadeSlideIn } from '../components/FadeSlideIn';
@@ -90,6 +91,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [formSocietyId, setFormSocietyId] = useState('');
   const [formSocietyName, setFormSocietyName] = useState('');
   const [formLocation, setFormLocation] = useState('');
+  const [formLocationOther, setFormLocationOther] = useState('');
   const [formPrice, setFormPrice] = useState('');
   const [formNegotiable, setFormNegotiable] = useState(true);
   const [formMaintenanceMode, setFormMaintenanceMode] = useState<'included' | 'extra'>('extra');
@@ -375,12 +377,19 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         finalNotes = finalNotes ? `${finalNotes} | Available From: ${availStr}` : `Available From: ${availStr}`;
       }
 
+      const resolvedLocation = formLocation === 'OTHER' ? formLocationOther.trim() : formLocation.trim();
+      if (!resolvedLocation) {
+        showToast('Location Required', 'Please select or enter a location.', 'error');
+        setSavingProperty(false);
+        return;
+      }
+
       const payload: any = {
         transaction_type: formTransaction,
         property_type: formPropertyType,
         floor: formFloor.trim() || undefined,
         society_id: formSocietyId || (societies[0]?.society_id || 'SOC0001'),
-        location: formLocation,
+        location: resolvedLocation,
         expected_amount: parseFloat(cleanPrice),
         negotiable: formNegotiable,
         maintenance_mode: formMaintenanceMode,
@@ -431,6 +440,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       showToast('Property Added', 'Property added to inventory.', 'success');
       setAddModalVisible(false);
       setFormPrice('');
+      setFormFloor('');
+      setFormLocationOther('');
       setFormOwnerName('');
       setFormOwnerPhone('');
       setFormAgentName('');
@@ -440,6 +451,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       setFormAdditionalCharges([]);
       setFormAvailableDate('');
       setFormNotes('');
+      if (formLocation === 'OTHER' && resolvedLocation) {
+        setLocations((prev) =>
+          prev.some((l) => l.value.toLowerCase() === resolvedLocation.toLowerCase())
+            ? prev
+            : [...prev, { id: resolvedLocation, category: 'location', value: resolvedLocation, is_active: true }]
+        );
+      }
       fetchProperties();
     } catch (err: any) {
       showToast('Error', err.message || 'Failed to create property.', 'error');
@@ -891,15 +909,33 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   <Ionicons name="chevron-down" size={16} color="#9CA3AF" />
                 </TouchableOpacity>
 
-                {/* Area / Location */}
-                <Text style={styles.formLabel}>Area / Location *</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="e.g. Sector 62 Gurgaon"
+                {/* Area / Location (Search & Select from Master Data + Other) */}
+                <SearchableSelectDropdown
+                  label="Area / Location *"
+                  placeholder="Select location..."
+                  searchPlaceholder="Search location..."
                   value={formLocation}
-                  onChangeText={setFormLocation}
-                  placeholderTextColor="#9CA3AF"
+                  options={[
+                    ...locations.map((loc) => ({
+                      value: loc.value,
+                      label: loc.value,
+                    })),
+                    { value: 'OTHER', label: 'Other (Add new location)' },
+                  ]}
+                  onSelect={(val) => {
+                    setFormLocation(val);
+                    if (val !== 'OTHER') setFormLocationOther('');
+                  }}
                 />
+                {formLocation === 'OTHER' && (
+                  <TextInput
+                    style={[styles.formInput, { marginTop: -4, marginBottom: 10 }]}
+                    placeholder="Type new location name (auto-saved to Master Data)"
+                    value={formLocationOther}
+                    onChangeText={setFormLocationOther}
+                    placeholderTextColor="#9CA3AF"
+                  />
+                )}
 
                 {/* SECTION 2: Pricing & Maintenance */}
                 <Text style={[styles.sectionHeadingText, { marginTop: 16 }]}>2. Pricing & Maintenance</Text>
@@ -1640,7 +1676,7 @@ const styles = StyleSheet.create({
   cardsScroll: {
     paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 88,
+    paddingBottom: 105,
   },
   propertyCard: {
     backgroundColor: '#FFFFFF',

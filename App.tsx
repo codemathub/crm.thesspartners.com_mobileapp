@@ -230,6 +230,8 @@ export default function App() {
       title?: string;
       body?: string;
     }) => {
+      if (!payload || typeof payload !== 'object') return;
+      try {
       // Dismiss any open popups or toasts
       setNotifModalVisible(false);
       setSearchModalVisible(false);
@@ -239,6 +241,7 @@ export default function App() {
       const rawNotifType = String(payload.notification_type || '').toLowerCase().trim();
       const cleanId = String(payload.entity_id || payload.id || '').trim();
       const textHint = `${payload.title || ''} ${payload.body || ''}`.toLowerCase();
+      const isFieldExec = currentUser?.role === 'field_executive';
 
       // 0. Meetings
       if (rawEntity === 'meeting' || rawNotifType.includes('meeting')) {
@@ -270,7 +273,7 @@ export default function App() {
         rawNotifType.includes('followup')
       ) {
         if (cleanId) setTargetVisitId(cleanId);
-        if (rawEntity === 'followup' || rawNotifType.includes('followup')) {
+        if ((rawEntity === 'followup' || rawNotifType.includes('followup')) && !isFieldExec) {
           handleNavigateTab('More', 'FOLLOWUPS');
         } else if (rawNotifType.includes('claim')) {
           handleNavigateTab('Visits', 'claim');
@@ -287,6 +290,10 @@ export default function App() {
         rawEntity === 'unit' ||
         rawNotifType.includes('property')
       ) {
+        if (isFieldExec) {
+          handleNavigateTab('Visits', 'today');
+          return;
+        }
         if (cleanId) setTargetPropertyId(cleanId);
         setActiveTab('Inventory');
         return;
@@ -300,6 +307,10 @@ export default function App() {
         rawNotifType.includes('customer') ||
         rawNotifType.includes('client')
       ) {
+        if (isFieldExec) {
+          handleNavigateTab('Visits', 'today');
+          return;
+        }
         if (cleanId) setTargetCustomerId(cleanId);
         setActiveTab('Enquiries');
         return;
@@ -314,6 +325,10 @@ export default function App() {
         rawNotifType.includes('enquiry') ||
         rawNotifType.includes('deal')
       ) {
+        if (isFieldExec) {
+          handleNavigateTab('Visits', 'today');
+          return;
+        }
         if (cleanId) setTargetEnquiryId(cleanId);
         setActiveTab('Enquiries');
         return;
@@ -322,19 +337,23 @@ export default function App() {
       // Fallback text-hint matching
       if (textHint.includes('meeting')) {
         setMeetingsModalVisible(true);
-      } else if (textHint.includes('callback') || textHint.includes('follow-up') || textHint.includes('followup')) {
+      } else if ((textHint.includes('callback') || textHint.includes('follow-up') || textHint.includes('followup')) && !isFieldExec) {
         handleNavigateTab('More', 'FOLLOWUPS');
       } else if (textHint.includes('visit') || textHint.includes('showing')) {
         handleNavigateTab('Visits', 'today');
-      } else if (textHint.includes('property') || textHint.includes('inventory') || textHint.includes('unit')) {
+      } else if ((textHint.includes('property') || textHint.includes('inventory') || textHint.includes('unit')) && !isFieldExec) {
         if (cleanId) setTargetPropertyId(cleanId);
         setActiveTab('Inventory');
-      } else if (textHint.includes('enquiry') || textHint.includes('lead') || textHint.includes('deal')) {
+      } else if ((textHint.includes('enquiry') || textHint.includes('lead') || textHint.includes('deal')) && !isFieldExec) {
         if (cleanId) setTargetEnquiryId(cleanId);
         setActiveTab('Enquiries');
       } else if (textHint.includes('task') || textHint.includes('directive') || textHint.includes('announcement')) {
         setTasksModalVisible(true);
       } else {
+        setActiveTab('Home');
+      }
+      } catch (err) {
+        console.warn('Notification navigation error:', err);
         setActiveTab('Home');
       }
     },
@@ -505,7 +524,6 @@ export default function App() {
             ? [
                 { tab: 'Home' },
                 { tab: 'Schedule', sub: 'today' },
-                { tab: 'Schedule', sub: 'history' },
                 { tab: 'More' },
               ]
             : role === 'executive'
@@ -828,7 +846,7 @@ export default function App() {
 
         <FloatingNavTab
           label={currentUser?.role === 'field_executive' ? 'My Visits' : 'Visits'}
-          active={(activeTab === 'Schedule' || activeTab === 'Visits') && visitsInitialTab !== 'history'}
+          active={activeTab === 'Schedule' || activeTab === 'Visits'}
           icon="calendar-outline"
           activeIcon="calendar"
           onPress={() => {
@@ -836,16 +854,6 @@ export default function App() {
             setActiveTab('Schedule');
           }}
         />
-
-        {currentUser?.role === 'field_executive' && (
-          <FloatingNavTab
-            label="History"
-            active={activeTab === 'Schedule' && visitsInitialTab === 'history'}
-            icon="time-outline"
-            activeIcon="time"
-            onPress={() => handleNavigateTab('Schedule', 'history')}
-          />
-        )}
 
         {currentUser?.role === 'executive' && (
           <FloatingNavTab

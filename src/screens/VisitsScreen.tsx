@@ -246,6 +246,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       } else if (activeTab === 'today') {
         targetDateStr = todayStr;
         params.date = todayStr;
+        params.tab = 'today';
       } else if (activeTab === 'upcoming') {
         params.tab = 'upcoming';
       } else if (activeTab === 'completed') {
@@ -267,9 +268,30 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         mobileApi.getVisits({ status: 'all' }),
       ]);
       const rawVisits = allRes.items || [];
-      const filteredVisits = targetDateStr
+      let filteredVisits = targetDateStr
         ? rawVisits.filter((v) => v.scheduled_at && formatLocalDate(parseUtcDate(v.scheduled_at)) === targetDateStr)
         : rawVisits;
+      if (!targetDateStr) {
+        if (activeTab === 'upcoming') {
+          filteredVisits = filteredVisits.filter(
+            (v) =>
+              v.status !== 'completed' &&
+              v.status !== 'cancelled' &&
+              v.scheduled_at &&
+              formatLocalDate(parseUtcDate(v.scheduled_at)) > todayStr
+          );
+        } else if (activeTab === 'completed') {
+          filteredVisits = filteredVisits.filter((v) => v.status === 'completed');
+        } else if (activeTab === 'today') {
+          filteredVisits = filteredVisits.filter(
+            (v) =>
+              v.status !== 'completed' &&
+              v.status !== 'cancelled' &&
+              v.scheduled_at &&
+              formatLocalDate(parseUtcDate(v.scheduled_at)) === todayStr
+          );
+        }
+      }
       setVisits(filteredVisits);
       setOpenClaims(claimRes.items);
       setTodayCount(
@@ -1164,7 +1186,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                 activeOpacity={0.85}
                               >
                                 <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
-                                <Text style={styles.primaryActionBtnText}>Mark as Completed</Text>
+                                <Text style={styles.primaryActionBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Mark as Completed</Text>
                               </TouchableOpacity>
                             )}
 
@@ -1178,7 +1200,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               activeOpacity={0.85}
                             >
                               <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
-                              <Text style={styles.secondaryActionBtnText}>Reschedule Visit</Text>
+                              <Text style={styles.secondaryActionBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Reschedule Visit</Text>
                             </TouchableOpacity>
                           </>
                         ) : (
@@ -1193,7 +1215,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
                                 <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>Admin Notified</Text>
                               </View>
-                            ) : (((item.outcome || '').toLowerCase().includes('interested') || (item.outcome || '').toLowerCase().includes('ready') || (item.outcome || '').toLowerCase().includes('close deal')) && !(item.outcome || '').toLowerCase().includes('not interested')) ? (
+                            ) : (!isDealClosed && !(item as any).has_active_meeting && !['closing', 'closing_initiated', 'deal_closed', 'fulfilled', 'aborted'].includes(String((item as any).enquiry_status || '').toLowerCase()) && !['rented', 'sold'].includes(String((item as any).property_status || '').toLowerCase()) && ((item.outcome || '').toLowerCase().includes('interested') || (item.outcome || '').toLowerCase().includes('ready') || (item.outcome || '').toLowerCase().includes('close deal')) && !(item.outcome || '').toLowerCase().includes('not interested')) ? (
                               <TouchableOpacity
                                 style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
                                 onPress={async () => {
@@ -2710,6 +2732,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
+    paddingBottom: 110,
   },
   centered: {
     flex: 1,
@@ -2933,37 +2956,39 @@ const styles = StyleSheet.create({
   },
   primaryActionBtn: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: themeTokens.colors.primaryDark,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     borderRadius: 8,
   },
   primaryActionBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#FFFFFF',
+    flexShrink: 1,
   },
   secondaryActionBtn: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: themeTokens.colors.softSurface,
     borderWidth: 1,
     borderColor: themeTokens.colors.border,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     borderRadius: 8,
   },
   secondaryActionBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '600',
     color: themeTokens.colors.textPrimary,
+    flexShrink: 1,
   },
   modalOverlay: {
     flex: 1,

@@ -830,6 +830,11 @@ export const mobileApi = {
     }>(`/search/property-matches/${propertyId}`),
 
   // Visits & Schedule
+  getBusySlots: (date: string, assigneeId?: string) => {
+    const qs = new URLSearchParams({ date });
+    if (assigneeId) qs.append('assignee_id', assigneeId);
+    return request<{ busy_times: string[] }>(`/visits/busy-slots?${qs.toString()}`);
+  },
   getVisits: (params: {
     status?: string;
     claim_status?: string;
@@ -838,7 +843,7 @@ export const mobileApi = {
     date?: string;
     search?: string;
     property_id?: string;
-    tab?: 'total' | 'completed' | 'history';
+    tab?: 'today' | 'upcoming' | 'total' | 'completed' | 'history';
     month?: string;
   } = {}) => {
     const searchParams = new URLSearchParams();
@@ -991,6 +996,11 @@ export const mobileApi = {
     data: { photos_collected?: boolean; video_collected?: boolean; posted_listed?: boolean; drive_link?: string; youtube_link?: string; instagram_link?: string }
   ) =>
     request<any>(`/properties/${propertyId}/verify-checklist`, { method: 'POST', body: JSON.stringify(data) }),
+  updatePropertyPolicy: (
+    propertyId: string,
+    data: { policy_plan: 'none' | '15_days'; policy_agreement_signed?: boolean }
+  ) =>
+    request<any>(`/properties/${propertyId}/policy`, { method: 'PATCH', body: JSON.stringify(data) }),
   getPropertyTimeline: (propertyId: string) =>
     request<{ property_id: string; items: any[]; total: number }>(`/properties/${propertyId}/timeline`),
   claimEnquiry: (enquiryId: string) =>

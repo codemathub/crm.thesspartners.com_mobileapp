@@ -15,6 +15,7 @@ import {
   RefreshControl,
   Linking,
   KeyboardAvoidingView,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { mobileApi, MobileFollowUp, onDataMutated } from '../services/api';
@@ -102,7 +103,17 @@ export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onCl
     const unsub = onDataMutated(() => {
       loadFollowUps();
     });
-    return () => unsub();
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') loadFollowUps();
+    });
+    const timer = setInterval(() => {
+      loadFollowUps();
+    }, 12000);
+    return () => {
+      unsub();
+      appSub.remove();
+      clearInterval(timer);
+    };
   }, [loadFollowUps]);
 
   const cardRows: GroupedFollowUpCard[] = useMemo(() => {
@@ -184,6 +195,7 @@ export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onCl
       showToast('Follow-up Scheduled', 'Added to follow-up queue.', 'success');
       loadFollowUps();
     } catch (e: any) {
+      loadFollowUps();
       showToast('Cannot Schedule', e?.message || 'Could not schedule follow-up.', 'error');
     } finally {
       setSaving(false);
@@ -208,6 +220,7 @@ export const FollowUpsScreen: React.FC<FollowUpsScreenProps> = ({ userRole, onCl
       await openEntityFollowUpHistory({ ...selected, status: 'completed', outcome: completeOutcome, remarks: completeRemarks.trim() }, false);
       loadFollowUps();
     } catch (e: any) {
+      loadFollowUps();
       showToast('Error', e?.message || 'Could not complete follow-up.', 'error');
     } finally {
       setSaving(false);
@@ -654,7 +667,7 @@ const styles = StyleSheet.create({
   cardNotes: { fontSize: 12, color: '#334155', lineHeight: 17 },
   cardFooterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   iconActionBtn: { width: 30, height: 30, borderRadius: 8, backgroundColor: '#F0FDF4', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#BBF7D0' },
-  completeCardBtn: { backgroundColor: '#16A34A', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8 },
+  completeCardBtn: { backgroundColor: '#16A34A', paddingHorizontal: 14, paddingVertical: 8, minHeight: 36, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 10 },
   emptyDesc: { fontSize: 13, color: '#64748B', textAlign: 'center', marginTop: 4 },

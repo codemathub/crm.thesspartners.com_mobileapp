@@ -47,6 +47,8 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
   const [tokenReceiptShared, setTokenReceiptShared] = useState(false);
   const [followupMeeting, setFollowupMeeting] = useState<any | null>(null);
   const [followupNotes, setFollowupNotes] = useState('');
+  const [failMeeting, setFailMeeting] = useState<any | null>(null);
+  const [failReason, setFailReason] = useState('');
   const [reschedMeeting, setReschedMeeting] = useState<any | null>(null);
   const [reschedAt, setReschedAt] = useState('');
   const [reschedReason, setReschedReason] = useState('');
@@ -177,7 +179,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
       </View>
 
       <View style={styles.tabWrap}>
-        <View style={styles.tabBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBar}>
           {[
             { id: 'all', label: 'All Meetings' },
             { id: 'scheduled', label: 'Active' },
@@ -190,10 +192,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               style={[styles.filterPill, statusFilter === t.id && styles.filterPillActive]}
               onPress={() => setStatusFilter(t.id)}
             >
-              <Text style={[styles.filterText, statusFilter === t.id && styles.filterTextActive]}>{t.label}</Text>
+              <Text style={[styles.filterText, statusFilter === t.id && styles.filterTextActive]} numberOfLines={1}>{t.label}</Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </ScrollView>
       </View>
 
       {loading ? (
@@ -292,9 +294,9 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1, minWidth: '45%' }]}
-                        onPress={async () => {
-                          await mobileApi.completeMeeting(item.id, { outcome: 'meeting_fail', reason: 'Client declined in meeting' });
-                          loadMeetings();
+                        onPress={() => {
+                          setFailMeeting(item);
+                          setFailReason('');
                         }}
                       >
                         <Text style={styles.actionText}>Meeting Fail</Text>
@@ -359,6 +361,54 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               </TouchableOpacity>
             </View>
           </ScrollView>
+          <ToastHost />
+        </View>
+      </Modal>
+
+      <Modal visible={!!failMeeting} animationType="slide" onRequestClose={() => setFailMeeting(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setFailMeeting(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Mark Meeting Unsuccessful</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+            <Text style={styles.subText}>Please enter the reason why this meeting was unsuccessful.</Text>
+            <TextInput
+              style={[styles.input, { height: 110, textAlignVertical: 'top', backgroundColor: '#fff' }]}
+              placeholder="Reason (e.g. Price mismatch, customer chose another property)..."
+              value={failReason}
+              onChangeText={setFailReason}
+              multiline
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+              <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setFailMeeting(null)}>
+                <Text style={[styles.actionText, { color: '#475569' }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { flex: 1, backgroundColor: '#DC2626' }]}
+                onPress={async () => {
+                  if (!failMeeting || failReason.trim().length < 2) {
+                    showToast('Reason Required', 'Please enter a reason before marking this meeting as unsuccessful.', 'error');
+                    return;
+                  }
+                  try {
+                    await mobileApi.completeMeeting(failMeeting.id, { outcome: 'meeting_fail', reason: failReason.trim() });
+                    setFailMeeting(null);
+                    setFailReason('');
+                    showToast('Meeting Updated', 'Marked as unsuccessful.', 'success');
+                    loadMeetings();
+                  } catch (e: any) {
+                    showToast('Cannot Update Meeting', e?.message || 'Could not update meeting.', 'error');
+                  }
+                }}
+              >
+                <Text style={styles.actionText}>Confirm Unsuccessful</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+          <ToastHost />
         </View>
       </Modal>
 
@@ -410,6 +460,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               </TouchableOpacity>
             </View>
           </ScrollView>
+          <ToastHost />
         </View>
       </Modal>
 
@@ -453,6 +504,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               </TouchableOpacity>
             </View>
           </ScrollView>
+          <ToastHost />
         </View>
       </Modal>
 
@@ -512,6 +564,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               </TouchableOpacity>
             </View>
           </ScrollView>
+          <ToastHost />
         </View>
       </Modal>
 
@@ -549,6 +602,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               </TouchableOpacity>
             </View>
           </ScrollView>
+          <ToastHost />
         </View>
       </Modal>
 
@@ -632,6 +686,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               )}
             </ScrollView>
           )}
+          <ToastHost />
         </View>
       </Modal>
       <ToastHost />
@@ -645,19 +700,19 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 },
   headerSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#2563EB', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  tabWrap: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
-  tabBar: { flexDirection: 'row', backgroundColor: '#F1F5F9', padding: 4, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 4 },
-  filterPill: { flex: 1, paddingVertical: 7, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  filterPillActive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
-  filterText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
-  filterTextActive: { color: '#0F172A', fontWeight: '700' },
+  tabWrap: { backgroundColor: '#FFFFFF', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  tabBar: { flexDirection: 'row', paddingHorizontal: 12, gap: 8, alignItems: 'center' },
+  filterPill: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
+  filterPillActive: { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' },
+  filterText: { fontSize: 12, fontWeight: '600', color: '#475569' },
+  filterTextActive: { color: '#FFFFFF', fontWeight: '700' },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E2E8F0' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 },
   idText: { fontWeight: '700', color: '#1D4ED8', fontSize: 13 },
   statusText: { fontWeight: '700', color: '#0F172A', fontSize: 11 },
   nameText: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
   subText: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  actionBtn: { paddingVertical: 9, borderRadius: 8, alignItems: 'center' },
+  actionBtn: { minHeight: 40, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   actionText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 16 },
   modalCard: { backgroundColor: '#fff', borderRadius: 14, padding: 18, maxHeight: '85%' },

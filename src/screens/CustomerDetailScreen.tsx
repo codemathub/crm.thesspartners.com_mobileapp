@@ -62,6 +62,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   
   // User ID -> Full Name map for resolving real human executive names
   const [userMap, setUserMap] = useState<Record<string, string>>({});
+  const [fieldExecutives, setFieldExecutives] = useState<any[]>([]);
+  const [scheduleVisitMode, setScheduleVisitMode] = useState<'self' | 'assign' | 'open'>('self');
+  const [scheduleAssignedTo, setScheduleAssignedTo] = useState<string>('');
 
   // Selected Enquiry Modal & Timeline (100% parity with EnquiriesScreen)
   const [selectedEnquiry, setSelectedEnquiry] = useState<MobileEnquiry | null>(null);
@@ -271,6 +274,8 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         property_id: scheduleTargetProp.property_id,
         scheduled_at: scheduleDate,
         notes: scheduleNotes.trim() || undefined,
+        visit_mode: scheduleVisitMode,
+        assigned_to: scheduleVisitMode === 'assign' ? (scheduleAssignedTo || undefined) : undefined,
       });
 
       Alert.alert(
@@ -325,6 +330,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         }
       });
       setUserMap(map);
+      setFieldExecutives(
+        users.filter((u: any) => ['field_executive', 'executive'].includes(String(u.role || '').toLowerCase()))
+      );
     }).catch(() => {});
   }, [customerId]);
 
@@ -528,7 +536,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       date: isNaN(eventDate.getTime()) ? new Date() : eventDate,
       title: `Site Visit: ${v.property_society || 'Property'} (${v.property_bhk || ''})`,
       subtitle: `Scheduled for ${safeFormatDate(v.scheduled_at, 'Scheduled Date TBD')}`,
-      badge: (v.status || 'SCHEDULED').toUpperCase(),
+      badge: String(v.status || 'Scheduled').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
       badgeColor: v.status === 'completed' ? '#16A34A' : v.status === 'cancelled' ? '#DC2626' : '#2563EB',
       details: v.outcome ? `Outcome: ${v.outcome}` : v.remarks ? `Remarks: ${v.remarks}` : undefined,
     });
@@ -552,7 +560,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       date: isNaN(eventDate.getTime()) ? new Date() : eventDate,
       title: `Follow-up Note by ${authorName}`,
       subtitle: safeFormatDate(f.created_at || f.scheduled_at),
-      badge: (f.status || 'NOTE').toUpperCase(),
+      badge: String(f.status || 'Note').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
       badgeColor: f.status === 'completed' ? '#059669' : '#D97706',
       details: f.notes,
     });
@@ -567,7 +575,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       date: isNaN(eventDate.getTime()) ? new Date() : eventDate,
       title: `Requirement Logged: ${e.looking_for}`,
       subtitle: `Budget: ₹${(e.budget_min || 0).toLocaleString('en-IN')} - ₹${(e.budget_max || 0).toLocaleString('en-IN')}`,
-      badge: (e.status || 'NEW').toUpperCase(),
+      badge: String(e.status || 'New').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
       badgeColor: '#4F46E5',
       details: e.notes ? `Notes: ${e.notes}` : undefined,
     });
@@ -841,6 +849,33 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     </View>
                   )}
 
+                  {enq.preferred_locations && enq.preferred_locations.length > 0 && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Preferred Locations:</Text>
+                      <Text style={styles.societyValue}>{enq.preferred_locations.join(', ')}</Text>
+                    </View>
+                  )}
+
+                  {Array.isArray((enq as any).furnishing_options) && (enq as any).furnishing_options.length > 0 && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Furnishing:</Text>
+                      <Text style={styles.societyValue}>{(enq as any).furnishing_options.join(', ')}</Text>
+                    </View>
+                  )}
+
+                  {((enq as any).move_in_by || (enq as any).move_in_date) && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Move-In By:</Text>
+                      <Text style={styles.societyValue}>
+                        {(() => {
+                          const raw = (enq as any).move_in_by || (enq as any).move_in_date;
+                          const d = new Date(raw);
+                          return isNaN(d.getTime()) ? String(raw) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+                        })()}
+                      </Text>
+                    </View>
+                  )}
+
                   {enq.notes && (
                     <Text style={styles.enquiryNotes}>&quot;{enq.notes}&quot;</Text>
                   )}
@@ -855,16 +890,18 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                   </View>
 
                   <View style={[styles.enquiryActionRow, { flexDirection: 'row', gap: 8 }]}>
-                    <TouchableOpacity
-                      style={[styles.enqScheduleBtn, { flex: 1 }]}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        openScheduleVisitModal(undefined, enq);
-                      }}
-                    >
-                      <Ionicons name="calendar-outline" size={13} color={themeTokens.colors.primaryDark} />
-                      <Text style={styles.enqScheduleBtnText}>Schedule Visit</Text>
-                    </TouchableOpacity>
+                    {!['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(enq.status || '').toLowerCase()) && !(enq as any).has_active_meeting && (
+                      <TouchableOpacity
+                        style={[styles.enqScheduleBtn, { flex: 1 }]}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          openScheduleVisitModal(undefined, enq);
+                        }}
+                      >
+                        <Ionicons name="calendar-outline" size={13} color={themeTokens.colors.primaryDark} />
+                        <Text style={styles.enqScheduleBtnText}>Schedule Visit</Text>
+                      </TouchableOpacity>
+                    )}
                     {(userRole === 'super_admin' || userRole === 'admin') && (
                       <TouchableOpacity
                         style={[styles.enqScheduleBtn, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', paddingHorizontal: 14 }]}
@@ -901,14 +938,27 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                   <Text style={styles.infoVal}>{customer.whatsapp_phone}</Text>
                 </View>
               )}
-              {customer.lead_source && (
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoKey}>Lead Source / Referral:</Text>
-                  <Text style={[styles.infoVal, { fontWeight: '700', color: themeTokens.colors.primaryDark }]}>
-                    {customer.lead_source}
-                  </Text>
-                </View>
-              )}
+              {customer.lead_source && (() => {
+                const lso = (customer as any).lead_source_other || (enquiries as any[]).find((e) => e.lead_source_other)?.lead_source_other;
+                return (
+                  <>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoKey}>Lead Source / Referral:</Text>
+                      <Text style={[styles.infoVal, { fontWeight: '700', color: themeTokens.colors.primaryDark }]}>
+                        {customer.lead_source}
+                      </Text>
+                    </View>
+                    {lso && (lso.name || lso.phone || lso.details) ? (
+                      <View style={styles.infoRow}>
+                        <Text style={styles.infoKey}>Other Source Details:</Text>
+                        <Text style={styles.infoVal}>
+                          {[lso.name, lso.phone, lso.details].filter(Boolean).join(' • ')}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </>
+                );
+              })()}
               {customer.notes && (
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                   <Text style={styles.infoKey}>Profile Notes:</Text>
@@ -924,13 +974,15 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <View>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Customer Visit History ({visits.length})</Text>
-              <TouchableOpacity
-                style={styles.addMiniBtn}
-                onPress={() => openScheduleVisitModal()}
-              >
-                <Ionicons name="calendar" size={14} color={themeTokens.colors.primaryDark} />
-                <Text style={styles.addMiniBtnText}>Schedule Property Visit</Text>
-              </TouchableOpacity>
+              {enquiries.some((e) => !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(e.status || '').toLowerCase()) && !(e as any).has_active_meeting) && (
+                <TouchableOpacity
+                  style={styles.addMiniBtn}
+                  onPress={() => openScheduleVisitModal()}
+                >
+                  <Ionicons name="calendar" size={14} color={themeTokens.colors.primaryDark} />
+                  <Text style={styles.addMiniBtnText}>Schedule Property Visit</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {visits.length === 0 ? (
@@ -938,12 +990,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 <Ionicons name="walk-outline" size={36} color={themeTokens.colors.textSecondary} />
                 <Text style={styles.emptyTitle}>No site visits recorded yet</Text>
                 <Text style={styles.emptyDesc}>Schedule a property visit for this client to begin the visit trail.</Text>
-                <TouchableOpacity
-                  style={[styles.addMiniBtn, { marginTop: 12, paddingHorizontal: 16, paddingVertical: 8 }]}
-                  onPress={() => openScheduleVisitModal()}
-                >
-                  <Text style={[styles.addMiniBtnText, { fontWeight: '800' }]}>Schedule First Visit</Text>
-                </TouchableOpacity>
+                {enquiries.some((e) => !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(e.status || '').toLowerCase()) && !(e as any).has_active_meeting) && (
+                  <TouchableOpacity
+                    style={[styles.addMiniBtn, { marginTop: 12, paddingHorizontal: 16, paddingVertical: 8 }]}
+                    onPress={() => openScheduleVisitModal()}
+                  >
+                    <Text style={[styles.addMiniBtnText, { fontWeight: '800' }]}>Schedule First Visit</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               visits.map((v: any, vIdx: number) => {
@@ -1032,15 +1086,25 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     ) : null}
 
                     {/* Actions */}
-                    <View style={styles.visitCardFooter}>
-                      {(() => {
-                        const outTxt = String(v.outcome || '').toLowerCase();
-                        const isInterested =
-                          isCompleted &&
-                          (outTxt.includes('interested') || outTxt.includes('meeting')) &&
-                          !outTxt.includes('not interested');
-                        if (isInterested) {
-                          return (
+                    {(() => {
+                      const linkedEnq = enquiries.find((e) => e.enquiry_id === v.enquiry_id);
+                      const isClosedOrLocked =
+                        !linkedEnq ||
+                        ['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(
+                          String(linkedEnq.status || '').toLowerCase()
+                        ) ||
+                        Boolean((linkedEnq as any).has_active_meeting);
+                      if (isClosedOrLocked) return null;
+
+                      const outTxt = String(v.outcome || '').toLowerCase();
+                      const isInterested =
+                        isCompleted &&
+                        (outTxt.includes('interested') || outTxt.includes('meeting')) &&
+                        !outTxt.includes('not interested');
+
+                      return (
+                        <View style={styles.visitCardFooter}>
+                          {isInterested ? (
                             <TouchableOpacity
                               style={[styles.visitFooterBtn, { backgroundColor: '#DCFCE7', borderColor: '#16A34A' }]}
                               onPress={() => {
@@ -1052,19 +1116,18 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                               <Ionicons name="people" size={14} color="#15803D" />
                               <Text style={[styles.visitFooterBtnText, { color: '#15803D' }]}>Schedule Meeting</Text>
                             </TouchableOpacity>
-                          );
-                        }
-                        return (
-                          <TouchableOpacity
-                            style={styles.visitFooterBtn}
-                            onPress={() => openScheduleVisitModal(undefined, enquiries[0])}
-                          >
-                            <Ionicons name="repeat" size={13} color={themeTokens.colors.primaryDark} />
-                            <Text style={styles.visitFooterBtnText}>Schedule Another Visit</Text>
-                          </TouchableOpacity>
-                        );
-                      })()}
-                    </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.visitFooterBtn}
+                              onPress={() => openScheduleVisitModal(undefined, linkedEnq)}
+                            >
+                              <Ionicons name="repeat" size={13} color={themeTokens.colors.primaryDark} />
+                              <Text style={styles.visitFooterBtnText}>Schedule Another Visit</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      );
+                    })()}
                   </View>
                 );
               })
@@ -1481,6 +1544,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </TouchableOpacity>
           </View>
         </View>
+        <ToastHost />
       </KeyboardAvoidingView>
       </Modal>
 
@@ -1580,6 +1644,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </ScrollView>
           </View>
         </View>
+        <ToastHost />
       </KeyboardAvoidingView>
       </Modal>
 
@@ -1669,6 +1734,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </TouchableOpacity>
           </View>
         </View>
+        <ToastHost />
       </KeyboardAvoidingView>
       </Modal>
 
@@ -1762,6 +1828,64 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 </View>
               )}
 
+              {/* Visit Assignment Mode (Self, Field Executive, Open Pool) */}
+              <Text style={styles.formLabel}>Visit Assignment *</Text>
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+                {[
+                  { id: 'self', label: 'Self' },
+                  { id: 'assign', label: 'Field Executive' },
+                  { id: 'open', label: 'Open Pool' },
+                ].map((opt) => (
+                  <TouchableOpacity
+                    key={opt.id}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      borderWidth: 1,
+                      borderColor: scheduleVisitMode === opt.id ? '#1D4ED8' : '#CBD5E1',
+                      backgroundColor: scheduleVisitMode === opt.id ? '#EFF6FF' : '#FFFFFF',
+                    }}
+                    onPress={() => setScheduleVisitMode(opt.id as any)}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: scheduleVisitMode === opt.id ? '#1D4ED8' : '#475569' }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {scheduleVisitMode === 'assign' && (
+                <View style={{ marginBottom: 10 }}>
+                  <Text style={styles.formLabel}>Select Field Executive / Staff</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {fieldExecutives.map((u: any) => {
+                      const uid = String(u.id || u._id);
+                      const active = scheduleAssignedTo === uid;
+                      return (
+                        <TouchableOpacity
+                          key={uid}
+                          onPress={() => setScheduleAssignedTo(uid)}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: active ? '#1D4ED8' : '#CBD5E1',
+                            backgroundColor: active ? '#1D4ED8' : '#FFFFFF',
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#FFFFFF' : '#334155' }}>
+                            {u.full_name || u.email}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
+
               {/* Date & Time Picker */}
               <View style={{ marginVertical: 6 }}>
                 <DateTimePickerField
@@ -1769,6 +1893,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                   value={scheduleDate}
                   onChangeValue={setScheduleDate}
                   placeholder="Select visit date & time..."
+                  assigneeId={scheduleVisitMode === 'assign' ? (scheduleAssignedTo || undefined) : undefined}
                   required
                 />
               </View>
@@ -1811,6 +1936,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </View>
           </View>
         </View>
+        <ToastHost />
       </KeyboardAvoidingView>
       </Modal>
 
@@ -1876,6 +2002,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 </TouchableOpacity>
               </View>
             </View>
+            <ToastHost />
           </KeyboardAvoidingView>
         </Modal>
       )}
@@ -1977,11 +2104,46 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       {selectedEnquiry.transaction_type === 'rent' ? '/mo' : ''}
                     </Text>
                   </View>
-                  {(selectedEnquiry.preferred_societies && selectedEnquiry.preferred_societies.length > 0) || (selectedEnquiry.preferred_locations && selectedEnquiry.preferred_locations.length > 0) ? (
+                  {selectedEnquiry.preferred_societies && selectedEnquiry.preferred_societies.length > 0 ? (
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: 12, color: '#64748B' }}>Locations:</Text>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Preferred Societies:</Text>
                       <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155', flex: 1, textAlign: 'right' }}>
-                        {(selectedEnquiry.preferred_societies || selectedEnquiry.preferred_locations || []).join(', ')}
+                        {selectedEnquiry.preferred_societies.join(', ')}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {selectedEnquiry.preferred_locations && selectedEnquiry.preferred_locations.length > 0 ? (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Preferred Locations:</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155', flex: 1, textAlign: 'right' }}>
+                        {selectedEnquiry.preferred_locations.join(', ')}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {Array.isArray((selectedEnquiry as any).furnishing_options) && (selectedEnquiry as any).furnishing_options.length > 0 ? (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Furnishing:</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155', flex: 1, textAlign: 'right' }}>
+                        {(selectedEnquiry as any).furnishing_options.join(', ')}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {((selectedEnquiry as any).move_in_by || (selectedEnquiry as any).move_in_date) ? (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Move-In By:</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155', flex: 1, textAlign: 'right' }}>
+                        {(selectedEnquiry as any).move_in_by || (selectedEnquiry as any).move_in_date}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {(selectedEnquiry as any).lead_source ? (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Lead Source:</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155', flex: 1, textAlign: 'right' }}>
+                        {(selectedEnquiry as any).lead_source}
+                        {(selectedEnquiry as any).lead_source_other
+                          ? ` (${[(selectedEnquiry as any).lead_source_other.name, (selectedEnquiry as any).lead_source_other.phone, (selectedEnquiry as any).lead_source_other.details].filter(Boolean).join(' • ')})`
+                          : ''}
                       </Text>
                     </View>
                   ) : null}
@@ -2003,18 +2165,22 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 </View>
 
                 {/* Action Suite Buttons */}
-                <View style={{ gap: 6, marginTop: 4 }}>
-                  <TouchableOpacity
-                    style={[styles.modalSubmitBtn, { backgroundColor: themeTokens.colors.primaryDark }]}
-                    onPress={() => {
-                      const enq = selectedEnquiry;
-                      setSelectedEnquiry(null);
-                      openScheduleVisitModal(undefined, enq);
-                    }}
-                  >
-                    <Text style={styles.modalSubmitBtnText}>Schedule Site Visit</Text>
-                  </TouchableOpacity>
-                </View>
+                {!['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(
+                  String(selectedEnquiry.status || '').toLowerCase()
+                ) && !(selectedEnquiry as any).has_active_meeting && (
+                  <View style={{ gap: 6, marginTop: 4 }}>
+                    <TouchableOpacity
+                      style={[styles.modalSubmitBtn, { backgroundColor: themeTokens.colors.primaryDark }]}
+                      onPress={() => {
+                        const enq = selectedEnquiry;
+                        setSelectedEnquiry(null);
+                        openScheduleVisitModal(undefined, enq);
+                      }}
+                    >
+                      <Text style={styles.modalSubmitBtnText}>Schedule Site Visit</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </ScrollView>
 
               <TouchableOpacity style={[styles.modalCancelBtn, { marginTop: 6 }]} onPress={() => setSelectedEnquiry(null)}>
@@ -2022,6 +2188,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+          <ToastHost />
         </KeyboardAvoidingView>
         </Modal>
       )}
@@ -2183,6 +2350,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+          <ToastHost />
         </KeyboardAvoidingView>
         </Modal>
       )}
@@ -2237,6 +2405,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </View>
             </View>
           </View>
+          <ToastHost />
         </KeyboardAvoidingView>
         </Modal>
       )}
@@ -2276,6 +2445,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </View>
             </View>
           </View>
+          <ToastHost />
         </KeyboardAvoidingView>
         </Modal>
       )}

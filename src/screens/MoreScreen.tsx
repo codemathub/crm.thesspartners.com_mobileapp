@@ -1142,7 +1142,7 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: 16,
-    paddingBottom: 80,
+    paddingBottom: 105,
     backgroundColor: '#F7F8FC',
   },
   identityCard: {

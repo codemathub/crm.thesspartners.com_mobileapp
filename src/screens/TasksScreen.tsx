@@ -573,12 +573,24 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
               <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' }}>
                 <Text style={styles.modalTaskTitle}>{viewingTask.title}</Text>
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailKey}>Type:</Text>
-                  <Text style={styles.detailVal}>{viewingTask.task_type}</Text>
+                  <Text style={styles.detailKey}>Task Type:</Text>
+                  <Text style={styles.detailVal}>
+                    {String(viewingTask.task_type || 'General Task')
+                      .replace(/_/g, ' ')
+                      .replace(/\b\w/g, (c) => c.toUpperCase())}
+                  </Text>
                 </View>
                 <View style={styles.detailRow}>
                   <Text style={styles.detailKey}>Status:</Text>
-                  <Text style={styles.detailVal}>{viewingTask.status.toUpperCase()}</Text>
+                  <Text style={styles.detailVal}>
+                    {viewingTask.status === 'pending'
+                      ? 'Pending'
+                      : viewingTask.status === 'acknowledged'
+                      ? 'Accepted'
+                      : viewingTask.status === 'completed'
+                      ? 'Done'
+                      : String(viewingTask.status || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                  </Text>
                 </View>
                 {viewingTask.target_client_name && (
                   <View style={styles.detailRow}>
@@ -1092,7 +1104,9 @@ const styles = StyleSheet.create({
   // Dark slate button matching Stitch theme
   primaryActionButton: {
     backgroundColor: '#1D4ED8',
-    height: 44,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1111,7 +1125,9 @@ const styles = StyleSheet.create({
   // Soft secondary button matching Stitch theme
   secondaryActionButton: {
     backgroundColor: '#EFF6FF',
-    height: 42,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',

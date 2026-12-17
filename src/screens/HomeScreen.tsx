@@ -82,11 +82,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     try {
       const todayStr = formatLocalDate(new Date());
       const [propsRes, enqRes, visitsRes, followupsRes, tasksRes] = await Promise.all([
-        mobileApi.getProperties(),
-        mobileApi.getEnquiries(),
-        mobileApi.getVisits({ date: todayStr }),
-        mobileApi.getFollowUps({ range: 'all' }),
-        mobileApi.getTasks({}),
+        mobileApi.getProperties().catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getEnquiries().catch(() => ({ items: [], total: 0 })),
+        mobileApi.getVisits({ date: todayStr }).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getFollowUps({ range: 'all' }).catch(() => ({ items: [], total: 0 })),
+        mobileApi.getTasks({}).catch(() => ({ items: [], total: 0 })),
       ]);
 
       const props = propsRes.items || [];
@@ -497,7 +497,7 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: 16,
-    paddingBottom: 80,
+    paddingBottom: 105,
     backgroundColor: themeTokens.colors.appBackground,
   },
   identityCard: {
