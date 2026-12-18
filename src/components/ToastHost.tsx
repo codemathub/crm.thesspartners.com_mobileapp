@@ -25,22 +25,23 @@ export const ToastHost: React.FC = () => {
   const isSuccess = toast.type === 'success';
   const isError = toast.type === 'error';
   const accentColor = isSuccess ? '#16A34A' : isError ? '#DC2626' : '#2563EB';
+  const softBg = isSuccess ? '#DCFCE7' : isError ? '#FEE2E2' : '#DBEAFE';
   const iconName = isSuccess ? 'checkmark-circle' : isError ? 'alert-circle' : 'information-circle';
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
       <TouchableOpacity
-        style={styles.banner}
+        style={[styles.banner, { borderLeftColor: accentColor }]}
         activeOpacity={0.92}
         onPress={() => setToast(null)}
       >
-        <View style={[styles.iconBox, { backgroundColor: accentColor }]}>
-          <Ionicons name={iconName} size={18} color="#FFFFFF" />
+        <View style={[styles.iconBox, { backgroundColor: softBg }]}>
+          <Ionicons name={iconName} size={19} color={accentColor} />
         </View>
         <View style={styles.content}>
           <Text style={styles.title} numberOfLines={1}>{toast.title}</Text>
           {toast.body ? (
-            <Text style={styles.body} numberOfLines={2}>{toast.body}</Text>
+            <Text style={styles.body} numberOfLines={3}>{toast.body}</Text>
           ) : null}
         </View>
         <TouchableOpacity
@@ -48,7 +49,7 @@ export const ToastHost: React.FC = () => {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={styles.closeBtn}
         >
-          <Ionicons name="close" size={16} color="#CBD5E1" />
+          <Ionicons name="close" size={16} color="#64748B" />
         </TouchableOpacity>
       </TouchableOpacity>
     </View>
@@ -65,23 +66,24 @@ const styles = StyleSheet.create({
     elevation: 16,
   },
   banner: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#E2E8F0',
+    borderLeftWidth: 4,
     paddingVertical: 11,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
   },
   iconBox: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -92,11 +94,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#0F172A',
   },
   body: {
     fontSize: 12,
-    color: '#E2E8F0',
+    color: '#475569',
     marginTop: 2,
     lineHeight: 16,
   },

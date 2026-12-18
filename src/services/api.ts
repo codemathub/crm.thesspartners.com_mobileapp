@@ -308,9 +308,17 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       const fieldMap: Record<string, string> = {
         first_party_phone: '1st Party Mobile',
         second_party_phone: '2nd Party Mobile',
-        customer_phone: 'Customer Mobile',
-        owner_phone: 'Owner Mobile',
-        agent_phone: 'Agent Mobile',
+        customer_phone: 'Client Mobile Number',
+        customer_name: 'Client Name',
+        looking_for: 'Property Configuration (BHK)',
+        budget_min: 'Minimum Budget',
+        budget_max: 'Maximum Budget',
+        society_name: 'Society Name',
+        expected_amount: 'Expected Price / Rent',
+        location: 'Location',
+        owner_name: 'Owner Name',
+        owner_phone: 'Owner Mobile Number',
+        agent_phone: 'Agent Mobile Number',
         scheduled_at: 'Date & Time',
         new_scheduled_at: 'New Date & Time',
         new_password: 'New Password',
@@ -322,11 +330,18 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       msg = rawDetail
         .map((e: any) => {
           const rawKey = String((e?.loc || []).slice(-1)[0] || '');
-          const label = fieldMap[rawKey] || (rawKey ? rawKey.replace(/_/g, ' ') : 'Input');
-          const cleanMsg = String(e?.msg || 'is invalid').replace(/^Value error,\s*/i, '');
-          return `${label}: ${cleanMsg}`;
+          const label = fieldMap[rawKey] || (rawKey ? rawKey.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()) : 'This field');
+          const rawMsg = String(e?.msg || '').replace(/^Value error,\s*/i, '').trim();
+          const low = rawMsg.toLowerCase();
+          if (low === 'field required') return `Please enter ${label}.`;
+          if (low.includes('at least 1 character')) return `Please select or enter ${label}.`;
+          const minMatch = low.match(/at least (\d+) character/);
+          if (minMatch) return `${label} must be at least ${minMatch[1]} characters.`;
+          if (low.includes('valid number') || low.includes('valid integer') || low.includes('valid float')) return `Please enter a valid number for ${label}.`;
+          if (low.includes('valid datetime') || low.includes('valid date')) return `Please choose a valid ${label}.`;
+          return rawMsg ? `${label}: ${rawMsg}` : `Please check ${label}.`;
         })
-        .join('; ');
+        .join(' ');
     } else if (rawDetail && typeof rawDetail === 'object' && rawDetail.message) {
       msg = toFriendlyErrorMessage(String(rawDetail.message), response.status);
     } else if (response.status === 403) {
