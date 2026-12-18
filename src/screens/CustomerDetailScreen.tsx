@@ -69,6 +69,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   // Selected Enquiry Modal & Timeline (100% parity with EnquiriesScreen)
   const [selectedEnquiry, setSelectedEnquiry] = useState<MobileEnquiry | null>(null);
   const [enquiryTimeline, setEnquiryTimeline] = useState<any[]>([]);
+  const [backendTimeline, setBackendTimeline] = useState<any[]>([]);
   const [loadingTimeline, setLoadingTimeline] = useState(false);
   const [timelineNote, setTimelineNote] = useState('');
   const [savingTimelineNote, setSavingTimelineNote] = useState(false);
@@ -298,6 +299,30 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       setLoading(true);
       const res = await mobileApi.getCustomer360(customerId);
       setData(res);
+      if (res.enquiries && res.enquiries.length > 0) {
+        Promise.all(
+          res.enquiries.map((eq: any) =>
+            mobileApi.getEnquiryTimeline(eq.enquiry_id).catch(() => ({ events: [] }))
+          )
+        ).then((results) => {
+          const seen = new Set<string>();
+          const merged: any[] = [];
+          results.forEach((r: any, i: number) => {
+            const eqId = res.enquiries[i]?.enquiry_id;
+            (r?.events || []).forEach((ev: any) => {
+              const key = String(ev.id || `${eqId}-${ev.event_type}-${ev.timestamp}`);
+              if (!seen.has(key)) {
+                seen.add(key);
+                merged.push({ ...ev, enquiry_id: eqId });
+              }
+            });
+          });
+          merged.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+          setBackendTimeline(merged);
+        }).catch(() => {});
+      } else {
+        setBackendTimeline([]);
+      }
       if (res.customer) {
         setEditName(res.customer.name);
         setEditAltPhone(res.customer.alternate_phone || '');
@@ -331,7 +356,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       });
       setUserMap(map);
       setFieldExecutives(
-        users.filter((u: any) => ['field_executive', 'executive'].includes(String(u.role || '').toLowerCase()))
+        users.filter((u: any) =>
+          ['field_executive', 'executive'].includes(String(u.role || '').toLowerCase()) &&
+          String(u.account_status || 'active').toLowerCase() === 'active'
+        )
       );
     }).catch(() => {});
   }, [customerId]);
@@ -938,22 +966,28 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                   <Text style={styles.infoVal}>{customer.whatsapp_phone}</Text>
                 </View>
               )}
-              {customer.lead_source && (() => {
+              {(customer.lead_source || (customer as any).lead_source_other || (enquiries as any[]).some((e) => e.lead_source_other)) && (() => {
                 const lso = (customer as any).lead_source_other || (enquiries as any[]).find((e) => e.lead_source_other)?.lead_source_other;
+                const hasOther = Boolean(lso && (lso.source_name || lso.name || lso.phone || lso.details));
                 return (
                   <>
-                    <View style={styles.infoRow}>
-                      <Text style={styles.infoKey}>Lead Source / Referral:</Text>
-                      <Text style={[styles.infoVal, { fontWeight: '700', color: themeTokens.colors.primaryDark }]}>
-                        {customer.lead_source}
-                      </Text>
-                    </View>
-                    {lso && (lso.name || lso.phone || lso.details) ? (
+                    {customer.lead_source && (
                       <View style={styles.infoRow}>
-                        <Text style={styles.infoKey}>Other Source Details:</Text>
-                        <Text style={styles.infoVal}>
-                          {[lso.name, lso.phone, lso.details].filter(Boolean).join(' • ')}
+                        <Text style={styles.infoKey}>Lead Source / Referral:</Text>
+                        <Text style={[styles.infoVal, { fontWeight: '700', color: themeTokens.colors.primaryDark }]}>
+                          {customer.lead_source}
                         </Text>
+                      </View>
+                    )}
+                    {hasOther ? (
+                      <View style={[styles.infoRow, { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }]}>
+                        <Text style={styles.infoKey}>Other Source Details:</Text>
+                        <View style={{ backgroundColor: '#F8FAFC', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#E2E8F0', width: '100%', gap: 2 }}>
+                          {lso.source_name ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Source: {lso.source_name}</Text> : null}
+                          {lso.name ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Contact Person: {lso.name}</Text> : null}
+                          {lso.phone ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Contact Number: {lso.phone}</Text> : null}
+                          {lso.details ? <Text style={{ fontSize: 12, color: '#334155' }}>Details: {lso.details}</Text> : null}
+                        </View>
                       </View>
                     ) : null}
                   </>
@@ -1217,11 +1251,76 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </View>
         )}
 
-        {/* TAB 3: HISTORICAL TIMELINE ("there old timeline what did and all") */}
+        {/* TAB 3: HISTORICAL TIMELINE (Matches Inventory Activity History) */}
         {activeTab === 'timeline' && (
           <View>
-            <Text style={styles.sectionTitle}>Activity History</Text>
-            {timelineEvents.length === 0 ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={styles.sectionTitle}>Activity History</Text>
+              <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>
+                {backendTimeline.length > 0 ? backendTimeline.length : timelineEvents.length} events
+              </Text>
+            </View>
+            {backendTimeline.length > 0 ? (
+              <View style={{ gap: 8 }}>
+                {backendTimeline.map((ev, idx) => {
+                  const evType = String(ev.event_type || '');
+                  const isVisit = evType.startsWith('visit') || ev.type === 'visit';
+                  const isMeeting = evType.startsWith('meeting') || ev.type === 'meeting';
+                  const isDeal = evType.startsWith('deal') || ev.type === 'deal';
+                  const isFollowup = evType.startsWith('followup') || ev.type === 'followup';
+                  const borderColor = isVisit ? '#16A34A' : isMeeting ? '#2563EB' : isDeal ? '#7C3AED' : isFollowup ? '#D97706' : '#4338CA';
+                  const bgColor = isVisit ? '#F0FDF4' : isMeeting ? '#EFF6FF' : isDeal ? '#F5F3FF' : isFollowup ? '#FFFBEB' : '#F8FAFC';
+                  const ts = ev.timestamp || ev.created_at;
+                  const det = ev.details || {};
+                  const detailText =
+                    ev.description ||
+                    det.message ||
+                    det.remarks ||
+                    det.notes ||
+                    det.reason ||
+                    det.reschedule_reason ||
+                    det.outcome ||
+                    '';
+                  const eventTitle = ev.title || evType.replace(/[._]/g, ' ');
+                  const assignedTo = ev.assigned_to_name || det.assigned_to_name || det.to;
+                  return (
+                    <View
+                      key={ev.id || idx}
+                      style={{
+                        padding: 10,
+                        backgroundColor: bgColor,
+                        borderLeftWidth: 3,
+                        borderLeftColor: borderColor,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B', flex: 1 }}>
+                          {eventTitle}
+                        </Text>
+                        <Text style={{ fontSize: 10, color: '#64748B' }}>
+                          {ts ? safeFormatDate(ts, '') : ''}
+                        </Text>
+                      </View>
+                      {detailText ? (
+                        <Text style={{ fontSize: 11, color: '#334155', marginTop: 3 }}>{detailText}</Text>
+                      ) : null}
+                      {assignedTo ? (
+                        <Text style={{ fontSize: 10, color: '#1D4ED8', fontWeight: '600', marginTop: 3 }}>
+                          Assigned to: {assignedTo}
+                        </Text>
+                      ) : null}
+                      <Text style={{ fontSize: 10, color: '#64748B', marginTop: 3 }}>
+                        By: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{ev.actor_name || 'System'}</Text>
+                        {ev.actor_role ? ` (${String(ev.actor_role).replace(/_/g, ' ')})` : ''}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : timelineEvents.length === 0 ? (
               <View style={styles.emptyBox}>
                 <Ionicons name="time-outline" size={32} color={themeTokens.colors.textSecondary} />
                 <Text style={styles.emptyTitle}>No activity history recorded</Text>

@@ -1915,17 +1915,31 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       {(selectedEnquiry as any).move_in_by || (selectedEnquiry as any).move_in_date || 'Flexible'}
                     </Text>
                   </View>
-                  {(selectedEnquiry as any).lead_source && (
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: 12, color: '#64748B' }}>Lead Source:</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', flexShrink: 1, textAlign: 'right' }}>
-                        {(selectedEnquiry as any).lead_source}
-                        {(selectedEnquiry as any).lead_source === 'Other' && (selectedEnquiry as any).lead_source_other
-                          ? ` (${(selectedEnquiry as any).lead_source_other.name || '—'} ${(selectedEnquiry as any).lead_source_other.phone || ''} ${(selectedEnquiry as any).lead_source_other.details || ''})`
-                          : ''}
-                      </Text>
-                    </View>
-                  )}
+                  {((selectedEnquiry as any).lead_source || (selectedEnquiry as any).lead_source_other) && (() => {
+                    const lso = (selectedEnquiry as any).lead_source_other || {};
+                    const hasOther = Boolean(lso.source_name || lso.name || lso.phone || lso.details);
+                    return (
+                      <View style={{ gap: 6 }}>
+                        {(selectedEnquiry as any).lead_source && (
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                            <Text style={{ fontSize: 12, color: '#64748B' }}>Lead Source:</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', flexShrink: 1, textAlign: 'right' }}>
+                              {(selectedEnquiry as any).lead_source}
+                            </Text>
+                          </View>
+                        )}
+                        {hasOther && (
+                          <View style={{ backgroundColor: '#F8FAFC', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#E2E8F0', gap: 3 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Other Source Details</Text>
+                            {lso.source_name ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Source: {lso.source_name}</Text> : null}
+                            {lso.name ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Contact Person: {lso.name}</Text> : null}
+                            {lso.phone ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Contact Number: {lso.phone}</Text> : null}
+                            {lso.details ? <Text style={{ fontSize: 12, color: '#334155' }}>Details: {lso.details}</Text> : null}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })()}
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 12, color: '#64748B' }}>Budget Range:</Text>
                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>

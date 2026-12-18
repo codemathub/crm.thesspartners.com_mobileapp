@@ -54,6 +54,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
   const [reschedReason, setReschedReason] = useState('');
   const [notifyMeeting, setNotifyMeeting] = useState<any | null>(null);
   const [notifyNotes, setNotifyNotes] = useState('');
+  const [assignMeetingItem, setAssignMeetingItem] = useState<any | null>(null);
+  const [assignUserId, setAssignUserId] = useState('');
+  const [assignNotes, setAssignNotes] = useState('');
+  const [assigning, setAssigning] = useState(false);
   const [staffUsers, setStaffUsers] = useState<any[]>([]);
   const [respUserId, setRespUserId] = useState('');
   const [respUserName, setRespUserName] = useState('');
@@ -93,7 +97,13 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
       loadMeetings();
     });
     const timer = setInterval(loadMeetings, 15000);
-    mobileApi.getUsers('All').then((r: any) => setStaffUsers(r?.items || r || [])).catch(() => {});
+    mobileApi.getUsers('All').then((r: any) => {
+      const list = r?.items || r || [];
+      setStaffUsers(list.filter((u: any) =>
+        ['super_admin', 'admin', 'executive', 'field_executive'].includes(String(u.role || '').toLowerCase()) &&
+        String(u.account_status || 'active').toLowerCase() === 'active'
+      ));
+    }).catch(() => {});
     return () => {
       unsubMutation();
       clearInterval(timer);
@@ -244,6 +254,9 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
               <Text style={styles.subText}>Property: {item.property_label || item.property_id}</Text>
               <Text style={styles.subText}>When: {new Date(item.scheduled_at).toLocaleString()}</Text>
               <Text style={styles.subText}>By: {item.scheduled_by_name}</Text>
+              {item.responsible_user_name ? (
+                <Text style={styles.subText}>Assigned to: {item.responsible_user_name}</Text>
+              ) : null}
               {item.field_notes ? (
                 <Text style={[styles.subText, { color: '#1D4ED8', fontWeight: '600', marginTop: 4 }]}>
                   Field Note ({item.field_notified_by_name || 'Field Exec'}): {item.field_notes}
@@ -291,6 +304,16 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                         }}
                       >
                         <Text style={styles.actionText}>Reschedule</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#0F766E', flex: 1, minWidth: '45%' }]}
+                        onPress={() => {
+                          setAssignMeetingItem(item);
+                          setAssignUserId(item.responsible_user_id || '');
+                          setAssignNotes(item.notes || '');
+                        }}
+                      >
+                        <Text style={styles.actionText}>Assign</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.actionBtn, { backgroundColor: '#DC2626', flex: 1, minWidth: '45%' }]}
@@ -684,6 +707,79 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({ onClose, userRol
                   </View>
                 ))
               )}
+            </ScrollView>
+          )}
+          <ToastHost />
+        </View>
+      </Modal>
+
+      <Modal visible={!!assignMeetingItem} animationType="slide" onRequestClose={() => setAssignMeetingItem(null)}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setAssignMeetingItem(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="arrow-back" size={20} color="#0F172A" />
+              <Text style={styles.headerTitle}>Assign Meeting</Text>
+            </TouchableOpacity>
+          </View>
+          {assignMeetingItem && (
+            <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
+              <View style={{ backgroundColor: '#F8FAFC', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 4 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>{assignMeetingItem.id}</Text>
+                <Text style={styles.subText}>Customer: {assignMeetingItem.customer_name || assignMeetingItem.enquiry_id} ({assignMeetingItem.enquiry_id})</Text>
+                <Text style={styles.subText}>Property: {assignMeetingItem.property_label || assignMeetingItem.property_id}</Text>
+                <Text style={styles.subText}>Scheduled: {new Date(assignMeetingItem.scheduled_at).toLocaleString()}</Text>
+                <Text style={styles.subText}>Current Assignee: {assignMeetingItem.responsible_user_name || 'Unassigned'}</Text>
+              </View>
+              <SearchableSelectDropdown
+                label="Assign To *"
+                placeholder="Select Executive, Field Executive, or Admin..."
+                value={assignUserId}
+                searchPlaceholder="Search staff by name or role..."
+                options={staffUsers.map((u: any) => ({
+                  value: String(u.id || u._id),
+                  label: `${u.full_name || u.email} (${formatRoleLabel(u.role)})`,
+                  subtitle: u.email,
+                }))}
+                onSelect={(val) => setAssignUserId(val)}
+              />
+              <TextInput
+                style={[styles.input, { height: 90, textAlignVertical: 'top', backgroundColor: '#fff' }]}
+                placeholder="Instructions or notes for the assigned person (optional)..."
+                value={assignNotes}
+                onChangeText={setAssignNotes}
+                multiline
+              />
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <TouchableOpacity style={[styles.actionBtn, { flex: 1, backgroundColor: '#E2E8F0' }]} onPress={() => setAssignMeetingItem(null)}>
+                  <Text style={[styles.actionText, { color: '#475569' }]}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, { flex: 1, backgroundColor: '#0F766E' }, assigning && { opacity: 0.6 }]}
+                  disabled={assigning}
+                  onPress={async () => {
+                    if (!assignUserId) {
+                      showToast('Required', 'Please select a staff member to assign.', 'error');
+                      return;
+                    }
+                    setAssigning(true);
+                    try {
+                      await mobileApi.assignMeeting(assignMeetingItem.id, {
+                        responsible_user_id: assignUserId,
+                        notes: assignNotes.trim() || undefined,
+                      });
+                      setAssignMeetingItem(null);
+                      showToast('Assigned', 'Meeting assignment updated.', 'success');
+                      loadMeetings();
+                    } catch (e: any) {
+                      showToast('Assignment Failed', e?.message || 'Could not assign meeting', 'error');
+                    } finally {
+                      setAssigning(false);
+                    }
+                  }}
+                >
+                  <Text style={styles.actionText}>{assigning ? 'Assigning...' : 'Confirm Assignment'}</Text>
+                </TouchableOpacity>
+              </View>
             </ScrollView>
           )}
           <ToastHost />

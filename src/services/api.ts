@@ -1019,8 +1019,10 @@ export const mobileApi = {
     const qs = sp.toString() ? `?${sp.toString()}` : '';
     return request<{ items: any[]; total: number }>(`/meetings${qs}`);
   },
-  scheduleMeeting: (data: { enquiry_id: string; property_id: string; scheduled_at: string; location?: string; notes?: string; visit_id?: string }) =>
+  scheduleMeeting: (data: { enquiry_id: string; property_id: string; scheduled_at: string; location?: string; notes?: string; visit_id?: string; responsible_user_id?: string; responsible_user_name?: string }) =>
     request<any>('/meetings', { method: 'POST', body: JSON.stringify(data) }),
+  assignMeeting: (meetingId: string, data: { responsible_user_id: string; notes?: string }) =>
+    request<any>(`/meetings/${meetingId}/assign`, { method: 'POST', body: JSON.stringify(data) }),
   rescheduleMeeting: (meetingId: string, data: { scheduled_at: string; reason: string }) =>
     request<any>(`/meetings/${meetingId}/reschedule`, { method: 'POST', body: JSON.stringify(data) }),
   completeMeeting: (meetingId: string, data: { outcome: 'deal_closed' | 'meeting_fail' | 'meeting_followup'; reason?: string; notes?: string; token_amount?: number; token_notes?: string }) =>

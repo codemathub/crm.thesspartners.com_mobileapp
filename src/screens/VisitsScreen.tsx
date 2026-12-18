@@ -98,7 +98,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   useEffect(() => {
     mobileApi.getUsers().then((users) => {
-      setFieldAgents((users || []).filter((u: any) => ['field_executive', 'executive', 'admin'].includes(u.role)));
+      setFieldAgents((users || []).filter((u: any) =>
+        ['field_executive', 'executive', 'admin'].includes(String(u.role || '').toLowerCase()) &&
+        String(u.account_status || 'active').toLowerCase() === 'active'
+      ));
     }).catch(() => {});
   }, []);
 
