@@ -959,7 +959,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               color={activeTab === 'timeline' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
             />
             <Text style={[styles.tabItemText, activeTab === 'timeline' && styles.activeTabItemText]}>
-              Activity History ({timelineEvents.length})
+              Activity History
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -1513,9 +1513,6 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <Text style={styles.sectionTitle}>Activity History</Text>
-              <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>
-                {backendTimeline.length > 0 ? backendTimeline.length : timelineEvents.length} events
-              </Text>
             </View>
             {backendTimeline.length > 0 ? (
               <View style={{ gap: 8 }}>

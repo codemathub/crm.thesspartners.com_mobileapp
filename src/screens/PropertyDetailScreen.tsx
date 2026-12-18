@@ -528,7 +528,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               { id: 'specs', label: 'Property Details', icon: 'home-outline' },
               { id: 'owner', label: 'Owner & Agent', icon: 'person-outline' },
               { id: 'verification', label: 'Documents & Verification', icon: 'shield-checkmark-outline' },
-              { id: 'timeline', label: `Activity History (${propTimeline.length})`, icon: 'time-outline' },
+              { id: 'timeline', label: 'Activity History', icon: 'time-outline' },
             ].map((tab) => {
               const active = activeDetailTab === tab.id;
               return (
@@ -1113,7 +1113,6 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B' }}>
                     PROPERTY TIMELINE
                   </Text>
-                  <Text style={{ fontSize: 10, color: '#64748B' }}>{propTimeline.length} events</Text>
                 </View>
                 {propTimeline.length === 0 ? (
                   <Text style={{ fontSize: 11, color: '#94A3B8', textAlign: 'center', paddingVertical: 8 }}>
