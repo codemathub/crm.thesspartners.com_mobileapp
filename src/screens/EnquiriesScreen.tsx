@@ -807,142 +807,135 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             />
           ) : (
             groupedCustomers.map((cust) => {
-              const initials = String(cust.name || 'U')
-                .split(' ')
-                .map((n: string) => n[0])
-                .slice(0, 2)
-                .join('')
-                .toUpperCase();
+              const enq: any = cust.enquiriesList?.[0] || {};
+              const livePriority = String(enq.priority || cust.priority || 'flexible').toLowerCase();
+              const isImm = livePriority === 'immediate' || livePriority === 'hot';
+              const isUrg = livePriority === 'urgent' || livePriority === 'warm';
+              const statusLabel =
+                enq.status === 'visit_scheduled'
+                  ? 'Visit Scheduled'
+                  : (enq.status === 'meeting_scheduled' && enq.has_active_meeting)
+                    ? 'Meeting Scheduled'
+                    : enq.status === 'meeting_scheduled'
+                      ? 'Follow-up Required'
+                      : enq.status === 'deal_closed' || enq.status === 'fulfilled'
+                        ? 'Deal Closed'
+                        : enq.status === 'aborted'
+                          ? 'Aborted'
+                          : enq.status === 'not_interested'
+                            ? 'Not Interested'
+                            : enq.status === 'new'
+                              ? 'New'
+                              : String(enq.status || 'Active').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+
+              const isClosed = enq.status === 'deal_closed' || enq.status === 'fulfilled';
+              const isAborted = enq.status === 'aborted' || enq.status === 'not_interested';
+              const statusBg = isClosed ? '#DCFCE7' : isAborted ? '#FEE2E2' : '#EFF6FF';
+              const statusColor = isClosed ? '#16A34A' : isAborted ? '#DC2626' : '#1D4ED8';
+
+              const fmtBudget = (n: number) => {
+                if (!n) return '₹0';
+                if (n >= 10000000) return `₹${(n / 10000000).toFixed(n % 10000000 === 0 ? 0 : 1)}Cr`;
+                if (n >= 100000) return `₹${(n / 100000).toFixed(n % 100000 === 0 ? 0 : 1)}L`;
+                if (n >= 1000) return `₹${Math.round(n / 1000)}k`;
+                return `₹${Math.round(n)}`;
+              };
+              const budgetStr = `${fmtBudget(enq.budget_min || 0)} - ${fmtBudget(enq.budget_max || 0)}`;
+              const locList = [
+                ...(Array.isArray(enq.preferred_locations) ? enq.preferred_locations : []),
+                ...(Array.isArray(enq.preferred_societies) ? enq.preferred_societies : []),
+              ].filter((v: string) => v && v !== 'Other');
+              const typeLabel = cust.customer_type ? (cust.customer_type.charAt(0).toUpperCase() + cust.customer_type.slice(1).toLowerCase()) : 'Tenant';
+              const specLine = [typeLabel, cust.primary_phone, locList.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+              const ownerLabel = enq.claimed_by_name || enq.responsible_employee_name || 'Open Pool';
+              const isUnclaimed = !enq.claimed_by && !enq.assigned_to && !isClosed && !isAborted;
 
               return (
                 <TouchableOpacity
                   key={cust.id || cust.customer_id}
-                  style={styles.customerCard}
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: 16,
+                    padding: 14,
+                    marginBottom: 12,
+                    borderWidth: 1,
+                    borderColor: '#E2E8F0',
+                  }}
                   onPress={() => setCustomer360Id(cust.customer_id)}
-                  activeOpacity={0.9}
+                  activeOpacity={0.88}
                 >
-                  {/* Top-Left Curved Corner Urgency Badge (hidden in History) */}
-                  {activeChip !== 'History' && (() => {
-                    const livePriority = (cust.enquiriesList?.[0]?.priority || cust.priority || 'flexible').toLowerCase();
-                    const isImm = livePriority === 'immediate' || livePriority === 'hot';
-                    const isUrg = livePriority === 'urgent' || livePriority === 'warm';
-                    return (
-                      <View
-                        style={[
-                          styles.cornerUrgencyBadge,
-                          {
-                            backgroundColor: isImm ? '#FEE2E2' : isUrg ? '#EFF6FF' : '#F1F5F9',
-                            borderRightColor: isImm ? '#FECACA' : isUrg ? '#BFDBFE' : '#E2E8F0',
-                            borderBottomColor: isImm ? '#FECACA' : isUrg ? '#BFDBFE' : '#E2E8F0',
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.cornerUrgencyText,
-                            { color: isImm ? '#B91C1C' : isUrg ? '#1D4ED8' : '#475569' },
-                          ]}
-                        >
-                          {isImm ? 'Immediate' : isUrg ? 'Urgent' : 'Flexible'}
-                        </Text>
-                      </View>
-                    );
-                  })()}
-
-                  {/* Customer Header */}
-                  <View style={[styles.customerHeaderRow, activeChip !== 'History' && { marginTop: 18 }]}>
-                    <View style={styles.avatarCircle}>
-                      <Text style={styles.avatarText}>{initials}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.customerName}>{cust.name}</Text>
-                      <Text style={styles.custMetaText}>
-                        {cust.customer_type ? (cust.customer_type.charAt(0).toUpperCase() + cust.customer_type.slice(1).toLowerCase()) : 'Tenant'} • {cust.primary_phone}
-                        {(cust as any)._otherActiveCount > 0 ? ` • +${(cust as any)._otherActiveCount} active req` : ''}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.dotsBtn}
-                      onPress={() => setCustomer360Id(cust.customer_id)}
-                    >
-                      <Ionicons name="ellipsis-vertical" size={16} color={themeTokens.colors.textSecondary} />
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Compact Enquiries List */}
-                  <View style={styles.nestedEnquiriesContainer}>
-                    {cust.enquiriesList.length === 0 ? (
-                      <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, fontStyle: 'italic' }}>
-                        {activeChip === 'History'
-                          ? 'No requirement logged (Empty / Dummy lead) — tap to view profile'
-                          : 'No open enquiries currently active.'}
-                      </Text>
-                    ) : (
-                      cust.enquiriesList.map((enq) => (
-                        <TouchableOpacity
-                          key={enq.enquiry_id}
-                          style={styles.enquiryItemBox}
-                          onPress={() => handleSelectEnquiryItem(enq)}
-                          activeOpacity={0.8}
-                        >
-                          <View style={styles.enquiryItemTop}>
-                            <Text style={styles.enquiryIdText}>#{enq.enquiry_id}</Text>
-                            <View style={styles.visitScheduledBadge}>
-                              <Text style={styles.visitScheduledBadgeText}>
-                                {enq.status === 'visit_scheduled'
-                                  ? 'Visit Scheduled'
-                                  : (enq.status === 'meeting_scheduled' && (enq as any).has_active_meeting)
-                                    ? 'Meeting Scheduled'
-                                    : enq.status === 'meeting_scheduled'
-                                      ? 'Follow-up Required'
-                                      : enq.status === 'deal_closed' || enq.status === 'fulfilled'
-                                        ? 'Deal Closed'
-                                        : enq.status === 'aborted'
-                                          ? 'Aborted'
-                                          : enq.status === 'not_interested'
-                                            ? 'Not Interested'
-                                            : enq.status === 'new'
-                                              ? 'New'
-                                              : enq.status.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}
-                              </Text>
-                            </View>
-                          </View>
-                          <Text style={styles.enquiryReqText}>
-                            Looking for {enq.looking_for} {enq.transaction_type?.toLowerCase() === 'sale' ? 'for Sale' : 'on Rent'}
-                          </Text>
-                          <View style={styles.enquiryBudgetRow}>
-                            <Text style={styles.enquiryBudgetText}>
-                              Budget: ₹{Math.round(enq.budget_min || 0).toLocaleString('en-IN')}–₹{Math.round(enq.budget_max || 0).toLocaleString('en-IN')}{enq.transaction_type?.toLowerCase() === 'sale' ? '' : '/month'}
+                  {/* Top Badges + Budget Row (Matches Inventory Card Design) */}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={styles.enquiryIdText}>#{enq.enquiry_id || cust.customer_id}</Text>
+                        <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: statusBg }}>
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: statusColor }}>{statusLabel}</Text>
+                        </View>
+                        {activeChip !== 'History' && (
+                          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: isImm ? '#FEE2E2' : isUrg ? '#FEF3C7' : '#F1F5F9' }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: isImm ? '#B91C1C' : isUrg ? '#B45309' : '#475569' }}>
+                              {isImm ? 'Immediate' : isUrg ? 'Urgent' : 'Flexible'}
                             </Text>
-                            {!(enq as any).claimed_by && !(enq as any).assigned_to && enq.status !== 'aborted' && enq.status !== 'deal_closed' ? (
-                              <TouchableOpacity
-                                style={{ backgroundColor: '#2563EB', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
-                                onPress={async () => {
-                                  try {
-                                    await mobileApi.claimEnquiry(enq.enquiry_id);
-                                    Alert.alert('Lead Claimed', `Enquiry #${enq.enquiry_id} is now locked to you.`);
-                                    fetchDirectory();
-                                  } catch (err: any) {
-                                    Alert.alert('Cannot Claim', err?.message || 'Failed to claim lead.');
-                                  }
-                                }}
-                              >
-                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Accept</Text>
-                              </TouchableOpacity>
-                            ) : (
-                              <Text style={styles.enquiryUpdatedText}>
-                                {enq.created_at ? formatDateTime(enq.created_at) : 'Active'}
-                              </Text>
-                            )}
                           </View>
-                        </TouchableOpacity>
-                      ))
-                    )}
+                        )}
+                        {(cust as any)._otherActiveCount > 0 && (
+                          <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#1D4ED8' }}>
+                              +{(cust as any)._otherActiveCount} active req
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }} numberOfLines={1}>
+                        {cust.name} · {enq.looking_for || 'Requirement'}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#64748B' }} numberOfLines={1}>
+                        {specLine}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{budgetStr}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }}>
+                        {enq.transaction_type?.toLowerCase() === 'sale' ? 'Sale' : 'Rent / mo'}
+                      </Text>
+                    </View>
                   </View>
 
                   {/* Hairline Footer matching Inventory Card */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, marginTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, marginTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: isUnclaimed ? '#D97706' : '#16A34A',
+                        }}
+                      />
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#475569' }} numberOfLines={1}>
+                        {ownerLabel}
+                      </Text>
+                    </View>
+
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      {isUnclaimed && (
+                        <TouchableOpacity
+                          style={{ backgroundColor: '#2563EB', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                          onPress={async (e) => {
+                            e.stopPropagation();
+                            try {
+                              await mobileApi.claimEnquiry(enq.enquiry_id);
+                              Alert.alert('Lead Claimed', `Enquiry #${enq.enquiry_id} is now locked to you.`);
+                              fetchDirectory();
+                            } catch (err: any) {
+                              Alert.alert('Cannot Claim', err?.message || 'Failed to claim lead.');
+                            }
+                          }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Accept</Text>
+                        </TouchableOpacity>
+                      )}
                       <TouchableOpacity
                         onPress={() => Linking.openURL(`tel:${cust.primary_phone}`).catch(() => { })}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -955,10 +948,8 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       >
                         <Ionicons name="logo-whatsapp" size={17} color="#25D366" />
                       </TouchableOpacity>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Details →</Text>
                     </View>
-                    <TouchableOpacity onPress={() => setCustomer360Id(cust.customer_id)}>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>View Details →</Text>
-                    </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
               );
