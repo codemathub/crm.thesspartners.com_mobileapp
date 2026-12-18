@@ -34,6 +34,7 @@ import { CustomerDetailScreen } from './CustomerDetailScreen';
 import { DuplicateCheckModal } from '../components/DuplicateCheckModal';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
+import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
 import { formatDateTime } from '../utils/dateUtils';
 import { FadeSlideIn } from '../components/FadeSlideIn';
 import { useLockRootTabSwipe } from '../utils/useTabSwipe';
@@ -483,6 +484,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
           phone: leadSourceOtherPhone.trim() || undefined,
           details: leadSourceOtherDetails.trim() || undefined,
         } : undefined,
+        responsible_employee_id: assignExecId || undefined,
         notes: finalEnqNotes || undefined,
       });
 
@@ -1223,30 +1225,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   {/* Preferred Location */}
                   {canCreateEnquiry && executivesList.length > 0 && (
                     <View style={{ marginBottom: 12 }}>
-                      <Text style={styles.formLabel}>Assign Lead To (Admin)</Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38 }}>
-                        <TouchableOpacity
-                          style={[styles.chipOption, !assignExecId && styles.chipOptionActive, { marginRight: 6 }]}
-                          onPress={() => setAssignExecId('')}
-                        >
-                          <Text style={[styles.chipOptionText, !assignExecId && styles.chipOptionTextActive]}>Open Pool (Unclaimed)</Text>
-                        </TouchableOpacity>
-                        {executivesList.map((ex: any) => {
-                          const eid = String(ex.id || ex._id);
-                          const sel = assignExecId === eid;
-                          return (
-                            <TouchableOpacity
-                              key={eid}
-                              style={[styles.chipOption, sel && styles.chipOptionActive, { marginRight: 6 }]}
-                              onPress={() => setAssignExecId(eid)}
-                            >
-                              <Text style={[styles.chipOptionText, sel && styles.chipOptionTextActive]}>
-                                {ex.full_name || ex.email}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </ScrollView>
+                      <SearchableSelectDropdown
+                        label="Assign Lead To (Admin / Self / Open Pool)"
+                        placeholder="Open Pool (Unclaimed)"
+                        clearLabel="Open Pool (Unclaimed)"
+                        allowClear
+                        value={assignExecId}
+                        searchPlaceholder="Search executive or admin by name..."
+                        options={executivesList.map((ex: any) => ({
+                          value: String(ex.id || ex._id),
+                          label: `${ex.full_name || ex.email} (${String(ex.role || 'executive').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())})`,
+                          subtitle: ex.email,
+                        }))}
+                        onSelect={(val) => setAssignExecId(val)}
+                      />
                     </View>
                   )}
                   <Text style={styles.formLabel}>Preferred Sector / Area</Text>
