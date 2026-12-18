@@ -140,7 +140,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         deal_amount: parseFloat(dealPrice) || undefined,
         final_remarks: dealRemarks.trim() || undefined,
       });
-      Alert.alert('Deal Closed!', `Enquiry ${selectedEnquiry.enquiry_id} closed and Property ${dealPropId.trim().toUpperCase()} marked as ${selectedEnquiry.transaction_type === 'rent' ? 'Rented' : 'Sold'}.`);
+      showToast('Deal Closed!', `Enquiry ${selectedEnquiry.enquiry_id} closed and Property ${dealPropId.trim().toUpperCase()} marked as ${selectedEnquiry.transaction_type === 'rent' ? 'Rented' : 'Sold'}.`, 'success');
       setCloseDealVisible(false);
       setSelectedEnquiry(null);
       fetchDossier();
@@ -285,9 +285,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         assigned_to: scheduleVisitMode === 'assign' ? (scheduleAssignedTo || undefined) : undefined,
       });
 
-      Alert.alert(
+      showToast(
         'Visit Scheduled!',
-        `Site showing for Unit #${scheduleTargetProp.property_id} (${scheduleTargetProp.society_name || 'Society'}) has been booked.`
+        `Site showing for Unit #${scheduleTargetProp.property_id} (${scheduleTargetProp.society_name || 'Society'}) has been booked.`,
+        'success'
       );
       setScheduleModalVisible(false);
       setScheduleTargetProp(null);
@@ -462,13 +463,13 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     const clean = (data.customer.whatsapp_phone || data.customer.primary_phone).replace(/\D/g, '');
     const num = clean.startsWith('91') ? clean : `91${clean}`;
     Linking.openURL(`https://wa.me/${num}`).catch(() => {
-      Alert.alert('Notice', 'Could not open WhatsApp messaging on this device.');
+      showToast('Notice', 'Could not open WhatsApp messaging on this device.', 'info');
     });
   };
 
   const handleSaveFollowupNote = async () => {
     if (!newNote.trim()) {
-      Alert.alert('Note Required', 'Please enter follow-up remarks or agenda.');
+      showToast('Note Required', 'Please enter follow-up remarks or agenda.', 'error');
       return;
     }
     setSavingNote(true);
@@ -479,10 +480,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       });
       setNewNote('');
       setNextFollowupDate('');
-      Alert.alert('Success', nextFollowupDate ? 'Follow-up note and appointment scheduled.' : 'Follow-up note recorded.');
+      showToast('Success', nextFollowupDate ? 'Follow-up note and appointment scheduled.' : 'Follow-up note recorded.', 'success');
       fetchDossier();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to save note');
+      showToast('Error', err.message || 'Failed to save note', 'error');
     } finally {
       setSavingNote(false);
     }
@@ -490,13 +491,13 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
   const handleCreateRequirement = async () => {
     if (!reqLookingFor.trim()) {
-      Alert.alert('Configuration Required', 'Please select or specify unit configuration (e.g. 2 BHK, 3 BHK).');
+      showToast('Configuration Required', 'Please select or specify unit configuration (e.g. 2 BHK, 3 BHK).', 'error');
       return;
     }
     const bMin = reqBudgetMin.trim() ? parseFloat(reqBudgetMin) : 0;
     const bMax = reqBudgetMax.trim() ? parseFloat(reqBudgetMax) : 0;
     if (isNaN(bMin) || isNaN(bMax) || bMin < 0 || bMax < 0) {
-      Alert.alert('Budget Required', 'Please enter valid numbers for minimum and maximum budget.');
+      showToast('Budget Required', 'Please enter valid numbers for minimum and maximum budget.', 'error');
       return;
     }
 
@@ -602,7 +603,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
   const handleUpdateProfile = async () => {
     if (!editName.trim()) {
-      Alert.alert('Name Required', 'Customer name cannot be empty.');
+      showToast('Name Required', 'Customer name cannot be empty.', 'error');
       return;
     }
     setSavingProfile(true);
@@ -625,10 +626,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         });
       }
       setEditProfileVisible(false);
-      Alert.alert('Updated', 'Customer profile details updated.');
+      showToast('Updated', 'Customer profile details updated.', 'success');
       fetchDossier();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update profile');
+      showToast('Error', err.message || 'Failed to update profile', 'error');
     } finally {
       setSavingProfile(false);
     }
@@ -2426,10 +2427,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                         notes: meetingNotes.trim() || undefined,
                       });
                       setMeetingModalVisit(null);
-                      Alert.alert('Success', 'Meeting scheduled successfully.');
+                      showToast('Success', 'Meeting scheduled successfully.', 'success');
                       await fetchDossier();
                     } catch (e: any) {
-                      Alert.alert('Cannot Schedule Meeting', e?.message || 'Failed to schedule meeting.');
+                      showToast('Cannot Schedule Meeting', e?.message || 'Failed to schedule meeting.', 'error');
                     } finally {
                       setSavingMeeting(false);
                     }

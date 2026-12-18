@@ -275,7 +275,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       return;
     }
     Linking.openURL(`tel:${property.owner_phone}`).catch(() => {
-      Alert.alert('Notice', 'Could not open phone dialer.');
+      showToast('Notice', 'Could not open phone dialer.', 'info');
     });
   };
 
@@ -285,7 +285,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       return;
     }
     Linking.openURL(`tel:${property.agent_phone}`).catch(() => {
-      Alert.alert('Notice', 'Could not open phone dialer.');
+      showToast('Notice', 'Could not open phone dialer.', 'info');
     });
   };
 

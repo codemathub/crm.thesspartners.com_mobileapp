@@ -20,6 +20,7 @@ import { CustomerDetailScreen } from './CustomerDetailScreen';
 import { FadeSlideIn } from '../components/FadeSlideIn';
 import { parseUtcDate, formatTime, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder } from '../services/notifications';
+import { ToastHost } from '../components/ToastHost';
 
 const formatLocalDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -486,6 +487,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </Modal>
       )}
 
+      <ToastHost />
     </View>
   );
 };
