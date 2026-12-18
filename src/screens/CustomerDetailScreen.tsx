@@ -197,6 +197,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [editingEnquiry, setEditingEnquiry] = useState<MobileEnquiry | null>(null);
   const [reqTransType, setReqTransType] = useState<'rent' | 'sale'>('rent');
   const [reqLookingFor, setReqLookingFor] = useState('');
+  const [reqConfigurations, setReqConfigurations] = useState<string[]>([]);
+  const [reqFurnishingPrefs, setReqFurnishingPrefs] = useState<string[]>([]);
+  const [hasWonMeetingOrDeal, setHasWonMeetingOrDeal] = useState(false);
   const [reqSocietyId, setReqSocietyId] = useState('OTHER');
   const [reqSocietyName, setReqSocietyName] = useState('Other');
   const [reqLocation, setReqLocation] = useState('');
@@ -358,6 +361,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         };
         setData(adapted);
         setOtherActiveEnquiries(dos.other_active_enquiries || []);
+        setHasWonMeetingOrDeal(
+          (dos.meetings || []).some((m: any) => m.status === 'deal_closed') ||
+          ['closing', 'closing_initiated', 'deal_closed', 'fulfilled', 'aborted'].includes(String(enq.status || '').toLowerCase())
+        );
         setBackendTimeline(dos.timeline || []);
         setEditName(enq.customer_name || '');
         setEditAltPhone(enq.alternate_phone || '');
@@ -517,7 +524,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             customer_type: editCustType,
           } : {}),
           transaction_type: reqTransType,
-          looking_for: reqLookingFor.trim(),
+          looking_for: reqConfigurations.length > 0 ? reqConfigurations.join(', ') : reqLookingFor.trim(),
+          configurations: reqConfigurations.length > 0 ? reqConfigurations : (reqLookingFor.trim() ? [reqLookingFor.trim()] : []),
+          furnishing: reqFurnishingPrefs[0] || undefined,
+          furnishing_preferences: reqFurnishingPrefs.length > 0 ? reqFurnishingPrefs : undefined,
           preferred_societies: reqSocietyName.trim() && reqSocietyName.trim() !== 'Other' ? [reqSocietyName.trim()] : [],
           preferred_locations: reqLocation.trim() ? [reqLocation.trim()] : [],
           tenant_type: reqTenantPref,
@@ -569,6 +579,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     setEditingEnquiry(enq);
     setReqTransType((enq.transaction_type as 'rent' | 'sale') || 'rent');
     setReqLookingFor(enq.looking_for || '');
+    const cfgs = Array.isArray((enq as any).configurations) && (enq as any).configurations.length > 0
+      ? (enq as any).configurations
+      : String(enq.looking_for || '').split(',').map((s) => s.trim()).filter(Boolean);
+    setReqConfigurations(cfgs);
+    const furns = Array.isArray((enq as any).furnishing_preferences) && (enq as any).furnishing_preferences.length > 0
+      ? (enq as any).furnishing_preferences
+      : ((enq as any).furnishing ? [String((enq as any).furnishing)] : []);
+    setReqFurnishingPrefs(furns);
     const firstSoc = enq.preferred_societies?.[0] || '';
     setReqSocietyName(firstSoc || 'Other');
     setReqSocietyId(firstSoc ? firstSoc : 'OTHER');
@@ -790,7 +808,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         </TouchableOpacity>
 
         {String(activeTargetId).toUpperCase().startsWith('ENQ') && enquiries.length > 0 ? (
-          !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(enquiries[0].status || '').toLowerCase()) && !(enquiries[0] as any).has_active_meeting ? (
+          !hasWonMeetingOrDeal && !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(enquiries[0].status || '').toLowerCase()) && !(enquiries[0] as any).has_active_meeting ? (
             <TouchableOpacity
               style={styles.actionAddReqBtn}
               onPress={() => openScheduleVisitModal(undefined, enquiries[0])}
@@ -1029,10 +1047,56 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     </View>
                   )}
 
-                  {Array.isArray((enq as any).furnishing_options) && (enq as any).furnishing_options.length > 0 && (
+                  {((enq as any).furnishing_preferences?.length > 0 || (enq as any).furnishing_options?.length > 0 || (enq as any).furnishing) && (
                     <View style={styles.societyRow}>
                       <Text style={styles.societyLabel}>Furnishing:</Text>
-                      <Text style={styles.societyValue}>{(enq as any).furnishing_options.join(', ')}</Text>
+                      <Text style={styles.societyValue}>
+                        {((enq as any).furnishing_preferences?.length > 0
+                          ? (enq as any).furnishing_preferences
+                          : (enq as any).furnishing_options?.length > 0
+                            ? (enq as any).furnishing_options
+                            : [(enq as any).furnishing]
+                        ).join(', ')}
+                      </Text>
+                    </View>
+                  )}
+
+                  {(enq as any).tenant_type && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Tenant / Buyer Type:</Text>
+                      <Text style={styles.societyValue}>{(enq as any).tenant_type}</Text>
+                    </View>
+                  )}
+
+                  {(enq as any).priority && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Urgency:</Text>
+                      <Text style={styles.societyValue}>
+                        {String((enq as any).priority).replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}
+                      </Text>
+                    </View>
+                  )}
+
+                  {(enq as any).lead_source && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Lead Source:</Text>
+                      <Text style={styles.societyValue}>{(enq as any).lead_source}</Text>
+                    </View>
+                  )}
+
+                  {(enq as any).lead_source_other && ((enq as any).lead_source_other.name || (enq as any).lead_source_other.phone || (enq as any).lead_source_other.details) && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Other Source Details:</Text>
+                      <Text style={styles.societyValue}>
+                        {[(enq as any).lead_source_other.name, (enq as any).lead_source_other.phone, (enq as any).lead_source_other.details].filter(Boolean).join(' • ')}
+                      </Text>
+                    </View>
+                  )}
+
+                  {((enq as any).claimed_by_name || (enq as any).responsible_employee_name) && (
+                    <View style={styles.societyRow}>
+                      <Text style={styles.societyLabel}>Assigned Executive:</Text>
+                      <Text style={styles.societyValue}>{(enq as any).claimed_by_name || (enq as any).responsible_employee_name}</Text>
                     </View>
                   )}
 
@@ -1714,23 +1778,54 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {/* BHK / Looking For Chips */}
-              <Text style={styles.formLabel}>Looking For (BHK) *</Text>
+              {/* BHK / Looking For Chips (Multi-Select) */}
+              <Text style={styles.formLabel}>Looking For (BHK — Multi-Select) *</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '4 BHK', 'Villa', 'Studio', 'Commercial'].map((bhk) => (
-                    <TouchableOpacity
-                      key={bhk}
-                      style={[styles.chipOption, reqLookingFor === bhk && styles.chipOptionActive]}
-                      onPress={() => setReqLookingFor(bhk)}
-                    >
-                      <Text style={[styles.chipOptionText, reqLookingFor === bhk && styles.chipOptionTextActive]}>
-                        {bhk}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  {['1 RK', '1 BHK', '2 BHK', '2 BHK + Study', '3 BHK', '3 BHK + 3T', '4 BHK', 'Villa', 'Studio', 'Commercial'].map((bhk) => {
+                    const isSelected = reqConfigurations.includes(bhk);
+                    return (
+                      <TouchableOpacity
+                        key={bhk}
+                        style={[styles.chipOption, isSelected && styles.chipOptionActive]}
+                        onPress={() => {
+                          setReqConfigurations((prev) => {
+                            const next = prev.includes(bhk) ? prev.filter((x) => x !== bhk) : [...prev, bhk];
+                            setReqLookingFor(next.join(', '));
+                            return next;
+                          });
+                        }}
+                      >
+                        <Text style={[styles.chipOptionText, isSelected && styles.chipOptionTextActive]}>
+                          {bhk}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </ScrollView>
+
+              <Text style={styles.formLabel}>Furnishing Preferences (Multi-Select)</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {['Semi', 'Fully', 'Raw'].map((furn) => {
+                  const isSel = reqFurnishingPrefs.includes(furn);
+                  return (
+                    <TouchableOpacity
+                      key={furn}
+                      style={[styles.chipOption, isSel && styles.chipOptionActive]}
+                      onPress={() =>
+                        setReqFurnishingPrefs((prev) =>
+                          prev.includes(furn) ? prev.filter((x) => x !== furn) : [...prev, furn]
+                        )
+                      }
+                    >
+                      <Text style={[styles.chipOptionText, isSel && styles.chipOptionTextActive]}>
+                        {furn}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
               <TextInput
                 style={styles.modalInput}
