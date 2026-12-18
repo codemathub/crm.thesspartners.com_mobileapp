@@ -508,7 +508,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
       const targetCustId = data?.customer?.customer_id || customerId;
 
       if (editingEnquiry) {
+        const isStandalone = String(activeTargetId).toUpperCase().startsWith('ENQ');
         await mobileApi.updateEnquiry(editingEnquiry.enquiry_id, {
+          ...(isStandalone ? {
+            customer_name: editName.trim() || undefined,
+            alternate_phone: editAltPhone.trim() || undefined,
+            whatsapp_phone: editWaPhone.trim() || undefined,
+            customer_type: editCustType,
+          } : {}),
           transaction_type: reqTransType,
           looking_for: reqLookingFor.trim(),
           preferred_societies: reqSocietyName.trim() && reqSocietyName.trim() !== 'Other' ? [reqSocietyName.trim()] : [],
@@ -520,7 +527,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           move_in_by: reqMoveInDate ? reqMoveInDate.slice(0, 10) : undefined,
           notes: finalNotes || undefined,
         });
-        showToast('Requirement Updated', `Enquiry #${editingEnquiry.enquiry_id} saved.`, 'success');
+        showToast('Enquiry Updated', `Enquiry #${editingEnquiry.enquiry_id} saved.`, 'success');
       } else {
         await mobileApi.createEnquiry({
           customer_id: targetCustId,
@@ -753,15 +760,24 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </Text>
         </View>
 
-        {/* Quick Edit Profile Button (Admin / Super Admin Only — Read-Only for Executives) */}
+        {/* Unified Edit Enquiry Button (Admin / Super Admin Only — Read-Only for Executives) */}
         {(userRole === 'super_admin' || userRole === 'admin') && (
-          <TouchableOpacity onPress={() => setEditProfileVisible(true)} style={styles.editBtn}>
+          <TouchableOpacity
+            onPress={() => {
+              if (String(activeTargetId).toUpperCase().startsWith('ENQ') && enquiries.length > 0) {
+                openEditRequirementModal(enquiries[0]);
+              } else {
+                setEditProfileVisible(true);
+              }
+            }}
+            style={styles.editBtn}
+          >
             <Ionicons name="create-outline" size={20} color={themeTokens.colors.primaryDark} />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Action Bar (Call, WhatsApp, Add Requirement) */}
+      {/* Action Bar (Call, WhatsApp, Schedule Visit / Add Requirement) */}
       <View style={styles.quickBar}>
         <TouchableOpacity style={styles.actionCallBtn} onPress={handleCall}>
           <Ionicons name="call" size={16} color="#FFFFFF" />
@@ -773,12 +789,23 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <Text style={styles.actionBtnText}>WhatsApp</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.actionAddReqBtn}
-          onPress={() => setAddReqModalVisible(true)}
-        >
-          <Text style={styles.actionBtnText} numberOfLines={1}>Add Requirement</Text>
-        </TouchableOpacity>
+        {String(activeTargetId).toUpperCase().startsWith('ENQ') && enquiries.length > 0 ? (
+          !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(enquiries[0].status || '').toLowerCase()) && !(enquiries[0] as any).has_active_meeting ? (
+            <TouchableOpacity
+              style={styles.actionAddReqBtn}
+              onPress={() => openScheduleVisitModal(undefined, enquiries[0])}
+            >
+              <Text style={styles.actionBtnText} numberOfLines={1}>Schedule Visit</Text>
+            </TouchableOpacity>
+          ) : null
+        ) : (
+          <TouchableOpacity
+            style={styles.actionAddReqBtn}
+            onPress={() => setAddReqModalVisible(true)}
+          >
+            <Text style={styles.actionBtnText} numberOfLines={1}>Add Requirement</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* KPI Stats Bar: Interactive Navigation to Sections */}
@@ -926,25 +953,29 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         {activeTab === 'requirements' && (
           <View>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Customer Requirements</Text>
-              <TouchableOpacity
-                style={styles.addMiniBtn}
-                onPress={() => {
-                  setEditingEnquiry(null);
-                  setReqTransType('rent');
-                  setReqLookingFor('');
-                  setReqSocietyId('OTHER');
-                  setReqSocietyName('Other');
-                  setReqLocation('');
-                  setReqBudgetMin('5000');
-                  setReqBudgetMax('');
-                  setReqMoveInDate('');
-                  setReqNotes('');
-                  setAddReqModalVisible(true);
-                }}
-              >
-                <Text style={styles.addMiniBtnText}>Add New Requirement</Text>
-              </TouchableOpacity>
+              <Text style={styles.sectionTitle}>
+                {String(activeTargetId).toUpperCase().startsWith('ENQ') ? 'Enquiry Details' : 'Customer Requirements'}
+              </Text>
+              {!String(activeTargetId).toUpperCase().startsWith('ENQ') && (
+                <TouchableOpacity
+                  style={styles.addMiniBtn}
+                  onPress={() => {
+                    setEditingEnquiry(null);
+                    setReqTransType('rent');
+                    setReqLookingFor('');
+                    setReqSocietyId('OTHER');
+                    setReqSocietyName('Other');
+                    setReqLocation('');
+                    setReqBudgetMin('5000');
+                    setReqBudgetMax('');
+                    setReqMoveInDate('');
+                    setReqNotes('');
+                    setAddReqModalVisible(true);
+                  }}
+                >
+                  <Text style={styles.addMiniBtnText}>Add New Requirement</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {enquiries.length === 0 ? (
@@ -1044,7 +1075,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                         <Text style={styles.enqScheduleBtnText}>Schedule Visit</Text>
                       </TouchableOpacity>
                     )}
-                    {(userRole === 'super_admin' || userRole === 'admin') && (
+                    {(userRole === 'super_admin' || userRole === 'admin') && !String(activeTargetId).toUpperCase().startsWith('ENQ') && (
                       <TouchableOpacity
                         style={[styles.enqScheduleBtn, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', paddingHorizontal: 14 }]}
                         onPress={(e) => {
@@ -1596,7 +1627,11 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <View style={[styles.modalContent, { maxHeight: '90%' }]}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>{editingEnquiry ? `Edit Requirement #${editingEnquiry.enquiry_id}` : 'Add Requirement'}</Text>
+                <Text style={styles.modalTitle}>
+                  {editingEnquiry
+                    ? (String(activeTargetId).toUpperCase().startsWith('ENQ') ? `Edit Enquiry #${editingEnquiry.enquiry_id}` : `Edit Requirement #${editingEnquiry.enquiry_id}`)
+                    : 'Add Requirement'}
+                </Text>
                 <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
                   {editingEnquiry ? `Update enquiry details for ${data?.customer?.name || 'Client'}` : `Live enquiry registration for ${data?.customer?.name || 'Client'}`}
                 </Text>
@@ -1607,6 +1642,57 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
             </View>
 
             <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              {editingEnquiry && String(activeTargetId).toUpperCase().startsWith('ENQ') && (
+                <View style={{ marginBottom: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                  <Text style={styles.formLabel}>Client Full Name *</Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    placeholder="Client name"
+                    placeholderTextColor={themeTokens.colors.textSecondary}
+                    value={editName}
+                    onChangeText={setEditName}
+                  />
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Alternate Phone</Text>
+                      <TextInput
+                        style={styles.modalInput}
+                        placeholder="Optional"
+                        placeholderTextColor={themeTokens.colors.textSecondary}
+                        keyboardType="phone-pad"
+                        value={editAltPhone}
+                        onChangeText={setEditAltPhone}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>WhatsApp Phone</Text>
+                      <TextInput
+                        style={styles.modalInput}
+                        placeholder="Optional"
+                        placeholderTextColor={themeTokens.colors.textSecondary}
+                        keyboardType="phone-pad"
+                        value={editWaPhone}
+                        onChangeText={setEditWaPhone}
+                      />
+                    </View>
+                  </View>
+                  <Text style={styles.formLabel}>Client Type</Text>
+                  <View style={styles.transRow}>
+                    {(['tenant', 'buyer'] as const).map((ct) => (
+                      <TouchableOpacity
+                        key={ct}
+                        style={[styles.transBtn, editCustType === ct && styles.transBtnActive]}
+                        onPress={() => setEditCustType(ct)}
+                      >
+                        <Text style={[styles.transBtnText, editCustType === ct && styles.transBtnTextActive]}>
+                          {ct === 'tenant' ? 'Tenant' : 'Buyer'}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+
               {/* Transaction Type */}
               <Text style={styles.formLabel}>Transaction Type *</Text>
               <View style={styles.transRow}>
