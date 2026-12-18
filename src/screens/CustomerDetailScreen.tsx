@@ -49,6 +49,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 }) => {
   const [activeTargetId, setActiveTargetId] = useState(customerId);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [otherActiveEnquiries, setOtherActiveEnquiries] = useState<any[]>([]);
   const [data, setData] = useState<{
     customer: MobileCustomer;
@@ -304,8 +305,29 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     const targetId = targetOverride || activeTargetId;
     try {
       setLoading(true);
+      setLoadError(null);
       if (String(targetId).toUpperCase().startsWith('ENQ')) {
-        const dos = await mobileApi.getEnquiryDossier(targetId);
+        let dos: any = null;
+        try {
+          dos = await mobileApi.getEnquiryDossier(targetId);
+        } catch {
+          // Fallback for backends not yet updated with /dossier endpoint
+          const enq = await mobileApi.getEnquiry(targetId);
+          const [vRes, fRes, mRes, tRes] = await Promise.all([
+            mobileApi.getVisits({ search: enq.enquiry_id }).catch(() => ({ items: [] })),
+            mobileApi.getFollowUps({ enquiry_id: enq.enquiry_id, range: 'all' }).catch(() => ({ items: [] })),
+            mobileApi.getEnquiryMatches(enq.enquiry_id).catch(() => ({ matches: [] })),
+            mobileApi.getEnquiryTimeline(enq.enquiry_id).catch(() => ({ events: [] })),
+          ]);
+          dos = {
+            enquiry: enq,
+            other_active_enquiries: [],
+            visits: (vRes.items || []).filter((v: any) => v.enquiry_id === enq.enquiry_id),
+            followups: fRes.items || [],
+            matched_properties: mRes.matches || [],
+            timeline: tRes.events || [],
+          };
+        }
         const enq = dos.enquiry;
         const adapted: any = {
           customer: {
@@ -380,7 +402,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         setEditCustType((res.customer.customer_type as any) || 'tenant');
       }
     } catch (err: any) {
-      showToast('Load Error', err.message || 'Could not load enquiry detail', 'error');
+      const msg = err?.message || 'Could not load enquiry detail';
+      setLoadError(msg);
+      showToast('Load Error', msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -585,11 +609,42 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     }
   };
 
-  if (loading || !data) {
+  if (loading) {
     return (
       <View style={styles.loadingContainer}>
+        <TouchableOpacity onPress={onClose} style={{ position: 'absolute', top: 48, left: 16, padding: 8 }}>
+          <Ionicons name="arrow-back" size={24} color={themeTokens.colors.textPrimary} />
+        </TouchableOpacity>
         <ActivityIndicator size="large" color={themeTokens.colors.primaryDark} />
         <Text style={styles.loadingText}>Loading enquiry details...</Text>
+      </View>
+    );
+  }
+
+  if (!data) {
+    return (
+      <View style={[styles.loadingContainer, { padding: 24 }]}>
+        <TouchableOpacity onPress={onClose} style={{ position: 'absolute', top: 48, left: 16, padding: 8 }}>
+          <Ionicons name="arrow-back" size={24} color={themeTokens.colors.textPrimary} />
+        </TouchableOpacity>
+        <Ionicons name="alert-circle-outline" size={44} color="#DC2626" />
+        <Text style={[styles.loadingText, { color: '#0F172A', fontWeight: '700', marginTop: 12, textAlign: 'center' }]}>
+          {loadError || 'Could not load enquiry details.'}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+          <TouchableOpacity
+            onPress={() => fetchDossier(activeTargetId)}
+            style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Retry</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onClose}
+            style={{ backgroundColor: '#E2E8F0', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 }}
+          >
+            <Text style={{ color: '#0F172A', fontWeight: '700', fontSize: 13 }}>Go Back</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
