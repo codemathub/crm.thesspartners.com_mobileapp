@@ -448,6 +448,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       const finalLookingFor = selectedConfigurations.length > 0
         ? selectedConfigurations.join(', ')
         : lookingFor.trim();
+      if (!finalLookingFor) {
+        setSavingEnq(false);
+        showToast('Configuration Required', 'Please select at least one BHK / configuration or enter what the client is looking for.', 'error');
+        return;
+      }
       const finalFurnishing = selectedFurnishings.length > 0
         ? selectedFurnishings[0]
         : furnishing;
@@ -487,7 +492,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         } catch { }
       }
 
-      Alert.alert('Success', `Enquiry #${createdEnq.enquiry_id} registered successfully.`);
+      showToast('Success', `Enquiry #${createdEnq.enquiry_id} registered successfully.`, 'success');
       setAddModalVisible(false);
       setAssignExecId('');
       setCustName('');
@@ -495,6 +500,8 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       setCustAltPhone('');
       setCustWaPhone('');
       setLookingFor('');
+      setSelectedConfigurations([]);
+      setSelectedFurnishings([]);
       setPreferredSocietyId('OTHER');
       setPreferredSocietyName('Other');
       setPreferredLoc('');
