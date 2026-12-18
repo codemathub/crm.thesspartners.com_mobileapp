@@ -773,6 +773,36 @@ export const mobileApi = {
     return request<{ items: MobileEnquiry[]; total: number }>(`/enquiries${qs}`);
   },
   getEnquiry: (enquiryId: string) => request<MobileEnquiry>(`/enquiries/${encodeURIComponent(enquiryId)}`),
+  getEnquiryDossier: (enquiryId: string) =>
+    request<{
+      enquiry: MobileEnquiry & {
+        alternate_phone?: string;
+        whatsapp_phone?: string;
+        customer_type?: string;
+        lead_source?: string;
+        lead_source_other?: any;
+      };
+      other_active_enquiries: Array<{
+        enquiry_id: string;
+        customer_name: string;
+        looking_for: string;
+        transaction_type: string;
+        budget_min: number;
+        budget_max: number;
+        status: string;
+        claimed_by_name?: string;
+        can_open: boolean;
+      }>;
+      visits: any[];
+      meetings: any[];
+      followups: any[];
+      matched_properties: any[];
+      timeline: any[];
+    }>(`/enquiries/${encodeURIComponent(enquiryId)}/dossier`),
+  checkEnquiryPhone: (phone: string) =>
+    request<{ has_existing: boolean; active_count: number; total_count: number; matches: any[] }>(
+      `/enquiries/check-phone?phone=${encodeURIComponent(phone)}`
+    ),
   getEnquiryTimeline: (enquiryId: string) =>
     request<{ enquiry_id: string; events: Array<{ id: string; type: string; event_type: string; actor_name: string; actor_role: string; title: string; description: string; timestamp: string }> }>(`/enquiries/${enquiryId}/timeline`),
   createEnquiry: (data: any) => request<MobileEnquiry>('/enquiries', { method: 'POST', body: JSON.stringify(data) }),

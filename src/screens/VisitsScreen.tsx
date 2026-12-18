@@ -391,10 +391,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       const isProp = (f as any).entity_type === 'property' || (Boolean((f as any).property_id) && !f.enquiry_id);
       const res = isProp && (f as any).property_id
         ? await mobileApi.getFollowUps({ entity_type: 'property', property_id: (f as any).property_id, range: 'all' })
-        : f.customer_id
-        ? await mobileApi.getFollowUps({ customer_id: f.customer_id, range: 'all' })
         : f.enquiry_id
         ? await mobileApi.getFollowUps({ enquiry_id: f.enquiry_id, range: 'all' })
+        : f.customer_id
+        ? await mobileApi.getFollowUps({ customer_id: f.customer_id, range: 'all' })
         : { items: [f] };
       setFollowupHistory(res.items && res.items.length > 0 ? res.items : [f]);
     } catch {

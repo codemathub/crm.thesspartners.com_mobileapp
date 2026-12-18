@@ -47,7 +47,9 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   onScheduleVisit,
   userRole = 'executive',
 }) => {
+  const [activeTargetId, setActiveTargetId] = useState(customerId);
   const [loading, setLoading] = useState(true);
+  const [otherActiveEnquiries, setOtherActiveEnquiries] = useState<any[]>([]);
   const [data, setData] = useState<{
     customer: MobileCustomer;
     enquiries: MobileEnquiry[];
@@ -294,11 +296,58 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     }
   };
 
-  const fetchDossier = async () => {
+  useEffect(() => {
+    setActiveTargetId(customerId);
+  }, [customerId]);
+
+  const fetchDossier = async (targetOverride?: string) => {
+    const targetId = targetOverride || activeTargetId;
     try {
       setLoading(true);
-      const res = await mobileApi.getCustomer360(customerId);
+      if (String(targetId).toUpperCase().startsWith('ENQ')) {
+        const dos = await mobileApi.getEnquiryDossier(targetId);
+        const enq = dos.enquiry;
+        const adapted: any = {
+          customer: {
+            customer_id: enq.customer_id || enq.enquiry_id,
+            name: enq.customer_name,
+            primary_phone: enq.customer_phone,
+            alternate_phone: enq.alternate_phone,
+            whatsapp_phone: enq.whatsapp_phone,
+            customer_type: enq.customer_type,
+            priority: enq.priority,
+            lead_source: enq.lead_source,
+            lead_source_other: enq.lead_source_other,
+            notes: enq.notes,
+          },
+          enquiries: [enq],
+          visits: dos.visits || [],
+          followups: dos.followups || [],
+          matched_properties: dos.matched_properties || [],
+          stats: {
+            total_enquiries: 1,
+            active_enquiries: ['deal_closed', 'aborted', 'not_interested', 'fulfilled', 'closing'].includes(String(enq.status || '').toLowerCase()) ? 0 : 1,
+            total_visits: (dos.visits || []).length,
+            pending_visits: (dos.visits || []).filter((v: any) => !['completed', 'cancelled'].includes(v.status)).length,
+            total_followups: (dos.followups || []).length,
+            pending_followups: (dos.followups || []).filter((f: any) => f.status !== 'completed' && f.status !== 'cancelled').length,
+            matched_properties_count: (dos.matched_properties || []).length,
+          },
+        };
+        setData(adapted);
+        setOtherActiveEnquiries(dos.other_active_enquiries || []);
+        setBackendTimeline(dos.timeline || []);
+        setEditName(enq.customer_name || '');
+        setEditAltPhone(enq.alternate_phone || '');
+        setEditWaPhone(enq.whatsapp_phone || '');
+        setEditPriority((enq.priority as any) || 'urgent');
+        setEditCustType((enq.customer_type as any) || 'tenant');
+        return;
+      }
+
+      const res = await mobileApi.getCustomer360(targetId);
       setData(res);
+      setOtherActiveEnquiries([]);
       if (res.enquiries && res.enquiries.length > 0) {
         Promise.all(
           res.enquiries.map((eq: any) =>
@@ -331,14 +380,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         setEditCustType((res.customer.customer_type as any) || 'tenant');
       }
     } catch (err: any) {
-      showToast('Load Error', err.message || 'Could not load customer detail', 'error');
+      showToast('Load Error', err.message || 'Could not load enquiry detail', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDossier();
+    fetchDossier(activeTargetId);
     // Pre-load societies for society selector
     mobileApi.getSocieties().then((res) => {
       setSocietiesList(Array.isArray(res) ? res : ((res as any).items || []));
@@ -362,7 +411,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         )
       );
     }).catch(() => {});
-  }, [customerId]);
+  }, [activeTargetId]);
 
   const handleCall = () => {
     if (!data?.customer.primary_phone) {
@@ -509,13 +558,23 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     }
     setSavingProfile(true);
     try {
-      await mobileApi.updateCustomer(customerId, {
-        name: editName.trim(),
-        alternate_phone: editAltPhone.trim() || undefined,
-        whatsapp_phone: editWaPhone.trim() || undefined,
-        priority: editPriority,
-        customer_type: editCustType,
-      });
+      if (String(activeTargetId).toUpperCase().startsWith('ENQ')) {
+        await mobileApi.updateEnquiry(activeTargetId, {
+          customer_name: editName.trim(),
+          alternate_phone: editAltPhone.trim() || undefined,
+          whatsapp_phone: editWaPhone.trim() || undefined,
+          priority: editPriority,
+          customer_type: editCustType,
+        });
+      } else {
+        await mobileApi.updateCustomer(activeTargetId, {
+          name: editName.trim(),
+          alternate_phone: editAltPhone.trim() || undefined,
+          whatsapp_phone: editWaPhone.trim() || undefined,
+          priority: editPriority,
+          customer_type: editCustType,
+        });
+      }
       setEditProfileVisible(false);
       Alert.alert('Updated', 'Customer profile details updated.');
       fetchDossier();
@@ -945,6 +1004,53 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                   </View>
                 </TouchableOpacity>
               ))
+            )}
+
+            {otherActiveEnquiries.length > 0 && (
+              <View style={[styles.infoCard, { marginBottom: 12, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                <Text style={[styles.infoCardTitle, { color: '#1E40AF', marginBottom: 6 }]}>
+                  Other Active Requirements for This Client ({otherActiveEnquiries.length})
+                </Text>
+                <View style={{ gap: 6 }}>
+                  {otherActiveEnquiries.map((oe: any) => (
+                    <TouchableOpacity
+                      key={oe.enquiry_id}
+                      disabled={!oe.can_open}
+                      onPress={() => {
+                        if (oe.can_open) {
+                          setActiveTargetId(oe.enquiry_id);
+                          setActiveTab('requirements');
+                        }
+                      }}
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 8,
+                        padding: 10,
+                        borderWidth: 1,
+                        borderColor: '#DBEAFE',
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
+                          #{oe.enquiry_id} • {oe.looking_for} ({String(oe.transaction_type || 'rent').toUpperCase()})
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                          Budget: ₹{(oe.budget_min || 0).toLocaleString('en-IN')} - ₹{(oe.budget_max || 0).toLocaleString('en-IN')}
+                          {oe.claimed_by_name ? ` • ${oe.claimed_by_name}` : ' • Open Pool'}
+                        </Text>
+                      </View>
+                      {oe.can_open ? (
+                        <Ionicons name="chevron-forward" size={16} color="#2563EB" />
+                      ) : (
+                        <Ionicons name="lock-closed-outline" size={14} color="#94A3B8" />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
             )}
 
             {/* Customer Contact & Meta Details */}

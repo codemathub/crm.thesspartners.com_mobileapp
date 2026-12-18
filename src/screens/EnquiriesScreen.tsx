@@ -283,16 +283,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   };
 
   const handleSelectEnquiryItem = async (enq: MobileEnquiry) => {
-    setSelectedEnquiry(enq);
-    setLoadingTimeline(true);
-    try {
-      const res = await mobileApi.getEnquiryTimeline(enq.enquiry_id);
-      setEnquiryTimeline(res.events || []);
-    } catch {
-      setEnquiryTimeline([]);
-    } finally {
-      setLoadingTimeline(false);
-    }
+    setCustomer360Id(enq.enquiry_id);
   };
 
   const handleAddTimelineNote = async () => {
@@ -400,9 +391,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const handlePhoneBlur = async () => {
     if (!custPhone.trim() || custPhone.trim().length < 8) return;
     try {
-      const res = await mobileApi.checkDuplicatePhone(custPhone.trim());
-      if (res.has_duplicate) {
-        setDuplicateWarning(res.matches[0]);
+      const res = await mobileApi.checkEnquiryPhone(custPhone.trim());
+      if (res.has_existing && res.matches.length > 0) {
+        setDuplicateWarning({ ...res.matches[0], active_count: res.active_count, total_count: res.total_count });
       } else {
         setDuplicateWarning(null);
       }
@@ -434,37 +425,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       }
     }
 
-    if (duplicateWarning && !sharedReason.trim() && forceSeparateProfile) {
-      Alert.alert('Policy Requirement', 'Duplicate phone number detected. Shared phone reason is required.');
-      return;
-    }
-
     setSavingEnq(true);
     try {
-      let targetCustomerId: string;
-
       const finalLeadSource = leadSource === 'Referral' && referralSource.trim()
         ? `Referral (${referralSource.trim()})`
         : leadSource;
-
-      // If linking to existing customer from duplicate match
-      if (duplicateWarning && !forceSeparateProfile) {
-        targetCustomerId = duplicateWarning.customer_id;
-      } else {
-        const custPayload: any = {
-          name: cleanCustName,
-          primary_phone: cleanCustPhone,
-          alternate_phone: custAltPhone.trim() || undefined,
-          whatsapp_phone: custWaPhone.trim() || undefined,
-          customer_type: customerType,
-          priority: custPriority,
-          lead_source: finalLeadSource,
-          notes: enqNotes.trim() || undefined,
-          shared_phone_reason: forceSeparateProfile && duplicateWarning ? sharedReason.trim() : undefined,
-        };
-        const custRes = await mobileApi.createCustomer(custPayload);
-        targetCustomerId = custRes.customer_id;
-      }
 
       let finalEnqNotes = enqNotes.trim();
       if (expectedMoveInDate) {
@@ -487,9 +452,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         ? selectedFurnishings[0]
         : furnishing;
 
-      // Create linked enquiry with full parameters
+      // Create standalone enquiry with direct contact & requirement fields
       const createdEnq = await mobileApi.createEnquiry({
-        customer_id: targetCustomerId,
+        customer_name: cleanCustName,
+        customer_phone: cleanCustPhone,
+        alternate_phone: custAltPhone.trim() || undefined,
+        whatsapp_phone: custWaPhone.trim() || undefined,
+        customer_type: customerType === 'buyer' ? 'buyer' : 'tenant',
         transaction_type: transactionType,
         looking_for: finalLookingFor,
         configurations: selectedConfigurations.length > 0 ? selectedConfigurations : (lookingFor.trim() ? [lookingFor.trim()] : []),
@@ -518,7 +487,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         } catch { }
       }
 
-      Alert.alert('Success', 'Customer profile and enquiry registered successfully.');
+      Alert.alert('Success', `Enquiry #${createdEnq.enquiry_id} registered successfully.`);
       setAddModalVisible(false);
       setAssignExecId('');
       setCustName('');
@@ -557,70 +526,82 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const CLOSED_STATUSES = ['closing', 'closing_initiated', 'deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled', 'archived', 'lost'];
   const isClosedStatus = (st?: string) => CLOSED_STATUSES.includes(String(st || '').toLowerCase());
 
+  const activePhoneCounts = enquiries.reduce((acc: Record<string, number>, e: any) => {
+    if (!isClosedStatus(e.status)) {
+      const p = String(e.customer_phone_normalized || e.customer_phone || '').replace(/\D/g, '').slice(-10);
+      if (p) acc[p] = (acc[p] || 0) + 1;
+    }
+    return acc;
+  }, {});
+
   const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && !isClosedStatus(e.status)).length;
-  const activeCustomerCount = customers.filter((c) =>
-    enquiries.some((e: any) => e.customer_id === c.customer_id && !isClosedStatus(e.status))
-  ).length;
+  const activeCustomerCount = enquiries.filter((e: any) => !isClosedStatus(e.status)).length;
 
-  const groupedCustomers = customers
-    .map((c) => {
-      const custAllEnquiries = enquiries.filter((e: any) => e.customer_id === c.customer_id);
-      const custEnquiries = custAllEnquiries.filter((e: any) => {
-        const closed = isClosedStatus(e.status);
-        if (activeChip === 'History') {
-          if (!closed) return false;
-        } else {
-          // Active & all queue tabs exclude closed/aborted/fulfilled/not_interested enquiries
-          if (closed) return false;
-          if (activeChip === 'Unclaimed' && (e.claimed_by || e.assigned_to)) return false;
-          if (activeChip === 'New' && e.status !== 'new') return false;
-          if (activeChip === 'Follow-up' && !(e.status === 'follow_up' || e.status === 'contacted')) return false;
-          if (activeChip === 'Visit Scheduled' && e.status !== 'visit_scheduled') return false;
-          if (activeChip === 'Hot' && !(e.priority === 'immediate' || e.priority === 'hot')) return false;
-        }
+  const groupedCustomers = enquiries
+    .filter((e: any) => {
+      const closed = isClosedStatus(e.status);
+      if (activeChip === 'History') {
+        if (!closed) return false;
+      } else {
+        if (closed) return false;
+        if (activeChip === 'Unclaimed' && (e.claimed_by || e.assigned_to)) return false;
+        if (activeChip === 'New' && e.status !== 'new') return false;
+        if (activeChip === 'Follow-up' && !(e.status === 'follow_up' || e.status === 'contacted')) return false;
+        if (activeChip === 'Visit Scheduled' && e.status !== 'visit_scheduled') return false;
+        if (activeChip === 'Hot' && !(e.priority === 'immediate' || e.priority === 'hot')) return false;
+      }
 
-        if (filterBhkList.length > 0) {
-          const lf = (e.looking_for || '').toLowerCase();
-          const cfgs: string[] = Array.isArray(e.configurations) ? e.configurations.map((x: string) => x.toLowerCase()) : [];
-          const matchBhk = filterBhkList.some((b) => lf.includes(b.toLowerCase()) || cfgs.some((cf) => cf.includes(b.toLowerCase())));
-          if (!matchBhk) return false;
-        }
-        if (filterPriceRanges.length > 0) {
-          const bMin = Number(e.budget_min || 0);
-          const bMax = Number(e.budget_max || bMin || 0);
-          const matchPrice = filterPriceRanges.some((pr) => {
-            if (pr === 'under_25k') return bMin < 25000;
-            if (pr === '25k_50k') return bMax >= 25000 && bMin <= 50000;
-            if (pr === '50k_1l') return bMax > 50000 && bMin <= 100000;
-            if (pr === 'above_1l') return bMax > 100000;
-            return true;
-          });
-          if (!matchPrice) return false;
-        }
-        if (filterTransactions.length > 0) {
-          const tt = (e.transaction_type || 'rent').toLowerCase();
-          if (!filterTransactions.includes(tt)) return false;
-        }
-        if (filterFurnishings.length > 0) {
-          const furn = (e.furnishing || '').toLowerCase();
-          const furnPrefs: string[] = Array.isArray(e.furnishing_preferences) ? e.furnishing_preferences.map((x: string) => x.toLowerCase()) : [];
-          const matchFurn = filterFurnishings.some((f) => furn === f.toLowerCase() || furnPrefs.includes(f.toLowerCase()));
-          if (!matchFurn) return false;
-        }
-        if (filterPriorities.length > 0) {
-          const pr = (e.priority || c.priority || 'flexible').toLowerCase();
-          const normPr = (pr === 'hot' || pr === 'immediate') ? 'immediate' : (pr === 'warm' || pr === 'urgent') ? 'urgent' : 'flexible';
-          if (!filterPriorities.includes(normPr)) return false;
-        }
-        return true;
-      });
-      return {
-        ...c,
-        enquiriesList: custEnquiries,
-        _totalEnquiriesCount: custAllEnquiries.length,
-      };
+      if (filterBhkList.length > 0) {
+        const lf = (e.looking_for || '').toLowerCase();
+        const cfgs: string[] = Array.isArray(e.configurations) ? e.configurations.map((x: string) => x.toLowerCase()) : [];
+        const matchBhk = filterBhkList.some((b) => lf.includes(b.toLowerCase()) || cfgs.some((cf) => cf.includes(b.toLowerCase())));
+        if (!matchBhk) return false;
+      }
+      if (filterPriceRanges.length > 0) {
+        const bMin = Number(e.budget_min || 0);
+        const bMax = Number(e.budget_max || bMin || 0);
+        const matchPrice = filterPriceRanges.some((pr) => {
+          if (pr === 'under_25k') return bMin < 25000;
+          if (pr === '25k_50k') return bMax >= 25000 && bMin <= 50000;
+          if (pr === '50k_1l') return bMax > 50000 && bMin <= 100000;
+          if (pr === 'above_1l') return bMax > 100000;
+          return true;
+        });
+        if (!matchPrice) return false;
+      }
+      if (filterTransactions.length > 0) {
+        const tt = (e.transaction_type || 'rent').toLowerCase();
+        if (!filterTransactions.includes(tt)) return false;
+      }
+      if (filterFurnishings.length > 0) {
+        const furn = (e.furnishing || '').toLowerCase();
+        const furnPrefs: string[] = Array.isArray(e.furnishing_preferences) ? e.furnishing_preferences.map((x: string) => x.toLowerCase()) : [];
+        const matchFurn = filterFurnishings.some((f) => furn === f.toLowerCase() || furnPrefs.includes(f.toLowerCase()));
+        if (!matchFurn) return false;
+      }
+      if (filterPriorities.length > 0) {
+        const pr = (e.priority || 'flexible').toLowerCase();
+        const normPr = (pr === 'hot' || pr === 'immediate') ? 'immediate' : (pr === 'warm' || pr === 'urgent') ? 'urgent' : 'flexible';
+        if (!filterPriorities.includes(normPr)) return false;
+      }
+      return true;
     })
-    .filter((c) => c.enquiriesList.length > 0);
+    .map((e: any) => {
+      const pKey = String(e.customer_phone_normalized || e.customer_phone || '').replace(/\D/g, '').slice(-10);
+      const otherActiveCount = pKey ? Math.max(0, (activePhoneCounts[pKey] || 0) - (isClosedStatus(e.status) ? 0 : 1)) : 0;
+      return {
+        id: e.id || e.enquiry_id,
+        customer_id: e.enquiry_id,
+        name: e.customer_name || 'Unknown',
+        primary_phone: e.customer_phone || '',
+        customer_type: e.customer_type || 'tenant',
+        priority: e.priority || 'urgent',
+        created_at: e.created_at,
+        enquiriesList: [e],
+        _otherActiveCount: otherActiveCount,
+        _totalEnquiriesCount: 1,
+      };
+    });
 
   if (sortBy === 'name_asc') {
     groupedCustomers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -826,9 +807,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             />
           ) : (
             groupedCustomers.map((cust) => {
-              const initials = cust.name
+              const initials = String(cust.name || 'U')
                 .split(' ')
-                .map((n) => n[0])
+                .map((n: string) => n[0])
                 .slice(0, 2)
                 .join('')
                 .toUpperCase();
@@ -877,6 +858,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       <Text style={styles.customerName}>{cust.name}</Text>
                       <Text style={styles.custMetaText}>
                         {cust.customer_type ? (cust.customer_type.charAt(0).toUpperCase() + cust.customer_type.slice(1).toLowerCase()) : 'Tenant'} • {cust.primary_phone}
+                        {(cust as any)._otherActiveCount > 0 ? ` • +${(cust as any)._otherActiveCount} active req` : ''}
                       </Text>
                     </View>
                     <TouchableOpacity
@@ -996,46 +978,16 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               onBack={() => setAddModalVisible(false)}
             />
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                  {/* Stitch Image 6 Duplicate Warning Banner */}
+                  {/* Non-blocking Repeat Client Banner */}
                   {duplicateWarning && (
-                    <View style={styles.duplicateBanner}>
+                    <View style={[styles.duplicateBanner, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                        <Ionicons name="copy-outline" size={16} color="#9B1C1C" />
-                        <Text style={styles.duplicateTitle}>Possible Duplicate Enquiry Found</Text>
+                        <Ionicons name="information-circle-outline" size={16} color="#1D4ED8" />
+                        <Text style={[styles.duplicateTitle, { color: '#1E40AF' }]}>Repeat Client Phone Detected</Text>
                       </View>
-                      <Text style={styles.duplicateDesc}>
-                        Matched phone ({custPhone}) already exists for customer #{duplicateWarning.customer_id} ({duplicateWarning.name}).
+                      <Text style={[styles.duplicateDesc, { color: '#1E3A8A' }]}>
+                        {custPhone} has {duplicateWarning.active_count ?? 1} active enquiry ({duplicateWarning.enquiry_id}: {duplicateWarning.looking_for || 'Requirement'}). Creating this will register a separate standalone enquiry.
                       </Text>
-
-                      <View style={{ gap: 6, marginTop: 8 }}>
-                        <TouchableOpacity
-                          style={[styles.duplicateActionBtn, !forceSeparateProfile && styles.duplicateActionBtnActive]}
-                          onPress={() => setForceSeparateProfile(false)}
-                        >
-                          <Text style={[styles.duplicateActionText, !forceSeparateProfile && styles.duplicateActionTextActive]}>
-                            Add Enquiry to Existing Customer ({duplicateWarning.customer_id})
-                          </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={[styles.duplicateActionBtn, forceSeparateProfile && styles.duplicateActionBtnActive]}
-                          onPress={() => setForceSeparateProfile(true)}
-                        >
-                          <Text style={[styles.duplicateActionText, forceSeparateProfile && styles.duplicateActionTextActive]}>
-                            Create New Customer Profile (Reason Required)
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {forceSeparateProfile && (
-                        <TextInput
-                          style={[styles.formInput, { marginTop: 8, borderColor: '#F87171' }]}
-                          placeholder="Mandatory reason for separate profile (e.g. Spouse/Business Partner)"
-                          value={sharedReason}
-                          onChangeText={setSharedReason}
-                          placeholderTextColor="#9CA3AF"
-                        />
-                      )}
                     </View>
                   )}
 
