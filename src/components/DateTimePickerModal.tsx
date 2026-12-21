@@ -80,9 +80,24 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
     selectedDate.getHours() % 12 || 12
   );
   const [selectedMinute, setSelectedMinute] = useState<number>(
-    Math.round(selectedDate.getMinutes() / 15) * 15 % 60
+    selectedDate.getMinutes()
   );
   const [isPM, setIsPM] = useState<boolean>(selectedDate.getHours() >= 12);
+  // Editable string drafts so users can freely clear & type hours (incl. 24h like 16) and exact minutes (e.g. 51, 52)
+  const [hourText, setHourText] = useState<string>(
+    String(selectedDate.getHours() % 12 || 12)
+  );
+  const [minuteText, setMinuteText] = useState<string>(
+    selectedDate.getMinutes().toString().padStart(2, '0')
+  );
+
+  const syncTimeDrafts = (h12: number, min: number, pm: boolean) => {
+    setSelectedHour(h12);
+    setSelectedMinute(min);
+    setIsPM(pm);
+    setHourText(String(h12));
+    setMinuteText(min.toString().padStart(2, '0'));
+  };
 
   useEffect(() => {
     if (visible) {
@@ -90,9 +105,10 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
       setSelectedDate(d);
       setViewYear(d.getFullYear());
       setViewMonth(d.getMonth());
-      setSelectedHour(d.getHours() % 12 || 12);
-      setSelectedMinute(Math.round(d.getMinutes() / 15) * 15 % 60);
-      setIsPM(d.getHours() >= 12);
+      const h12 = d.getHours() % 12 || 12;
+      const min = d.getMinutes();
+      const pm = d.getHours() >= 12;
+      syncTimeDrafts(h12, min, pm);
       setActiveTab(mode === 'time' ? 'time' : 'date');
     }
   }, [visible, value]);
@@ -137,26 +153,45 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
     setSelectedDate(d);
     setViewYear(d.getFullYear());
     setViewMonth(d.getMonth());
-    setSelectedHour(presetHour % 12 || 12);
-    setSelectedMinute(presetMinute);
-    setIsPM(presetHour >= 12);
+    syncTimeDrafts(presetHour % 12 || 12, presetMinute, presetHour >= 12);
   };
 
   const handleSelectTimeSlot = (slot: { hour: number; minute: number }) => {
-    setSelectedHour(slot.hour % 12 || 12);
-    setSelectedMinute(slot.minute);
-    setIsPM(slot.hour >= 12);
+    syncTimeDrafts(slot.hour % 12 || 12, slot.minute, slot.hour >= 12);
 
     const newD = new Date(selectedDate);
     newD.setHours(slot.hour, slot.minute, 0, 0);
     setSelectedDate(newD);
   };
 
+  const resolveTypedTime = () => {
+    const rawH = parseInt(hourText, 10);
+    const rawM = parseInt(minuteText, 10);
+    let h12 = selectedHour;
+    let pm = isPM;
+    if (!isNaN(rawH)) {
+      if (rawH === 0) {
+        h12 = 12;
+        pm = false;
+      } else if (rawH >= 13 && rawH <= 23) {
+        h12 = rawH - 12;
+        pm = true;
+      } else if (rawH === 12) {
+        h12 = 12;
+      } else if (rawH >= 1 && rawH <= 11) {
+        h12 = rawH;
+      }
+    }
+    const min = !isNaN(rawM) ? Math.min(59, Math.max(0, rawM)) : selectedMinute;
+    return { h12, min, pm };
+  };
+
   const handleConfirm = () => {
+    const { h12, min, pm } = resolveTypedTime();
     const finalDate = new Date(selectedDate);
-    let h = selectedHour % 12;
-    if (isPM) h += 12;
-    finalDate.setHours(h, selectedMinute, 0, 0);
+    let h = h12 % 12;
+    if (pm) h += 12;
+    finalDate.setHours(h, min, 0, 0);
     onConfirm(finalDate, finalDate.toISOString());
     onClose();
   };
@@ -398,25 +433,45 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                     <View style={styles.stepperRow}>
                       <TouchableOpacity
                         style={styles.stepperBtn}
-                        onPress={() => setSelectedHour((prev) => (prev <= 1 ? 12 : prev - 1))}
+                        onPress={() => {
+                          const next = selectedHour <= 1 ? 12 : selectedHour - 1;
+                          syncTimeDrafts(next, selectedMinute, isPM);
+                        }}
                       >
                         <Ionicons name="chevron-down" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
                       <TextInput
-                        style={[styles.stepperVal, { minWidth: 36, textAlign: 'center', paddingVertical: 2, borderBottomWidth: 1, borderBottomColor: '#CBD5E1' }]}
+                        style={[styles.stepperVal, { minWidth: 38, textAlign: 'center', paddingVertical: 2, borderBottomWidth: 1, borderBottomColor: '#CBD5E1' }]}
                         keyboardType="number-pad"
                         maxLength={2}
-                        value={String(selectedHour)}
+                        selectTextOnFocus
+                        value={hourText}
                         onChangeText={(txt) => {
                           const clean = txt.replace(/[^0-9]/g, '');
+                          setHourText(clean);
                           if (!clean) return;
                           const num = parseInt(clean, 10);
-                          if (num >= 1 && num <= 12) setSelectedHour(num);
+                          if (num === 0) {
+                            setSelectedHour(12);
+                            setIsPM(false);
+                          } else if (num >= 13 && num <= 23) {
+                            setSelectedHour(num - 12);
+                            setIsPM(true);
+                          } else if (num >= 1 && num <= 12) {
+                            setSelectedHour(num);
+                          }
+                        }}
+                        onBlur={() => {
+                          const { h12, min, pm } = resolveTypedTime();
+                          syncTimeDrafts(h12, min, pm);
                         }}
                       />
                       <TouchableOpacity
                         style={styles.stepperBtn}
-                        onPress={() => setSelectedHour((prev) => (prev >= 12 ? 1 : prev + 1))}
+                        onPress={() => {
+                          const next = selectedHour >= 12 ? 1 : selectedHour + 1;
+                          syncTimeDrafts(next, selectedMinute, isPM);
+                        }}
                       >
                         <Ionicons name="chevron-up" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
@@ -431,28 +486,39 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
                     <View style={styles.stepperRow}>
                       <TouchableOpacity
                         style={styles.stepperBtn}
-                        onPress={() => setSelectedMinute((prev) => (prev <= 0 ? 45 : prev - 15))}
+                        onPress={() => {
+                          const next = selectedMinute <= 0 ? 59 : selectedMinute - 1;
+                          syncTimeDrafts(selectedHour, next, isPM);
+                        }}
                       >
                         <Ionicons name="chevron-down" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
                       <TextInput
-                        style={[styles.stepperVal, { minWidth: 36, textAlign: 'center', paddingVertical: 2, borderBottomWidth: 1, borderBottomColor: '#CBD5E1' }]}
+                        style={[styles.stepperVal, { minWidth: 38, textAlign: 'center', paddingVertical: 2, borderBottomWidth: 1, borderBottomColor: '#CBD5E1' }]}
                         keyboardType="number-pad"
                         maxLength={2}
-                        value={selectedMinute.toString().padStart(2, '0')}
+                        selectTextOnFocus
+                        value={minuteText}
                         onChangeText={(txt) => {
                           const clean = txt.replace(/[^0-9]/g, '');
-                          if (!clean) {
-                            setSelectedMinute(0);
-                            return;
-                          }
+                          setMinuteText(clean);
+                          if (!clean) return;
                           const num = parseInt(clean, 10);
-                          if (num >= 0 && num <= 59) setSelectedMinute(num);
+                          if (num >= 0 && num <= 59) {
+                            setSelectedMinute(num);
+                          }
+                        }}
+                        onBlur={() => {
+                          const { h12, min, pm } = resolveTypedTime();
+                          syncTimeDrafts(h12, min, pm);
                         }}
                       />
                       <TouchableOpacity
                         style={styles.stepperBtn}
-                        onPress={() => setSelectedMinute((prev) => (prev >= 45 ? 0 : prev + 15))}
+                        onPress={() => {
+                          const next = selectedMinute >= 59 ? 0 : selectedMinute + 1;
+                          syncTimeDrafts(selectedHour, next, isPM);
+                        }}
                       >
                         <Ionicons name="chevron-up" size={16} color="#1D4ED8" />
                       </TouchableOpacity>
