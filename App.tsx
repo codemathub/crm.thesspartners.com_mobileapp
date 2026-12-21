@@ -529,16 +529,16 @@ export default function App() {
             : role === 'executive'
             ? [
                 { tab: 'Home' },
-                { tab: 'Inventory' },
                 { tab: 'Enquiries' },
+                { tab: 'Inventory' },
                 { tab: 'Schedule' },
                 { tab: 'Meetings' },
                 { tab: 'More' },
               ]
             : [
                 { tab: 'Home' },
-                { tab: 'Inventory' },
                 { tab: 'Enquiries' },
+                { tab: 'Inventory' },
                 { tab: 'Schedule' },
                 { tab: 'More' },
               ];
@@ -826,21 +826,21 @@ export default function App() {
 
         {currentUser?.role !== 'field_executive' && (
           <FloatingNavTab
-            label="Properties"
-            active={activeTab === 'Inventory'}
-            icon="business-outline"
-            activeIcon="business"
-            onPress={() => setActiveTab('Inventory')}
-          />
-        )}
-
-        {currentUser?.role !== 'field_executive' && (
-          <FloatingNavTab
             label="Enquiries"
             active={activeTab === 'Enquiries'}
             icon="people-outline"
             activeIcon="people"
             onPress={() => setActiveTab('Enquiries')}
+          />
+        )}
+
+        {currentUser?.role !== 'field_executive' && (
+          <FloatingNavTab
+            label="Properties"
+            active={activeTab === 'Inventory'}
+            icon="business-outline"
+            activeIcon="business"
+            onPress={() => setActiveTab('Inventory')}
           />
         )}
 

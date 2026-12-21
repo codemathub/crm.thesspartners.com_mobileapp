@@ -442,6 +442,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
         </TouchableOpacity>
 
+        {/* External Follow-ups temporarily commented out — use Follow-up Notes inside Enquiries
         {userRole !== 'field_executive' && (
           <TouchableOpacity
             style={{ flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 }}
@@ -458,6 +459,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
           </TouchableOpacity>
         )}
+        */}
       </View>
 
       {/* ADMIN Section - Strictly for Admins */}
@@ -992,9 +994,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       <Modal visible={activeModal === 'ACTIVITY_LOG'} animationType="slide" onRequestClose={() => setActiveModal(null)}>
         <ActivityLogScreen onClose={() => setActiveModal(null)} />
       </Modal>
+      {/* External Follow-ups modal temporarily commented out
       <Modal visible={activeModal === 'FOLLOWUPS'} animationType="slide" onRequestClose={() => setActiveModal(null)}>
         <FollowUpsScreen userRole={userRole} onClose={() => setActiveModal(null)} />
       </Modal>
+      */}
       <Modal
         visible={activeModal === 'VISIT_HISTORY'}
         animationType="slide"

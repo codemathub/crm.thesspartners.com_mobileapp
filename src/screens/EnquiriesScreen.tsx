@@ -76,7 +76,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeChip, setActiveChip] = useState<'All' | 'Unclaimed' | 'New' | 'Follow-up' | 'Visit Scheduled' | 'Hot' | 'History'>('All');
+  const [activeChip, setActiveChip] = useState<'All' | 'Unclaimed' | 'Closed' | 'Aborted'>('All');
 
   // Live Autocomplete Suggestions
   const [liveSuggestions, setLiveSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -266,7 +266,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     try {
       const q = queryText !== undefined ? queryText : searchQuery;
       const [enqRes, custRes, socRes, locRes] = await Promise.all([
-        mobileApi.getEnquiries(q.trim() || undefined, undefined, activeChip === 'History' ? false : true),
+        mobileApi.getEnquiries(q.trim() || undefined, undefined, false),
         mobileApi.getCustomers(q.trim() || undefined),
         mobileApi.getSocieties(),
         mobileApi.getMasterData('location').catch(() => []),
@@ -532,7 +532,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     filterFurnishings.length +
     filterPriorities.length;
 
-  const CLOSED_STATUSES = ['closing', 'closing_initiated', 'deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled', 'archived', 'lost'];
+  const DEAL_CLOSED_STATUSES = ['closing', 'closing_initiated', 'deal_closed', 'fulfilled'];
+  const DEAL_ABORTED_STATUSES = ['aborted', 'not_interested', 'cancelled', 'archived', 'lost'];
+  const CLOSED_STATUSES = [...DEAL_CLOSED_STATUSES, ...DEAL_ABORTED_STATUSES];
+  const isDealClosedStatus = (st?: string) => DEAL_CLOSED_STATUSES.includes(String(st || '').toLowerCase());
+  const isDealAbortedStatus = (st?: string) => DEAL_ABORTED_STATUSES.includes(String(st || '').toLowerCase());
   const isClosedStatus = (st?: string) => CLOSED_STATUSES.includes(String(st || '').toLowerCase());
 
   const activePhoneCounts = enquiries.reduce((acc: Record<string, number>, e: any) => {
@@ -545,19 +549,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
   const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && !isClosedStatus(e.status)).length;
   const activeCustomerCount = enquiries.filter((e: any) => !isClosedStatus(e.status)).length;
+  const dealClosedCount = enquiries.filter((e: any) => isDealClosedStatus(e.status)).length;
+  const dealAbortedCount = enquiries.filter((e: any) => isDealAbortedStatus(e.status)).length;
 
   const groupedCustomers = enquiries
     .filter((e: any) => {
-      const closed = isClosedStatus(e.status);
-      if (activeChip === 'History') {
-        if (!closed) return false;
+      if (activeChip === 'Closed') {
+        if (!isDealClosedStatus(e.status)) return false;
+      } else if (activeChip === 'Aborted') {
+        if (!isDealAbortedStatus(e.status)) return false;
+      } else if (activeChip === 'Unclaimed') {
+        if (isClosedStatus(e.status) || e.claimed_by || e.assigned_to) return false;
       } else {
-        if (closed) return false;
-        if (activeChip === 'Unclaimed' && (e.claimed_by || e.assigned_to)) return false;
-        if (activeChip === 'New' && e.status !== 'new') return false;
-        if (activeChip === 'Follow-up' && !(e.status === 'follow_up' || e.status === 'contacted')) return false;
-        if (activeChip === 'Visit Scheduled' && e.status !== 'visit_scheduled') return false;
-        if (activeChip === 'Hot' && !(e.priority === 'immediate' || e.priority === 'hot')) return false;
+        // 'All' (Active)
+        if (isClosedStatus(e.status)) return false;
       }
 
       if (filterBhkList.length > 0) {
@@ -770,14 +775,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         </View>
       )}
 
-      {/* Compact Filter Tabs */}
+      {/* 4 Core Tabs: Active, Assign Pool, Deal Closed, Deal Abort */}
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
             { id: 'All', label: `Active (${activeCustomerCount})` },
-            { id: 'Unclaimed', label: `Available Enquiries (${unclaimedCount})` },
-            { id: 'New', label: 'New' },
-            { id: 'History', label: 'History' },
+            { id: 'Unclaimed', label: `Assign Pool (${unclaimedCount})` },
+            { id: 'Closed', label: `Deal Closed (${dealClosedCount})` },
+            { id: 'Aborted', label: `Deal Abort (${dealAbortedCount})` },
           ].map((chip) => (
             <TouchableOpacity
               key={chip.id}
@@ -800,7 +805,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={themeTokens.colors.primaryDark} />
-          <Text style={styles.loadingText}>Loading customer pipelines...</Text>
+          <Text style={styles.loadingText}>Loading enquiries...</Text>
         </View>
       ) : (
         <ScrollView
@@ -810,8 +815,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
           <FadeSlideIn distance={8} duration={220}>
           {groupedCustomers.length === 0 ? (
             <EmptyState
-              title="No customer pipelines"
-              description="Register client requirements using the + Add Enquiry button."
+              title={
+                activeChip === 'Closed'
+                  ? 'No closed deals yet'
+                  : activeChip === 'Aborted'
+                  ? 'No aborted deals'
+                  : activeChip === 'Unclaimed'
+                  ? 'No enquiries in assign pool'
+                  : 'No active enquiries'
+              }
+              description={
+                activeChip === 'All'
+                  ? 'Register client requirements using the Add New Enquiry button.'
+                  : 'Records in this stage will appear here automatically.'
+              }
               iconName="people-outline"
             />
           ) : (
@@ -881,7 +898,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                         <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: statusBg }}>
                           <Text style={{ fontSize: 10, fontWeight: '700', color: statusColor }}>{statusLabel}</Text>
                         </View>
-                        {activeChip !== 'History' && (
+                        {activeChip !== 'Closed' && activeChip !== 'Aborted' && (
                           <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: isImm ? '#FEE2E2' : isUrg ? '#FEF3C7' : '#F1F5F9' }}>
                             <Text style={{ fontSize: 10, fontWeight: '700', color: isImm ? '#B91C1C' : isUrg ? '#B45309' : '#475569' }}>
                               {isImm ? 'Immediate' : isUrg ? 'Urgent' : 'Flexible'}

@@ -51,6 +51,28 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [otherActiveEnquiries, setOtherActiveEnquiries] = useState<any[]>([]);
+  const [meetings, setMeetings] = useState<any[]>([]);
+  // Inline Visit Complete / Reschedule states
+  const [reschedVisitItem, setReschedVisitItem] = useState<any | null>(null);
+  const [reschedVisitDate, setReschedVisitDate] = useState('');
+  const [reschedVisitReason, setReschedVisitReason] = useState('');
+  const [completeVisitItem, setCompleteVisitItem] = useState<any | null>(null);
+  const [completeVisitOutcome, setCompleteVisitOutcome] = useState('Interested - Schedule Meeting');
+  const [completeVisitRemarks, setCompleteVisitRemarks] = useState('');
+  const [savingVisitAction, setSavingVisitAction] = useState(false);
+  // Inline Meeting action states
+  const [inlineMeetingFollowup, setInlineMeetingFollowup] = useState<any | null>(null);
+  const [inlineMeetingFollowupNotes, setInlineMeetingFollowupNotes] = useState('');
+  const [inlineMeetingResched, setInlineMeetingResched] = useState<any | null>(null);
+  const [inlineMeetingReschedDate, setInlineMeetingReschedDate] = useState('');
+  const [inlineMeetingReschedReason, setInlineMeetingReschedReason] = useState('');
+  const [inlineMeetingFail, setInlineMeetingFail] = useState<any | null>(null);
+  const [inlineMeetingFailReason, setInlineMeetingFailReason] = useState('');
+  const [inlineMeetingDeal, setInlineMeetingDeal] = useState<any | null>(null);
+  const [inlineTokenAmount, setInlineTokenAmount] = useState('');
+  const [inlineFinalPrice, setInlineFinalPrice] = useState('');
+  const [inlineDealNotes, setInlineDealNotes] = useState('');
+  const [savingMeetingAction, setSavingMeetingAction] = useState(false);
   const [data, setData] = useState<{
     customer: MobileCustomer;
     enquiries: MobileEnquiry[];
@@ -362,6 +384,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
         };
         setData(adapted);
         setOtherActiveEnquiries(dos.other_active_enquiries || []);
+        setMeetings(dos.meetings || []);
         setHasWonMeetingOrDeal(
           (dos.meetings || []).some((m: any) => m.status === 'deal_closed') ||
           ['closing', 'closing_initiated', 'deal_closed', 'fulfilled', 'aborted'].includes(String(enq.status || '').toLowerCase())
@@ -469,21 +492,33 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
 
   const handleSaveFollowupNote = async () => {
     if (!newNote.trim()) {
-      showToast('Note Required', 'Please enter follow-up remarks or agenda.', 'error');
+      showToast('Note Required', 'Please enter follow-up notes.', 'error');
       return;
     }
     setSavingNote(true);
     try {
-      await mobileApi.addCustomerFollowup(customerId, {
-        notes: newNote.trim(),
-        scheduled_at: nextFollowupDate || undefined,
-      });
+      const targetEnqId = String(activeTargetId).toUpperCase().startsWith('ENQ')
+        ? activeTargetId
+        : (data?.enquiries?.[0]?.enquiry_id || '');
+      if (targetEnqId) {
+        await mobileApi.createFollowUp({
+          entity_type: 'enquiry',
+          enquiry_id: targetEnqId,
+          notes: newNote.trim(),
+          scheduled_at: nextFollowupDate || new Date().toISOString(),
+        });
+      } else {
+        await mobileApi.addCustomerFollowup(customerId, {
+          notes: newNote.trim(),
+          scheduled_at: nextFollowupDate || undefined,
+        });
+      }
       setNewNote('');
       setNextFollowupDate('');
-      showToast('Success', nextFollowupDate ? 'Follow-up note and appointment scheduled.' : 'Follow-up note recorded.', 'success');
+      showToast('Saved', 'Follow-up note added.', 'success');
       fetchDossier();
     } catch (err: any) {
-      showToast('Error', err.message || 'Failed to save note', 'error');
+      showToast('Error', err.message || 'Could not save follow-up note.', 'error');
     } finally {
       setSavingNote(false);
     }
@@ -1376,16 +1411,47 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       </View>
                     ) : null}
 
-                    {/* Actions */}
+                    {/* Inline State-Driven Visit Actions (Reschedule / Complete / Schedule Meeting) */}
                     {(() => {
                       const linkedEnq = enquiries.find((e) => e.enquiry_id === v.enquiry_id);
+                      const isActiveVisit = ['scheduled', 'confirmed', 'rescheduled', 'claimed'].includes(String(v.status || '').toLowerCase());
                       const isClosedOrLocked =
                         !linkedEnq ||
+                        hasWonMeetingOrDeal ||
                         ['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(
                           String(linkedEnq.status || '').toLowerCase()
                         ) ||
                         Boolean((linkedEnq as any).has_active_meeting);
                       if (isClosedOrLocked) return null;
+
+                      if (isActiveVisit) {
+                        return (
+                          <View style={[styles.visitCardFooter, { flexDirection: 'row', gap: 8 }]}>
+                            <TouchableOpacity
+                              style={[styles.visitFooterBtn, { flex: 1, backgroundColor: '#FFFBEB', borderColor: '#FCD34D' }]}
+                              onPress={() => {
+                                setReschedVisitItem(v);
+                                setReschedVisitDate('');
+                                setReschedVisitReason('');
+                              }}
+                            >
+                              <Ionicons name="time-outline" size={13} color="#B45309" />
+                              <Text style={[styles.visitFooterBtnText, { color: '#B45309' }]}>Reschedule</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.visitFooterBtn, { flex: 1, backgroundColor: '#DCFCE7', borderColor: '#16A34A' }]}
+                              onPress={() => {
+                                setCompleteVisitItem(v);
+                                setCompleteVisitOutcome('Interested - Schedule Meeting');
+                                setCompleteVisitRemarks('');
+                              }}
+                            >
+                              <Ionicons name="checkmark-circle-outline" size={13} color="#15803D" />
+                              <Text style={[styles.visitFooterBtnText, { color: '#15803D' }]}>Complete</Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      }
 
                       const outTxt = String(v.outcome || '').toLowerCase();
                       const isInterested =
@@ -1423,6 +1489,103 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 );
               })
             )}
+
+            {/* Meetings Section Directly Inside Enquiry Detail */}
+            {meetings.length > 0 && (
+              <View style={{ marginTop: 18 }}>
+                <Text style={styles.sectionTitle}>Meetings ({meetings.length})</Text>
+                {meetings.map((m: any) => {
+                  const mId = m.id || m.meeting_id;
+                  const mStatus = String(m.status || 'scheduled').toLowerCase();
+                  const isActiveM = ['scheduled', 'rescheduled', 'meeting_followup'].includes(mStatus);
+                  const isWonM = mStatus === 'deal_closed';
+                  const isFailM = mStatus === 'meeting_fail' || mStatus === 'cancelled';
+                  const badgeBg = isWonM ? '#DCFCE7' : isFailM ? '#FEE2E2' : '#EFF6FF';
+                  const badgeColor = isWonM ? '#166534' : isFailM ? '#991B1B' : '#1D4ED8';
+                  const statusLabel = isWonM
+                    ? 'Meeting Closed (Deal Closing)'
+                    : mStatus === 'meeting_followup'
+                    ? 'Follow-up'
+                    : mStatus === 'meeting_fail'
+                    ? 'Unsuccessful'
+                    : mStatus.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+
+                  return (
+                    <View key={mId} style={[styles.visitHistoryCard, { borderLeftWidth: 3, borderLeftColor: badgeColor }]}>
+                      <View style={styles.visitCardHeader}>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={styles.visitPropTitle} numberOfLines={1}>
+                            {mId} • {m.property_label || m.property_id || 'Property'}
+                          </Text>
+                          <Text style={styles.visitDateText}>{formatDateTime(m.scheduled_at)}</Text>
+                        </View>
+                        <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: badgeColor }}>{statusLabel}</Text>
+                        </View>
+                      </View>
+                      {m.notes ? (
+                        <View style={styles.visitNotesBox}>
+                          <Text style={styles.visitNotesText}>&quot;{m.notes}&quot;</Text>
+                        </View>
+                      ) : null}
+                      {m.field_notes ? (
+                        <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600', marginTop: 4 }}>
+                          Field Note: {m.field_notes}
+                        </Text>
+                      ) : null}
+                      {m.token_amount != null ? (
+                        <Text style={{ fontSize: 11, color: '#166534', fontWeight: '700', marginTop: 4 }}>
+                          Token Logged: ₹{Number(m.token_amount).toLocaleString('en-IN')}
+                        </Text>
+                      ) : null}
+                      {isActiveM && userRole !== 'field_executive' && (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                          <TouchableOpacity
+                            style={[styles.visitFooterBtn, { flex: 1, minWidth: '45%', backgroundColor: '#DCFCE7', borderColor: '#16A34A' }]}
+                            onPress={() => {
+                              setInlineMeetingDeal(m);
+                              setInlineTokenAmount('');
+                              setInlineFinalPrice('');
+                              setInlineDealNotes('');
+                            }}
+                          >
+                            <Text style={[styles.visitFooterBtnText, { color: '#15803D' }]}>Meeting Successful</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.visitFooterBtn, { flex: 1, minWidth: '45%', backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                            onPress={() => {
+                              setInlineMeetingFollowup(m);
+                              setInlineMeetingFollowupNotes('');
+                            }}
+                          >
+                            <Text style={[styles.visitFooterBtnText, { color: '#1D4ED8' }]}>Follow-up</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.visitFooterBtn, { flex: 1, minWidth: '45%', backgroundColor: '#FFFBEB', borderColor: '#FCD34D' }]}
+                            onPress={() => {
+                              setInlineMeetingResched(m);
+                              setInlineMeetingReschedDate('');
+                              setInlineMeetingReschedReason('');
+                            }}
+                          >
+                            <Text style={[styles.visitFooterBtnText, { color: '#B45309' }]}>Reschedule</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.visitFooterBtn, { flex: 1, minWidth: '45%', backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
+                            onPress={() => {
+                              setInlineMeetingFail(m);
+                              setInlineMeetingFailReason('');
+                            }}
+                          >
+                            <Text style={[styles.visitFooterBtnText, { color: '#DC2626' }]}>Meeting Fail</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
           </View>
         )}
 
@@ -1443,10 +1606,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               />
               <View style={{ marginVertical: 8 }}>
                 <DateTimePickerField
-                  label="Schedule Next Follow-up (Optional)"
+                  label="Follow-up Date & Time"
                   value={nextFollowupDate}
                   onChangeValue={setNextFollowupDate}
-                  placeholder="Pick follow-up date & time..."
+                  placeholder="Pick date & time..."
                 />
               </View>
               <TouchableOpacity
@@ -2886,6 +3049,398 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </View>
           <ToastHost />
         </KeyboardAvoidingView>
+        </Modal>
+      )}
+      {/* Inline Visit Reschedule Modal */}
+      {reschedVisitItem && (
+        <Modal visible={Boolean(reschedVisitItem)} animationType="slide" transparent onRequestClose={() => setReschedVisitItem(null)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Reschedule Visit</Text>
+                  <TouchableOpacity onPress={() => setReschedVisitItem(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <DateTimePickerField
+                  label="New Date & Time *"
+                  value={reschedVisitDate}
+                  onChangeValue={setReschedVisitDate}
+                  placeholder="Select new date & time..."
+                />
+                <Text style={styles.formLabel}>Reason *</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 70, textAlignVertical: 'top' }]}
+                  placeholder="Why is this visit being rescheduled?"
+                  value={reschedVisitReason}
+                  onChangeText={setReschedVisitReason}
+                  multiline
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setReschedVisitItem(null)}>
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0, backgroundColor: '#D97706' }]}
+                    disabled={savingVisitAction}
+                    onPress={async () => {
+                      if (!reschedVisitDate || reschedVisitReason.trim().length < 3) {
+                        showToast('Required', 'Please pick a new date/time and enter a reason.', 'error');
+                        return;
+                      }
+                      setSavingVisitAction(true);
+                      try {
+                        await mobileApi.rescheduleVisit(
+                          reschedVisitItem.visit_id,
+                          reschedVisitDate,
+                          reschedVisitReason.trim()
+                        );
+                        setReschedVisitItem(null);
+                        showToast('Rescheduled', 'Visit updated.', 'success');
+                        fetchDossier();
+                      } catch (e: any) {
+                        showToast('Error', e?.message || 'Could not reschedule visit.', 'error');
+                      } finally {
+                        setSavingVisitAction(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>{savingVisitAction ? 'Saving...' : 'Save'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+            <ToastHost />
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Inline Visit Complete Modal */}
+      {completeVisitItem && (
+        <Modal visible={Boolean(completeVisitItem)} animationType="slide" transparent onRequestClose={() => setCompleteVisitItem(null)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Complete Visit</Text>
+                  <TouchableOpacity onPress={() => setCompleteVisitItem(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.formLabel}>Outcome *</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  {['Interested - Schedule Meeting', 'Need Another Option', 'Follow-up Required', 'Not Interested'].map((opt) => (
+                    <TouchableOpacity
+                      key={opt}
+                      style={[styles.chipOption, completeVisitOutcome === opt && styles.chipOptionActive]}
+                      onPress={() => setCompleteVisitOutcome(opt)}
+                    >
+                      <Text style={[styles.chipOptionText, completeVisitOutcome === opt && styles.chipOptionTextActive]}>{opt}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Text style={styles.formLabel}>Notes / Remarks</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 80, textAlignVertical: 'top' }]}
+                  placeholder="Enter visit feedback..."
+                  value={completeVisitRemarks}
+                  onChangeText={setCompleteVisitRemarks}
+                  multiline
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setCompleteVisitItem(null)}>
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0, backgroundColor: '#16A34A' }]}
+                    disabled={savingVisitAction}
+                    onPress={async () => {
+                      setSavingVisitAction(true);
+                      try {
+                        await mobileApi.completeVisit(
+                          completeVisitItem.visit_id,
+                          completeVisitOutcome,
+                          completeVisitRemarks.trim() || undefined
+                        );
+                        setCompleteVisitItem(null);
+                        showToast('Completed', 'Visit marked as completed.', 'success');
+                        fetchDossier();
+                      } catch (e: any) {
+                        showToast('Error', e?.message || 'Could not complete visit.', 'error');
+                      } finally {
+                        setSavingVisitAction(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>{savingVisitAction ? 'Saving...' : 'Mark Completed'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+            <ToastHost />
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Inline Meeting Follow-up Modal */}
+      {inlineMeetingFollowup && (
+        <Modal visible={Boolean(inlineMeetingFollowup)} animationType="slide" transparent onRequestClose={() => setInlineMeetingFollowup(null)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Meeting Follow-up</Text>
+                  <TouchableOpacity onPress={() => setInlineMeetingFollowup(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  style={[styles.modalInput, { height: 90, textAlignVertical: 'top' }]}
+                  placeholder="Enter meeting notes (min 3 characters)..."
+                  value={inlineMeetingFollowupNotes}
+                  onChangeText={setInlineMeetingFollowupNotes}
+                  multiline
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setInlineMeetingFollowup(null)}>
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0 }]}
+                    disabled={savingMeetingAction}
+                    onPress={async () => {
+                      if (inlineMeetingFollowupNotes.trim().length < 3) {
+                        showToast('Required', 'Please enter meeting notes.', 'error');
+                        return;
+                      }
+                      setSavingMeetingAction(true);
+                      try {
+                        await mobileApi.completeMeeting(inlineMeetingFollowup.id || inlineMeetingFollowup.meeting_id, {
+                          outcome: 'meeting_followup',
+                          notes: inlineMeetingFollowupNotes.trim(),
+                        });
+                        setInlineMeetingFollowup(null);
+                        showToast('Saved', 'Meeting follow-up logged.', 'success');
+                        fetchDossier();
+                      } catch (e: any) {
+                        showToast('Error', e?.message || 'Could not save meeting follow-up.', 'error');
+                      } finally {
+                        setSavingMeetingAction(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>{savingMeetingAction ? 'Saving...' : 'Save Notes'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+            <ToastHost />
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Inline Meeting Reschedule Modal */}
+      {inlineMeetingResched && (
+        <Modal visible={Boolean(inlineMeetingResched)} animationType="slide" transparent onRequestClose={() => setInlineMeetingResched(null)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Reschedule Meeting</Text>
+                  <TouchableOpacity onPress={() => setInlineMeetingResched(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <DateTimePickerField
+                  label="New Date & Time *"
+                  value={inlineMeetingReschedDate}
+                  onChangeValue={setInlineMeetingReschedDate}
+                  placeholder="Select new meeting date & time..."
+                />
+                <Text style={styles.formLabel}>Reason *</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 70, textAlignVertical: 'top' }]}
+                  placeholder="Reason for rescheduling..."
+                  value={inlineMeetingReschedReason}
+                  onChangeText={setInlineMeetingReschedReason}
+                  multiline
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setInlineMeetingResched(null)}>
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0, backgroundColor: '#D97706' }]}
+                    disabled={savingMeetingAction}
+                    onPress={async () => {
+                      if (!inlineMeetingReschedDate || inlineMeetingReschedReason.trim().length < 2) {
+                        showToast('Required', 'Please select date/time and enter reason.', 'error');
+                        return;
+                      }
+                      setSavingMeetingAction(true);
+                      try {
+                        await mobileApi.rescheduleMeeting(inlineMeetingResched.id || inlineMeetingResched.meeting_id, {
+                          scheduled_at: inlineMeetingReschedDate,
+                          reason: inlineMeetingReschedReason.trim(),
+                        });
+                        setInlineMeetingResched(null);
+                        showToast('Rescheduled', 'Meeting updated.', 'success');
+                        fetchDossier();
+                      } catch (e: any) {
+                        showToast('Error', e?.message || 'Could not reschedule meeting.', 'error');
+                      } finally {
+                        setSavingMeetingAction(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>{savingMeetingAction ? 'Saving...' : 'Confirm'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+            <ToastHost />
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Inline Meeting Fail Modal */}
+      {inlineMeetingFail && (
+        <Modal visible={Boolean(inlineMeetingFail)} animationType="slide" transparent onRequestClose={() => setInlineMeetingFail(null)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Mark Meeting Unsuccessful</Text>
+                  <TouchableOpacity onPress={() => setInlineMeetingFail(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  style={[styles.modalInput, { height: 80, textAlignVertical: 'top' }]}
+                  placeholder="Enter reason why meeting did not succeed..."
+                  value={inlineMeetingFailReason}
+                  onChangeText={setInlineMeetingFailReason}
+                  multiline
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setInlineMeetingFail(null)}>
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0, backgroundColor: '#DC2626' }]}
+                    disabled={savingMeetingAction}
+                    onPress={async () => {
+                      if (!inlineMeetingFailReason.trim()) {
+                        showToast('Required', 'Please enter a reason.', 'error');
+                        return;
+                      }
+                      setSavingMeetingAction(true);
+                      try {
+                        await mobileApi.completeMeeting(inlineMeetingFail.id || inlineMeetingFail.meeting_id, {
+                          outcome: 'meeting_fail',
+                          reason: inlineMeetingFailReason.trim(),
+                        });
+                        setInlineMeetingFail(null);
+                        showToast('Updated', 'Meeting marked unsuccessful.', 'info');
+                        fetchDossier();
+                      } catch (e: any) {
+                        showToast('Error', e?.message || 'Could not update meeting.', 'error');
+                      } finally {
+                        setSavingMeetingAction(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>{savingMeetingAction ? 'Saving...' : 'Mark Failed'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+            <ToastHost />
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Inline Meeting Successful / Move to Closing Deal Modal */}
+      {inlineMeetingDeal && (
+        <Modal visible={Boolean(inlineMeetingDeal)} animationType="slide" transparent onRequestClose={() => setInlineMeetingDeal(null)}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Meeting Successful</Text>
+                  <TouchableOpacity onPress={() => setInlineMeetingDeal(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.formLabel}>Final Price (₹) *</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  placeholder="Enter final agreed price"
+                  keyboardType="numeric"
+                  value={inlineFinalPrice}
+                  onChangeText={setInlineFinalPrice}
+                />
+                <Text style={styles.formLabel}>Token Amount (₹) *</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  placeholder="Enter token amount received"
+                  keyboardType="numeric"
+                  value={inlineTokenAmount}
+                  onChangeText={setInlineTokenAmount}
+                />
+                <Text style={styles.formLabel}>Closing Notes *</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 70, textAlignVertical: 'top' }]}
+                  placeholder="Token details / remarks (min 3 characters)..."
+                  value={inlineDealNotes}
+                  onChangeText={setInlineDealNotes}
+                  multiline
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setInlineMeetingDeal(null)}>
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.5, marginTop: 0, backgroundColor: '#16A34A' }]}
+                    disabled={savingMeetingAction}
+                    onPress={async () => {
+                      if (!inlineTokenAmount.trim() || !inlineFinalPrice.trim() || inlineDealNotes.trim().length < 3) {
+                        showToast('Required', 'Enter final price, token amount, and notes.', 'error');
+                        return;
+                      }
+                      setSavingMeetingAction(true);
+                      try {
+                        const mId = inlineMeetingDeal.id || inlineMeetingDeal.meeting_id;
+                        await mobileApi.completeMeeting(mId, {
+                          outcome: 'deal_closed',
+                          token_amount: Number(inlineTokenAmount),
+                          notes: inlineDealNotes.trim(),
+                        });
+                        await mobileApi.closeEnquiryDeal(inlineMeetingDeal.enquiry_id, {
+                          property_id: inlineMeetingDeal.property_id || 'OTHER',
+                          deal_amount: Number(inlineFinalPrice),
+                          final_price: Number(inlineFinalPrice),
+                          token_amount: Number(inlineTokenAmount),
+                          final_remarks: inlineDealNotes.trim(),
+                        });
+                        setInlineMeetingDeal(null);
+                        showToast('Deal Closing Started', 'Moved to Closing Deals for documentation.', 'success');
+                        fetchDossier();
+                      } catch (e: any) {
+                        showToast('Error', e?.message || 'Could not complete meeting.', 'error');
+                      } finally {
+                        setSavingMeetingAction(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>{savingMeetingAction ? 'Saving...' : 'Move to Closing'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+            <ToastHost />
+          </KeyboardAvoidingView>
         </Modal>
       )}
       <ToastHost />
