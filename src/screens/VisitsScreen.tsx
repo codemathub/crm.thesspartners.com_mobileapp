@@ -905,21 +905,23 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       </View>
                     </View>
 
-                    <View style={styles.claimFooterRow}>
-                      <View style={styles.claimRuleBox}>
-                        <Ionicons name="shield-checkmark-outline" size={13} color={themeTokens.colors.textSecondary} />
-                        <Text style={styles.claimRuleText}>Claiming assigns visit directly to your schedule</Text>
-                      </View>
+                    {userRole !== 'super_admin' && userRole !== 'admin' && (
+                      <View style={styles.claimFooterRow}>
+                        <View style={styles.claimRuleBox}>
+                          <Ionicons name="shield-checkmark-outline" size={13} color={themeTokens.colors.textSecondary} />
+                          <Text style={styles.claimRuleText}>Claiming assigns visit directly to your schedule</Text>
+                        </View>
 
-                      <TouchableOpacity
-                        style={styles.claimActionBtn}
-                        onPress={() => handleClaim(claim)}
-                        activeOpacity={0.85}
-                      >
-                        <Ionicons name="checkbox-outline" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={styles.claimActionBtnText}>Accept Visit</Text>
-                      </TouchableOpacity>
-                    </View>
+                        <TouchableOpacity
+                          style={styles.claimActionBtn}
+                          onPress={() => handleClaim(claim)}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons name="checkbox-outline" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
+                          <Text style={styles.claimActionBtnText}>Accept Visit</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
                 ))
               )}

@@ -945,17 +945,17 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </View>
 
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      {isUnclaimed && (
+                      {!canCreateEnquiry && isUnclaimed && (
                         <TouchableOpacity
                           style={{ backgroundColor: '#2563EB', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
                           onPress={async (e) => {
                             e.stopPropagation();
                             try {
                               await mobileApi.claimEnquiry(enq.enquiry_id);
-                              Alert.alert('Lead Claimed', `Enquiry #${enq.enquiry_id} is now locked to you.`);
+                              showToast('Lead Claimed', `Enquiry #${enq.enquiry_id} is now locked to you.`, 'success');
                               fetchDirectory();
                             } catch (err: any) {
-                              Alert.alert('Cannot Claim', err?.message || 'Failed to claim lead.');
+                              showToast('Cannot Claim', err?.message || 'Failed to claim lead.', 'error');
                             }
                           }}
                         >
@@ -2005,20 +2005,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </View>
                   )}
 
-                  {!(selectedEnquiry as any).claimed_by && (
+                  {!canCreateEnquiry && !(selectedEnquiry as any).claimed_by && (
                     <TouchableOpacity
                       style={[styles.modalSubmitBtn, { backgroundColor: '#0284C7' }]}
                       onPress={async () => {
                         try {
                           await mobileApi.claimEnquiry(selectedEnquiry.enquiry_id);
-                          Alert.alert('Lead Claimed', 'This enquiry is now locked to you.');
+                          showToast('Lead Claimed', 'This enquiry is now locked to you.', 'success');
                           fetchDirectory();
                         } catch (err: any) {
-                          Alert.alert('Claim Failed', err.message || 'Could not claim enquiry.');
+                          showToast('Claim Failed', err.message || 'Could not claim enquiry.', 'error');
                         }
                       }}
                     >
-                      <Text style={styles.modalSubmitBtnText}>🔒 Claim & Lock Lead</Text>
+                      <Text style={styles.modalSubmitBtnText}>Claim & Lock Lead</Text>
                     </TouchableOpacity>
                   )}
 
