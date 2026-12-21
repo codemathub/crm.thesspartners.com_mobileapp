@@ -165,7 +165,7 @@ export async function setBiometricsEnabled(enabled: boolean): Promise<void> {
 }
 
 /**
- * Retrieves valid saved session adhering to the 7-day expiration policy
+ * Retrieves saved session (persists until explicit logout, password change, or account deactivation)
  */
 export async function getSavedBiometricSession(): Promise<SavedSession | null> {
   try {
@@ -183,14 +183,6 @@ export async function getSavedBiometricSession(): Promise<SavedSession | null> {
     }
 
     const savedAt = timestampStr ? parseInt(timestampStr, 10) : 0;
-    const now = Date.now();
-
-    // Enforce 7-day expiration policy
-    if (now - savedAt > SEVEN_DAYS_MS) {
-      console.log('[Biometrics] Saved 7-day session expired, clearing credentials');
-      await clearBiometricSession();
-      return null;
-    }
 
     const user = JSON.parse(userJson);
     return { token, user, savedAt };

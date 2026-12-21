@@ -39,7 +39,7 @@ interface CustomerDetailScreenProps {
   userRole?: string;
 }
 
-type TabMode = 'requirements' | 'visits' | 'notes' | 'timeline' | 'matches';
+type TabMode = 'requirements' | 'visits' | 'meetings' | 'notes' | 'timeline' | 'matches';
 
 export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   customerId,
@@ -505,7 +505,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           entity_type: 'enquiry',
           enquiry_id: targetEnqId,
           notes: newNote.trim(),
-          scheduled_at: nextFollowupDate || new Date().toISOString(),
+          scheduled_at: new Date().toISOString(),
         });
       } else {
         await mobileApi.addCustomerFollowup(customerId, {
@@ -955,6 +955,20 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={[styles.tabItem, activeTab === 'meetings' && styles.activeTabItem]}
+            onPress={() => setActiveTab('meetings')}
+          >
+            <Ionicons
+              name="people-outline"
+              size={15}
+              color={activeTab === 'meetings' ? themeTokens.colors.primaryDark : themeTokens.colors.textSecondary}
+            />
+            <Text style={[styles.tabItemText, activeTab === 'meetings' && styles.activeTabItemText]}>
+              Meetings ({meetings.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={[styles.tabItem, activeTab === 'notes' && styles.activeTabItem]}
             onPress={() => setActiveTab('notes')}
           >
@@ -1239,59 +1253,6 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
               </View>
             )}
 
-            {/* Customer Contact & Meta Details */}
-            <View style={styles.infoCard}>
-              <Text style={styles.infoCardTitle}>Customer Contact Details</Text>
-              <View style={styles.infoRow}>
-                <Text style={styles.infoKey}>Primary Mobile:</Text>
-                <Text style={styles.infoVal}>{customer.primary_phone}</Text>
-              </View>
-              {customer.alternate_phone && (
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoKey}>Alternate Phone:</Text>
-                  <Text style={styles.infoVal}>{customer.alternate_phone}</Text>
-                </View>
-              )}
-              {customer.whatsapp_phone && (
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoKey}>WhatsApp Line:</Text>
-                  <Text style={styles.infoVal}>{customer.whatsapp_phone}</Text>
-                </View>
-              )}
-              {(customer.lead_source || (customer as any).lead_source_other || (enquiries as any[]).some((e) => e.lead_source_other)) && (() => {
-                const lso = (customer as any).lead_source_other || (enquiries as any[]).find((e) => e.lead_source_other)?.lead_source_other;
-                const hasOther = Boolean(lso && (lso.source_name || lso.name || lso.phone || lso.details));
-                return (
-                  <>
-                    {customer.lead_source && (
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoKey}>Lead Source / Referral:</Text>
-                        <Text style={[styles.infoVal, { fontWeight: '700', color: themeTokens.colors.primaryDark }]}>
-                          {customer.lead_source}
-                        </Text>
-                      </View>
-                    )}
-                    {hasOther ? (
-                      <View style={[styles.infoRow, { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }]}>
-                        <Text style={styles.infoKey}>Other Source Details:</Text>
-                        <View style={{ backgroundColor: '#F8FAFC', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#E2E8F0', width: '100%', gap: 2 }}>
-                          {lso.source_name ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Source: {lso.source_name}</Text> : null}
-                          {lso.name ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Contact Person: {lso.name}</Text> : null}
-                          {lso.phone ? <Text style={{ fontSize: 12, color: '#0F172A' }}>Contact Number: {lso.phone}</Text> : null}
-                          {lso.details ? <Text style={{ fontSize: 12, color: '#334155' }}>Details: {lso.details}</Text> : null}
-                        </View>
-                      </View>
-                    ) : null}
-                  </>
-                );
-              })()}
-              {customer.notes && (
-                <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-                  <Text style={styles.infoKey}>Profile Notes:</Text>
-                  <Text style={styles.infoVal}>{customer.notes}</Text>
-                </View>
-              )}
-            </View>
           </View>
         )}
 
@@ -1441,6 +1402,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                             <TouchableOpacity
                               style={[styles.visitFooterBtn, { flex: 1, backgroundColor: '#DCFCE7', borderColor: '#16A34A' }]}
                               onPress={() => {
+                                if (v.scheduled_at && parseUtcDate(v.scheduled_at).getTime() > Date.now()) {
+                                  showToast('Too Early', 'You can mark this visit as completed only after its scheduled time.', 'error');
+                                  return;
+                                }
                                 setCompleteVisitItem(v);
                                 setCompleteVisitOutcome('Interested - Schedule Meeting');
                                 setCompleteVisitRemarks('');
@@ -1489,13 +1454,31 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 );
               })
             )}
+          </View>
+        )}
 
-            {/* Meetings Section Directly Inside Enquiry Detail */}
-            {meetings.length > 0 && (
-              <View style={{ marginTop: 18 }}>
-                <Text style={styles.sectionTitle}>Meetings ({meetings.length})</Text>
+        {/* TAB: MEETINGS - Dedicated Meeting Management inside Enquiry Detail */}
+        {activeTab === 'meetings' && (
+          <View>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Meetings ({meetings.length})</Text>
+            </View>
+            {meetings.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name="people-outline" size={36} color={themeTokens.colors.textSecondary} />
+                <Text style={styles.emptyTitle}>No meetings scheduled yet</Text>
+                <Text style={styles.emptyDesc}>
+                  Complete a site visit with &quot;Interested - Schedule Meeting&quot; outcome to schedule a meeting here.
+                </Text>
+              </View>
+            ) : (
+              <View>
                 {meetings.map((m: any) => {
-                  const mId = m.id || m.meeting_id;
+                  const mId = m.meeting_id || m.id;
+                  const isHexId = /^[a-f0-9]{24}$/i.test(String(mId || ''));
+                  const mDisplayTitle = !isHexId && mId
+                    ? `${mId} • ${m.property_label || m.property_id || 'Meeting'}`
+                    : (m.property_label || m.property_id || 'Property Meeting');
                   const mStatus = String(m.status || 'scheduled').toLowerCase();
                   const isActiveM = ['scheduled', 'rescheduled', 'meeting_followup'].includes(mStatus);
                   const isWonM = mStatus === 'deal_closed';
@@ -1515,7 +1498,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       <View style={styles.visitCardHeader}>
                         <View style={{ flex: 1, marginRight: 8 }}>
                           <Text style={styles.visitPropTitle} numberOfLines={1}>
-                            {mId} • {m.property_label || m.property_id || 'Property'}
+                            {mDisplayTitle}
                           </Text>
                           <Text style={styles.visitDateText}>{formatDateTime(m.scheduled_at)}</Text>
                         </View>
@@ -1543,6 +1526,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                           <TouchableOpacity
                             style={[styles.visitFooterBtn, { flex: 1, minWidth: '45%', backgroundColor: '#DCFCE7', borderColor: '#16A34A' }]}
                             onPress={() => {
+                              if (m.scheduled_at && parseUtcDate(m.scheduled_at).getTime() > Date.now()) {
+                                showToast('Too Early', 'You can mark this meeting as completed only after its scheduled time.', 'error');
+                                return;
+                              }
                               setInlineMeetingDeal(m);
                               setInlineTokenAmount('');
                               setInlineFinalPrice('');
@@ -1554,6 +1541,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                           <TouchableOpacity
                             style={[styles.visitFooterBtn, { flex: 1, minWidth: '45%', backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
                             onPress={() => {
+                              if (m.scheduled_at && parseUtcDate(m.scheduled_at).getTime() > Date.now()) {
+                                showToast('Too Early', 'You can mark this meeting as completed only after its scheduled time.', 'error');
+                                return;
+                              }
                               setInlineMeetingFollowup(m);
                               setInlineMeetingFollowupNotes('');
                             }}
@@ -1573,6 +1564,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                           <TouchableOpacity
                             style={[styles.visitFooterBtn, { flex: 1, minWidth: '45%', backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
                             onPress={() => {
+                              if (m.scheduled_at && parseUtcDate(m.scheduled_at).getTime() > Date.now()) {
+                                showToast('Too Early', 'You can mark this meeting as completed only after its scheduled time.', 'error');
+                                return;
+                              }
                               setInlineMeetingFail(m);
                               setInlineMeetingFailReason('');
                             }}
@@ -1604,16 +1599,8 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 value={newNote}
                 onChangeText={setNewNote}
               />
-              <View style={{ marginVertical: 8 }}>
-                <DateTimePickerField
-                  label="Follow-up Date & Time"
-                  value={nextFollowupDate}
-                  onChangeValue={setNextFollowupDate}
-                  placeholder="Pick date & time..."
-                />
-              </View>
               <TouchableOpacity
-                style={[styles.saveNoteBtn, savingNote && { opacity: 0.7 }]}
+                style={[styles.saveNoteBtn, { marginTop: 10 }, savingNote && { opacity: 0.7 }]}
                 onPress={handleSaveFollowupNote}
                 disabled={savingNote}
               >
@@ -3086,7 +3073,11 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     disabled={savingVisitAction}
                     onPress={async () => {
                       if (!reschedVisitDate || reschedVisitReason.trim().length < 3) {
-                        showToast('Required', 'Please pick a new date/time and enter a reason.', 'error');
+                        showToast('Required', 'Please pick a future date/time and enter a reason (min 3 characters).', 'error');
+                        return;
+                      }
+                      if (new Date(reschedVisitDate).getTime() <= Date.now()) {
+                        showToast('Invalid Time', 'Please select a future date and time to reschedule the visit.', 'error');
                         return;
                       }
                       setSavingVisitAction(true);
@@ -3156,6 +3147,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0, backgroundColor: '#16A34A' }]}
                     disabled={savingVisitAction}
                     onPress={async () => {
+                      if (!completeVisitOutcome) {
+                        showToast('Outcome Required', 'Please select a visit outcome.', 'error');
+                        return;
+                      }
+                      if (completeVisitRemarks.trim().length < 3) {
+                        showToast('Notes Required', 'Please add visit feedback (at least 3 characters).', 'error');
+                        return;
+                      }
                       setSavingVisitAction(true);
                       try {
                         await mobileApi.completeVisit(
@@ -3216,7 +3215,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       }
                       setSavingMeetingAction(true);
                       try {
-                        await mobileApi.completeMeeting(inlineMeetingFollowup.id || inlineMeetingFollowup.meeting_id, {
+                        await mobileApi.completeMeeting(inlineMeetingFollowup.meeting_id || inlineMeetingFollowup.id, {
                           outcome: 'meeting_followup',
                           notes: inlineMeetingFollowupNotes.trim(),
                         });
@@ -3274,13 +3273,17 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0, backgroundColor: '#D97706' }]}
                     disabled={savingMeetingAction}
                     onPress={async () => {
-                      if (!inlineMeetingReschedDate || inlineMeetingReschedReason.trim().length < 2) {
-                        showToast('Required', 'Please select date/time and enter reason.', 'error');
+                      if (!inlineMeetingReschedDate || inlineMeetingReschedReason.trim().length < 3) {
+                        showToast('Required', 'Please select a future date/time and enter a reason (min 3 characters).', 'error');
+                        return;
+                      }
+                      if (new Date(inlineMeetingReschedDate).getTime() <= Date.now()) {
+                        showToast('Invalid Time', 'Please select a future date and time to reschedule the meeting.', 'error');
                         return;
                       }
                       setSavingMeetingAction(true);
                       try {
-                        await mobileApi.rescheduleMeeting(inlineMeetingResched.id || inlineMeetingResched.meeting_id, {
+                        await mobileApi.rescheduleMeeting(inlineMeetingResched.meeting_id || inlineMeetingResched.id, {
                           scheduled_at: inlineMeetingReschedDate,
                           reason: inlineMeetingReschedReason.trim(),
                         });
@@ -3331,13 +3334,13 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     style={[styles.modalSubmitBtn, { flex: 1.4, marginTop: 0, backgroundColor: '#DC2626' }]}
                     disabled={savingMeetingAction}
                     onPress={async () => {
-                      if (!inlineMeetingFailReason.trim()) {
-                        showToast('Required', 'Please enter a reason.', 'error');
+                      if (inlineMeetingFailReason.trim().length < 3) {
+                        showToast('Reason Required', 'Please enter a reason (at least 3 characters).', 'error');
                         return;
                       }
                       setSavingMeetingAction(true);
                       try {
-                        await mobileApi.completeMeeting(inlineMeetingFail.id || inlineMeetingFail.meeting_id, {
+                        await mobileApi.completeMeeting(inlineMeetingFail.meeting_id || inlineMeetingFail.id, {
                           outcome: 'meeting_fail',
                           reason: inlineMeetingFailReason.trim(),
                         });
@@ -3411,7 +3414,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       }
                       setSavingMeetingAction(true);
                       try {
-                        const mId = inlineMeetingDeal.id || inlineMeetingDeal.meeting_id;
+                        const mId = inlineMeetingDeal.meeting_id || inlineMeetingDeal.id;
                         await mobileApi.completeMeeting(mId, {
                           outcome: 'deal_closed',
                           token_amount: Number(inlineTokenAmount),

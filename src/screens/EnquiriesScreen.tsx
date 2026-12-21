@@ -895,9 +895,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     <View style={{ flex: 1, gap: 4 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                         <Text style={styles.enquiryIdText}>#{enq.enquiry_id || cust.customer_id}</Text>
-                        <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: statusBg }}>
-                          <Text style={{ fontSize: 10, fontWeight: '700', color: statusColor }}>{statusLabel}</Text>
-                        </View>
+                        {(isClosed || isAborted) && (
+                          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: statusBg }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: statusColor }}>{statusLabel}</Text>
+                          </View>
+                        )}
                         {activeChip !== 'Closed' && activeChip !== 'Aborted' && (
                           <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: isImm ? '#FEE2E2' : isUrg ? '#FEF3C7' : '#F1F5F9' }}>
                             <Text style={{ fontSize: 10, fontWeight: '700', color: isImm ? '#B91C1C' : isUrg ? '#B45309' : '#475569' }}>

@@ -72,8 +72,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [soldProps, setSoldProps] = useState(0);
   const [totalEnquiries, setTotalEnquiries] = useState(0);
   const [todayVisits, setTodayVisits] = useState<MobileVisit[]>([]);
-  const [followups, setFollowups] = useState<MobileFollowUp[]>([]);
-  const [overdueFollowupsCount, setOverdueFollowupsCount] = useState(0);
+  const [activeMeetingsCount, setActiveMeetingsCount] = useState(0);
+  const [overdueMeetingsCount, setOverdueMeetingsCount] = useState(0);
   const [todayTasks, setTodayTasks] = useState<MobileTask[]>([]);
   const [previousPendingTasks, setPreviousPendingTasks] = useState<MobileTask[]>([]);
   const [customer360Id, setCustomer360Id] = useState<string | null>(null);
@@ -82,11 +82,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const fetchDashboardData = async () => {
     try {
       const todayStr = formatLocalDate(new Date());
-      const [propsRes, enqRes, visitsRes, followupsRes, tasksRes] = await Promise.all([
+      const [propsRes, enqRes, visitsRes, meetingsRes, tasksRes] = await Promise.all([
         mobileApi.getProperties().catch(() => ({ items: [], total: 0 })),
         isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getEnquiries().catch(() => ({ items: [], total: 0 })),
         mobileApi.getVisits({ date: todayStr }).catch(() => ({ items: [], total: 0 })),
-        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getFollowUps({ range: 'all' }).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getMeetings().catch(() => ({ items: [] })),
         mobileApi.getTasks({}).catch(() => ({ items: [], total: 0 })),
       ]);
 
@@ -107,11 +107,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       );
       setTodayVisits(activeVisits);
 
-      const activeFollowups = (followupsRes.items || []).filter(
-        (f) => f.status !== 'completed' && f.status !== 'cancelled'
+      const meetingItems = Array.isArray((meetingsRes as any)?.items)
+        ? (meetingsRes as any).items
+        : Array.isArray(meetingsRes)
+          ? (meetingsRes as any)
+          : [];
+      const activeMeetings = meetingItems.filter((m: any) =>
+        ['scheduled', 'rescheduled', 'meeting_followup'].includes(String(m.status || '').toLowerCase())
       );
-      setFollowups(activeFollowups);
-      setOverdueFollowupsCount(activeFollowups.filter((f) => new Date(f.scheduled_at) < new Date()).length);
+      setActiveMeetingsCount(activeMeetings.length);
+      setOverdueMeetingsCount(
+        activeMeetings.filter((m: any) => m.scheduled_at && parseUtcDate(m.scheduled_at).getTime() < Date.now()).length
+      );
 
       // Split pending tasks into Today's Tasks and Previous Pending Tasks
       const pendingTasks = (tasksRes.items || []).filter(
@@ -146,9 +153,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         hasScheduledInitialRemindersRef.current = true;
         activeVisits.forEach((v) => {
           scheduleActivityReminder('visit', v.visit_id, v.customer_name, v.scheduled_at, v.property_society);
-        });
-        activeFollowups.forEach((f) => {
-          scheduleActivityReminder('followup', f.followup_id, f.customer_name, f.scheduled_at, f.customer_phone);
         });
       }
     } catch {
@@ -289,23 +293,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
             <TouchableOpacity
               style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-              onPress={() => onNavigateTab('More', 'FOLLOWUPS')}
+              onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More', 'MEETINGS'))}
               activeOpacity={0.8}
             >
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: overdueFollowupsCount > 0 ? '#FEF2F2' : '#FFFBEB', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="call" size={15} color={overdueFollowupsCount > 0 ? '#DC2626' : '#D97706'} />
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: overdueMeetingsCount > 0 ? '#FEF2F2' : '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="people" size={15} color={overdueMeetingsCount > 0 ? '#DC2626' : '#1D4ED8'} />
                 </View>
-                {overdueFollowupsCount > 0 ? (
+                {overdueMeetingsCount > 0 ? (
                   <View style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999 }}>
-                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#DC2626' }}>{overdueFollowupsCount} due</Text>
+                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#DC2626' }}>{overdueMeetingsCount} due</Text>
                   </View>
                 ) : (
                   <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
                 )}
               </View>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: overdueFollowupsCount > 0 ? '#DC2626' : '#D97706' }}>{followups.length}</Text>
-              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Follow-ups</Text>
+              <Text style={{ fontSize: 19, fontWeight: '800', color: overdueMeetingsCount > 0 ? '#DC2626' : '#1D4ED8' }}>{activeMeetingsCount}</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Meetings</Text>
             </TouchableOpacity>
           </View>
         ) : (

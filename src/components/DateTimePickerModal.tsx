@@ -250,7 +250,7 @@ export const DateTimePickerModal: React.FC<DateTimePickerModalProps> = ({
     const candidate = new Date(selectedDate);
     candidate.setHours(hour24, minute, 0, 0);
     const candMs = candidate.getTime();
-    return busyTimes.some((b) => Math.abs(b.getTime() - candMs) < 29 * 60 * 1000);
+    return busyTimes.some((b) => Math.abs(b.getTime() - candMs) < 10 * 60 * 1000);
   };
 
   const currentHour24 = (selectedHour % 12) + (isPM ? 12 : 0);

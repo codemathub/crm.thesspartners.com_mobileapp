@@ -495,9 +495,6 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
           <TextInput style={styles.input} placeholder="Tenure (Months)" keyboardType="numeric" value={tenureMonths} onChangeText={setTenureMonths} />
           <TextInput style={styles.input} placeholder="Lock-in (Months)" keyboardType="numeric" value={lockInMonths} onChangeText={setLockInMonths} />
 
-          <TouchableOpacity style={styles.saveBtn} disabled={saving} onPress={() => handleSaveChecklist(false)}>
-            <Text style={styles.primaryBtnText}>{saving ? 'Saving...' : 'Save Progress'}</Text>
-          </TouchableOpacity>
           <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#16A34A', marginTop: 10, marginBottom: 40 }]} disabled={saving} onPress={() => handleSaveChecklist(true)}>
             <Text style={styles.primaryBtnText}>Move to Closed Deals</Text>
           </TouchableOpacity>
