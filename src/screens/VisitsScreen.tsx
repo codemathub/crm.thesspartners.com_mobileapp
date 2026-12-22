@@ -586,7 +586,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           (created as any).property_society
         );
       }
-      Alert.alert('Visit Scheduled', 'Visit scheduled successfully.');
+      showToast('Visit Scheduled', 'Visit scheduled successfully.', 'success');
       setScheduleModalVisible(false);
       setEnquiryId('');
       setPropertyId('');
@@ -600,7 +600,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setActiveTab('all');
       fetchVisits();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not schedule visit.');
+      showToast('Cannot Schedule Visit', err?.message || 'Could not schedule visit.', 'error');
     } finally {
       setSavingVisit(false);
     }
@@ -1032,22 +1032,25 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       }}
                     >
                       {/* Top Header Pill Row */}
-                      <View style={styles.visitHeaderRow}>
-                        <View style={styles.timePill}>
-                          <Text style={styles.timePillText}>{dateStr} • {timeStr}</Text>
-                        </View>
-                        <Badge
-                          label={item.status.toUpperCase()}
-                          variant={item.status === 'completed' ? 'success' : item.status === 'rescheduled' ? 'warning' : 'primary'}
-                        />
-                        <View style={styles.assignedBadge}>
-                          <Ionicons name="person-outline" size={11} color="#1D4ED8" />
-                          <Text style={styles.assignedText} numberOfLines={1}>
-                            {item.assigned_name || 'Assigned to You'}
-                          </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+                        <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                          <View style={styles.timePill}>
+                            <Text style={styles.timePillText}>{dateStr} • {timeStr}</Text>
+                          </View>
+                          <Badge
+                            label={item.status.toUpperCase()}
+                            variant={item.status === 'completed' ? 'success' : item.status === 'rescheduled' ? 'warning' : 'primary'}
+                          />
+                          <View style={[styles.assignedBadge, { maxWidth: '100%' }]}>
+                            <Ionicons name="person-outline" size={11} color="#1D4ED8" />
+                            <Text style={[styles.assignedText, { flexShrink: 1 }]} numberOfLines={1}>
+                              {item.assigned_name || 'Assigned to You'}
+                            </Text>
+                          </View>
                         </View>
                         {(userRole === 'super_admin' || userRole === 'admin') && (
                           <TouchableOpacity
+                            style={{ padding: 6, borderRadius: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}
                             onPress={() => {
                               Alert.alert('Delete Visit', `Delete visit for ${item.customer_name || 'client'}?`, [
                                 { text: 'Cancel', style: 'cancel' },
@@ -1066,7 +1069,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               ]);
                             }}
                           >
-                            <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                            <Ionicons name="trash-outline" size={15} color="#DC2626" />
                           </TouchableOpacity>
                         )}
                       </View>

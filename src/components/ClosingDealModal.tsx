@@ -18,6 +18,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { ToastHost } from './ToastHost';
 import { showToast } from '../utils/toast';
+import { mobileApi } from '../services/api';
 
 export interface ClosingDealSubmitPayload {
   final_price: number;
@@ -101,8 +102,9 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
   const [paymentMode, setPaymentMode] = useState<'complete' | 'token'>(initialPaymentMode);
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
   const [tokenAmount, setTokenAmount] = useState('');
-  const [movingCharges, setMovingCharges] = useState('0');
-  const [docCharges, setDocCharges] = useState('0');
+  const [movingCharges, setMovingCharges] = useState('');
+  const [docCharges, setDocCharges] = useState('');
+  const [propertyAddress, setPropertyAddress] = useState('');
   const [finalCommission, setFinalCommission] = useState('');
   const [commissionCustom, setCommissionCustom] = useState(false);
   const [notes, setNotes] = useState('');
@@ -112,9 +114,18 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
   const [receiptVisible, setReceiptVisible] = useState(false);
   const [receiptGeneratedAt, setReceiptGeneratedAt] = useState<string | undefined>(undefined);
   const [sharingPdf, setSharingPdf] = useState(false);
+  const [propDetail, setPropDetail] = useState<any | null>(null);
 
   useEffect(() => {
     if (!visible) return;
+    if (propertyId && propertyId !== 'OTHER') {
+      mobileApi.getProperty(propertyId).then((p) => {
+        setPropDetail(p);
+        if (p?.location && !propertyAddress) setPropertyAddress(p.location);
+      }).catch(() => setPropDetail(null));
+    } else {
+      setPropDetail(null);
+    }
     const fp = initialFinalPrice != null && initialFinalPrice > 0 ? String(initialFinalPrice) : '';
     setFinalPrice(fp);
     const mode = initialPaymentMode || 'token';
@@ -125,8 +136,9 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
     } else {
       setTokenAmount(initialTokenAmount != null && initialTokenAmount > 0 ? String(initialTokenAmount) : '');
     }
-    setMovingCharges(initialMovingCharges != null ? String(initialMovingCharges) : '0');
-    setDocCharges(initialDocCharges != null ? String(initialDocCharges) : '0');
+    setMovingCharges(initialMovingCharges != null && initialMovingCharges > 0 ? String(initialMovingCharges) : '');
+    setDocCharges(initialDocCharges != null && initialDocCharges > 0 ? String(initialDocCharges) : '');
+    setPropertyAddress(propertyLocation || '');
     if (initialFinalCommission != null) {
       setFinalCommission(String(initialFinalCommission));
       setCommissionCustom(true);
@@ -189,10 +201,17 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
     return true;
   };
 
+  const rSociety = propDetail?.society_name || propertyLabel || propertyId;
+  const rUnit = propDetail?.unit_number || '';
+  const rFloor = propDetail?.floor || '';
+  const rLocation = propertyAddress.trim() || propDetail?.location || propertyLocation || '';
+  const rBhk = propDetail?.property_type || propertyBhk || '';
+  const rOwnerName = propDetail?.owner_name || '';
+  const isSaleTxn = String(transactionType || propDetail?.transaction_type || 'rent').toLowerCase() === 'sale';
+
   const buildReceiptHtml = (logoDataUri?: string) => {
     const todayStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     const receiptNo = `G2-${propertyId || 'DEAL'}-${Date.now().toString().slice(-5)}`;
-    const propTitle = [propertyLabel || propertyId, propertyBhk].filter(Boolean).join(' • ');
     const paymentBadge = paymentMode === 'complete' ? 'COMPLETE (FULL PAYMENT)' : 'TOKEN PAYMENT';
 
     return `<!DOCTYPE html>
@@ -214,9 +233,10 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
     .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #E2E8F0; font-size: 14px; }
     .row:last-child { border-bottom: none; }
     .label { color: #475569; }
-    .val { font-weight: 700; color: #0F172A; }
+    .val { font-weight: 700; color: #0F172A; text-align: right; }
     .total-row { font-size: 16px; font-weight: 900; color: #1E3A8A; padding-top: 8px; }
     .balance-row { font-size: 15px; font-weight: 800; color: ${numericBalanceLeft === 0 ? '#166534' : '#B45309'}; }
+    .terms-list { margin: 0; padding-left: 18px; font-size: 12.5px; color: #334155; line-height: 1.65; }
     .footer { text-align: center; margin-top: 22px; padding-top: 14px; border-top: 1px solid #E2E8F0; font-size: 13px; font-weight: 700; color: #1E3A8A; }
     .thanks-sub { font-size: 11px; color: #64748B; margin-top: 4px; font-weight: 400; }
   </style>
@@ -240,11 +260,14 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
     <div class="badge">${paymentBadge}</div>
 
     <div class="section">
-      <div class="section-title">Client &amp; Property Details</div>
+      <div class="section-title">Client, Owner &amp; Property Details</div>
       <div class="row"><span class="label">Client Name</span><span class="val">${clientName || 'Valued Client'}</span></div>
-      <div class="row"><span class="label">Property</span><span class="val">${propTitle}</span></div>
-      ${propertyLocation ? `<div class="row"><span class="label">Location</span><span class="val">${propertyLocation}</span></div>` : ''}
-      <div class="row"><span class="label">Transaction</span><span class="val">${String(transactionType).toUpperCase()}</span></div>
+      ${rOwnerName ? `<div class="row"><span class="label">Owner Name</span><span class="val">${rOwnerName}</span></div>` : ''}
+      <div class="row"><span class="label">Society Name</span><span class="val">${rSociety}</span></div>
+      ${rUnit ? `<div class="row"><span class="label">Flat / Tower / Unit</span><span class="val">${rUnit}${rFloor ? ` (Floor: ${rFloor})` : ''}</span></div>` : (rFloor ? `<div class="row"><span class="label">Floor</span><span class="val">${rFloor}</span></div>` : '')}
+      ${rLocation ? `<div class="row"><span class="label">Address</span><span class="val">${rLocation}</span></div>` : ''}
+      ${rBhk ? `<div class="row"><span class="label">Configuration</span><span class="val">${rBhk}</span></div>` : ''}
+      <div class="row"><span class="label">Agreement Type</span><span class="val">${isSaleTxn ? 'Sale Agreement' : 'Rent Agreement'}</span></div>
     </div>
 
     <div class="section">
@@ -258,6 +281,16 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
         <span class="label">Balance Left</span>
         <span class="val">${paymentMode === 'complete' ? '₹0 (Complete)' : fmtInr(numericBalanceLeft)}</span>
       </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Agreement Terms &amp; Confirmation</div>
+      <ol class="terms-list">
+        <li>This receipt confirms the ${isSaleTxn ? 'Sale' : 'Rent'} transaction for <strong>${rSociety}${rUnit ? `, ${rUnit}` : ''}</strong> between ${rOwnerName || 'the Property Owner'} (1st Party) and ${clientName || 'the Client'} (2nd Party).</li>
+        <li>${paymentMode === 'complete' ? 'Full agreed payment has been received and marked Complete.' : `Token payment of ${fmtInr(numericToken)} has been received; remaining balance of ${fmtInr(numericBalanceLeft)} is due prior to final agreement &amp; possession.`}</li>
+        <li>Standard KYC verification (Aadhaar &amp; Passport Photos) and signed agreement formalities apply before key handover.</li>
+        <li>All terms, tenure, and lock-in conditions are governed by the executed ${isSaleTxn ? 'Sale' : 'Rent'} Agreement.</li>
+      </ol>
     </div>
 
     <div class="footer">
@@ -336,7 +369,7 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}>
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={{ padding: 4 }}>
             <Ionicons name="arrow-back" size={22} color="#0F172A" />
@@ -347,7 +380,7 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
           </View>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
           {/* Summary Banner */}
           <View style={styles.summaryCard}>
             <View style={{ flex: 1 }}>
@@ -489,6 +522,16 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
             />
           </View>
 
+          {/* Address (shown below Floor on Receipt) */}
+          <Text style={[styles.label, { marginTop: 12 }]}>Property Address (Shown on Receipt)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Enter property address / sector / landmark"
+            placeholderTextColor="#94A3B8"
+            value={propertyAddress}
+            onChangeText={setPropertyAddress}
+          />
+
           {/* Notes */}
           <Text style={[styles.label, { marginTop: 12 }]}>Closing Notes</Text>
           <TextInput
@@ -596,24 +639,47 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
                 </View>
 
                 <View style={styles.receiptBox}>
-                  <Text style={styles.receiptBoxTitle}>CLIENT &amp; PROPERTY</Text>
+                  <Text style={styles.receiptBoxTitle}>CLIENT, OWNER &amp; PROPERTY</Text>
                   <View style={styles.receiptRow}>
                     <Text style={styles.receiptLabel}>Client Name</Text>
                     <Text style={styles.receiptVal}>{clientName}</Text>
                   </View>
-                  <View style={styles.receiptRow}>
-                    <Text style={styles.receiptLabel}>Property</Text>
-                    <Text style={styles.receiptVal}>{propertyLabel || propertyId}{propertyBhk ? ` • ${propertyBhk}` : ''}</Text>
-                  </View>
-                  {propertyLocation ? (
+                  {rOwnerName ? (
                     <View style={styles.receiptRow}>
-                      <Text style={styles.receiptLabel}>Location</Text>
-                      <Text style={styles.receiptVal}>{propertyLocation}</Text>
+                      <Text style={styles.receiptLabel}>Owner Name</Text>
+                      <Text style={styles.receiptVal}>{rOwnerName}</Text>
                     </View>
                   ) : null}
                   <View style={styles.receiptRow}>
-                    <Text style={styles.receiptLabel}>Type</Text>
-                    <Text style={styles.receiptVal}>{String(transactionType).toUpperCase()}</Text>
+                    <Text style={styles.receiptLabel}>Society Name</Text>
+                    <Text style={styles.receiptVal}>{rSociety}</Text>
+                  </View>
+                  {rUnit ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Flat / Tower / Unit</Text>
+                      <Text style={styles.receiptVal}>{rUnit}{rFloor ? ` (Floor: ${rFloor})` : ''}</Text>
+                    </View>
+                  ) : rFloor ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Floor</Text>
+                      <Text style={styles.receiptVal}>{rFloor}</Text>
+                    </View>
+                  ) : null}
+                  {rLocation ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Address</Text>
+                      <Text style={styles.receiptVal}>{rLocation}</Text>
+                    </View>
+                  ) : null}
+                  {rBhk ? (
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Configuration</Text>
+                      <Text style={styles.receiptVal}>{rBhk}</Text>
+                    </View>
+                  ) : null}
+                  <View style={[styles.receiptRow, { borderBottomWidth: 0 }]}>
+                    <Text style={styles.receiptLabel}>Agreement Type</Text>
+                    <Text style={styles.receiptVal}>{isSaleTxn ? 'Sale Agreement' : 'Rent Agreement'}</Text>
                   </View>
                 </View>
 
@@ -635,6 +701,16 @@ export const ClosingDealModal: React.FC<ClosingDealModalProps> = ({
                       {paymentMode === 'complete' ? '₹0 (Complete)' : fmtInr(numericBalanceLeft)}
                     </Text>
                   </View>
+                </View>
+
+                <View style={styles.receiptBox}>
+                  <Text style={styles.receiptBoxTitle}>AGREEMENT TERMS &amp; CONFIRMATION</Text>
+                  <Text style={{ fontSize: 11.5, color: '#334155', lineHeight: 18 }}>
+                    1. Confirms {isSaleTxn ? 'Sale' : 'Rent'} transaction for {rSociety}{rUnit ? `, ${rUnit}` : ''} between {rOwnerName || 'Owner'} (1st Party) and {clientName} (2nd Party).{'\n'}
+                    2. {paymentMode === 'complete' ? 'Full agreed payment received and marked Complete.' : `Token of ${fmtInr(numericToken)} received; balance of ${fmtInr(numericBalanceLeft)} due prior to handover.`}{'\n'}
+                    3. KYC verification and signed agreement formalities apply prior to possession.{'\n'}
+                    4. Governed by the executed {isSaleTxn ? 'Sale' : 'Rent'} Agreement terms.
+                  </Text>
                 </View>
 
                 <View style={{ borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 14, alignItems: 'center', marginTop: 6 }}>

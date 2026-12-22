@@ -535,7 +535,9 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             {[
               { id: 'specs', label: 'Property Details', icon: 'home-outline' },
               { id: 'owner', label: 'Owner & Agent', icon: 'person-outline' },
-              { id: 'verification', label: 'Documents & Verification', icon: 'shield-checkmark-outline' },
+              ...(!(property as any).is_external
+                ? [{ id: 'verification', label: 'Documents & Verification', icon: 'shield-checkmark-outline' }]
+                : []),
               { id: 'timeline', label: 'Activity History', icon: 'time-outline' },
             ].map((tab) => {
               const active = activeDetailTab === tab.id;
@@ -619,15 +621,17 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                       </View>
                     </View>
 
-                    <View style={styles.specItem}>
-                      <Ionicons name="megaphone-outline" size={16} color="#1D4ED8" />
-                      <View>
-                        <Text style={styles.specLabel}>Added Through</Text>
-                        <Text style={styles.specValue}>{(property as any).generated_via || 'Direct'}</Text>
+                    {!(property as any).is_external && (
+                      <View style={styles.specItem}>
+                        <Ionicons name="megaphone-outline" size={16} color="#1D4ED8" />
+                        <View>
+                          <Text style={styles.specLabel}>Added Through</Text>
+                          <Text style={styles.specValue}>{(property as any).generated_via || 'Direct'}</Text>
+                        </View>
                       </View>
-                    </View>
+                    )}
 
-                    {(property as any).generated_via === 'Other' && (property as any).generated_via_other && (
+                    {!(property as any).is_external && (property as any).generated_via === 'Other' && (property as any).generated_via_other && (
                       <View style={[styles.specItem, { width: '100%' }]}>
                         <Ionicons name="information-circle-outline" size={16} color="#D97706" />
                         <View style={{ flex: 1 }}>
@@ -641,13 +645,15 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                       </View>
                     )}
 
-                    <View style={styles.specItem}>
-                      <Ionicons name="cash-outline" size={16} color="#16A34A" />
-                      <View>
-                        <Text style={styles.specLabel}>Owner&apos;s Brokerage</Text>
-                        <Text style={styles.specValue}>{(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}</Text>
+                    {!(property as any).is_external && (
+                      <View style={styles.specItem}>
+                        <Ionicons name="cash-outline" size={16} color="#16A34A" />
+                        <View>
+                          <Text style={styles.specLabel}>Owner&apos;s Brokerage</Text>
+                          <Text style={styles.specValue}>{(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}</Text>
+                        </View>
                       </View>
-                    </View>
+                    )}
 
                     {property.additional_rooms && property.additional_rooms.length > 0 && (
                       <View style={styles.specItem}>
@@ -875,7 +881,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             )}
 
             {/* TAB 3: VERIFICATION CHECKLIST */}
-            {activeDetailTab === 'verification' && (() => {
+            {!(property as any).is_external && activeDetailTab === 'verification' && (() => {
               const checklist = (property as any).verification_checklist || {};
               const bothVerified = Boolean(
                 (property as any).is_verified &&
@@ -1672,10 +1678,12 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Agent / Broker Phone</Text>
               <TextInput style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13, marginBottom: 10 }} value={editAgentPhone} onChangeText={setEditAgentPhone} keyboardType="phone-pad" />
 
-              <TouchableOpacity onPress={() => setEditOwnerBrokerage(!editOwnerBrokerage)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <Ionicons name={editOwnerBrokerage ? 'checkbox' : 'square-outline'} size={20} color="#16A34A" />
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#1E293B' }}>Owner Giving Brokerage</Text>
-              </TouchableOpacity>
+              {!(property as any).is_external && (
+                <TouchableOpacity onPress={() => setEditOwnerBrokerage(!editOwnerBrokerage)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                  <Ionicons name={editOwnerBrokerage ? 'checkbox' : 'square-outline'} size={20} color="#16A34A" />
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#1E293B' }}>Owner Giving Brokerage</Text>
+                </TouchableOpacity>
+              )}
 
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Notes</Text>
               <TextInput style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13, minHeight: 80, textAlignVertical: 'top', marginBottom: 24 }} value={editNotes} onChangeText={setEditNotes} multiline />

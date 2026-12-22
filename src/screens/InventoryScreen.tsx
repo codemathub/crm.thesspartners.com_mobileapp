@@ -212,6 +212,18 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             items.push(p);
           }
         });
+      } else if (statusFilter === 'Available' || statusFilter === 'External') {
+        const [availRes, resRes] = await Promise.all([
+          mobileApi.getProperties(q.trim() || undefined, undefined, 'available', isExtFilter, false, 100),
+          mobileApi.getProperties(q.trim() || undefined, undefined, 'reserved', isExtFilter, false, 100),
+        ]);
+        const seen = new Set<string>();
+        [...(availRes.items || []), ...(resRes.items || [])].forEach((p) => {
+          if (!seen.has(p.property_id)) {
+            seen.add(p.property_id);
+            items.push(p);
+          }
+        });
       } else {
         const apiStatus = statusFilter === 'Archives' ? 'archived' : 'available';
         const res = await mobileApi.getProperties(q.trim() || undefined, undefined, apiStatus, isExtFilter, includeArch, 100);
@@ -219,7 +231,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       }
 
       if (statusFilter === 'Available') {
-        items = items.filter((p: any) => p.status === 'available' && !p.is_external);
+        items = items.filter((p: any) => (p.status === 'available' || p.status === 'reserved') && !p.is_external);
       } else if (statusFilter === 'New') {
         items = items.filter((p: any) => {
           if (p.status !== 'available' || p.is_external) return false;
@@ -230,7 +242,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       } else if (statusFilter === 'Policy15') {
         items = items.filter((p: any) => p.status === 'available' && !p.is_external && (p.policy_plan === '15_days' || p.priority_status === 'top_priority'));
       } else if (statusFilter === 'External') {
-        items = items.filter((p: any) => p.status === 'available' && Boolean(p.is_external));
+        items = items.filter((p: any) => (p.status === 'available' || p.status === 'reserved') && Boolean(p.is_external));
       } else if (statusFilter === 'Rented') {
         items = items.filter((p: any) => p.status === 'rented' || p.status === 'sold');
       } else if (statusFilter === 'Archives') {
@@ -785,7 +797,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                             styles.statusBadge,
                             {
                               backgroundColor:
-                                item.status === 'available' ? '#DCFCE7' : item.status === 'rented' ? '#EFF6FF' : '#FEE2E2',
+                                item.status === 'available'
+                                  ? '#DCFCE7'
+                                  : item.status === 'rented' || item.status === 'sold'
+                                  ? '#EFF6FF'
+                                  : item.status === 'reserved'
+                                  ? '#FEF3C7'
+                                  : '#FEE2E2',
                             },
                           ]}
                         >
@@ -794,12 +812,24 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                               styles.statusBadgeText,
                               {
                                 color:
-                                  item.status === 'available' ? '#16A34A' : item.status === 'rented' ? '#2563EB' : '#DC2626',
+                                  item.status === 'available'
+                                    ? '#16A34A'
+                                    : item.status === 'rented' || item.status === 'sold'
+                                    ? '#2563EB'
+                                    : item.status === 'reserved'
+                                    ? '#B45309'
+                                    : '#DC2626',
                               },
                             ]}
                           >
                             {item.status === 'archived' || item.status === 'unavailable'
                               ? 'Unavailable'
+                              : item.status === 'rented'
+                              ? 'Rent Out'
+                              : item.status === 'sold'
+                              ? 'Rent Out / Closed'
+                              : item.status === 'reserved'
+                              ? 'Reserved'
                               : item.status.charAt(0).toUpperCase() + item.status.slice(1)}
                           </Text>
                         </View>
@@ -859,19 +889,23 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
                   {/* Hairline Footer */}
                   <View style={styles.stitchCardFooter}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <View
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: 4,
-                          backgroundColor: isVerified ? '#16A34A' : '#D97706',
-                        }}
-                      />
-                      <Text style={styles.verifiedLabel}>
-                        {isVerified ? 'Verified' : 'Pending Verification'}
-                      </Text>
-                    </View>
+                    {item.is_external ? (
+                      <View />
+                    ) : (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: 4,
+                            backgroundColor: isVerified ? '#16A34A' : '#D97706',
+                          }}
+                        />
+                        <Text style={styles.verifiedLabel}>
+                          {isVerified ? 'Verified' : 'Pending Verification'}
+                        </Text>
+                      </View>
+                    )}
 
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <TouchableOpacity

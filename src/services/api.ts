@@ -209,7 +209,7 @@ function toFriendlyErrorMessage(raw: string, statusCode?: number, endpoint?: str
   if (lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('server unreachable')) {
     return 'Unable to connect to the server. Please try again shortly.';
   }
-  if (lower.includes('timed out') || lower.includes('timeout') || lower.includes('abort')) {
+  if (lower.includes('timed out') || lower.includes('timeout') || lower === 'aborterror' || lower.includes('request aborted')) {
     return 'The server is taking too long to respond. Please check your internet and try again.';
   }
   if (
@@ -222,7 +222,7 @@ function toFriendlyErrorMessage(raw: string, statusCode?: number, endpoint?: str
   if (isLoginEndpoint && (statusCode === 401 || lower.includes('incorrect') || lower.includes('invalid') || lower.includes('credentials') || lower.includes('password'))) {
     return 'Incorrect email or password. Please try again.';
   }
-  if (statusCode === 401 || lower.includes('token') || lower.includes('unauthorized') || lower.includes('session expired')) {
+  if (statusCode === 401 || lower.includes('invalid token') || lower.includes('token expired') || lower.includes('unauthorized') || lower.includes('session expired')) {
     return 'Your session has expired. Please log in again.';
   }
   if (statusCode === 403 || lower.includes('forbidden') || lower.includes('permission')) {
@@ -406,6 +406,7 @@ export interface MobileProperty {
   agent_phone?: string;
   tenant_type?: string;
   status: 'available' | 'rented' | 'sold' | 'reserved' | 'under_negotiation' | 'archived' | 'unavailable' | 'on_hold';
+  is_external?: boolean;
   unavailable_reason?: string;
   notes?: string;
   created_by?: string;
