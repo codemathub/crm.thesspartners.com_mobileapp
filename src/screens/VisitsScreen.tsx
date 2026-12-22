@@ -31,6 +31,7 @@ import { DateTimePickerField, DateTimePickerModal } from '../components/DateTime
 import { parseUtcDate, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder, cancelActivityReminder } from '../services/notifications';
 import { useLockRootTabSwipe } from '../utils/useTabSwipe';
+import { InventoryScreen } from './InventoryScreen';
 
 const safeLocale = (val: any): string => {
   if (val === null || val === undefined || isNaN(Number(val))) return '0';
@@ -166,6 +167,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   const [selectedPropertyContext, setSelectedPropertyContext] = useState<any | null>(null);
   const [fieldAgents, setFieldAgents] = useState<any[]>([]);
   const [isOtherProperty, setIsOtherProperty] = useState(false);
+  const [addExternalPropOpen, setAddExternalPropOpen] = useState(false);
   const [externalPropSource, setExternalPropSource] = useState('');
   const [externalPropId, setExternalPropId] = useState('');
   const [externalPropDetails, setExternalPropDetails] = useState('');
@@ -191,6 +193,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   const [completeModalItem, setCompleteModalItem] = useState<MobileVisit | null>(null);
   const [outcome, setOutcome] = useState('Ready for Meeting');
   const [dealAmount, setDealAmount] = useState('');
+  const [tokenAmountDirect, setTokenAmountDirect] = useState('');
   const [remarks, setRemarks] = useState('');
   const [submittingComplete, setSubmittingComplete] = useState(false);
 
@@ -485,6 +488,21 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           'Visit Recorded',
           `Visit recorded as Not Interested. Linked enquiry updated.`,
         );
+      } else if (outcome === 'Close Deal Directly' && userRole !== 'field_executive') {
+        if (!dealAmount.trim() || !tokenAmountDirect.trim() || remarks.trim().length < 3) {
+          Alert.alert('Required', 'Please enter Final Price, Token / Full Payment amount, and closing notes (min 3 characters).');
+          setSubmittingComplete(false);
+          return;
+        }
+        await mobileApi.completeVisit(completeModalItem.visit_id, outcome, remarks.trim());
+        await mobileApi.closeEnquiryDeal(completeModalItem.enquiry_id, {
+          property_id: completeModalItem.property_id || 'OTHER',
+          deal_amount: Number(dealAmount),
+          final_price: Number(dealAmount),
+          token_amount: Number(tokenAmountDirect),
+          final_remarks: remarks.trim(),
+        });
+        Alert.alert('Deal Closing Started', 'Moved directly to Closing Deals for documentation.');
       } else {
         await mobileApi.completeVisit(completeModalItem.visit_id, outcome, remarks.trim() || undefined);
         Alert.alert('Visit Completed', `Visit recorded with outcome: ${outcome}`);
@@ -492,8 +510,9 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       // Cancel upcoming notification reminders for this completed visit
       cancelActivityReminder('visit', completeModalItem.visit_id);
       setCompleteModalItem(null);
-      setOutcome('Ready for Meeting');
+      setOutcome('Schedule Meeting');
       setDealAmount('');
+      setTokenAmountDirect('');
       setRemarks('');
       fetchVisits();
     } catch (err: any) {
@@ -530,13 +549,9 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
   };
 
   const handleScheduleVisit = async () => {
-    const targetPropId = isOtherProperty ? 'OTHER' : propertyId.trim().toUpperCase();
+    const targetPropId = propertyId.trim().toUpperCase();
     if (!enquiryId.trim() || !targetPropId) {
-      Alert.alert('Validation Error', 'Enquiry ID and Property are required.');
-      return;
-    }
-    if (isOtherProperty && (!externalPropSource.trim() || !externalPropDetails.trim())) {
-      Alert.alert('Validation Error', 'Please enter outside property source and details.');
+      Alert.alert('Validation Error', isOtherProperty ? 'Please search and select an External Property or tap Other to add one.' : 'Enquiry ID and Property are required.');
       return;
     }
     if (visitMode === 'assign' && !assignedFieldAgentId) {
@@ -1175,84 +1190,144 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                         </View>
                       )}
 
-                      {/* Action Button Row */}
+                      {/* Action Button Row (State-Based per Visit) */}
                       <View style={styles.actionBtnRow}>
-                        {item.status !== 'completed' && item.status !== 'cancelled' ? (
-                          <>
-                            {(userRole !== 'executive' || (effectiveUserId && (String(item.assigned_to || '') === String(effectiveUserId) || ((item as any).assignment_type === 'self' && String((item as any).scheduled_by || '') === String(effectiveUserId))))) && (
-                              <TouchableOpacity
-                                style={styles.primaryActionBtn}
-                                onPress={() => {
-                                  setCompleteModalItem(item);
-                                  setOutcome('Ready for Meeting');
-                                  setDealAmount(item.property_amount ? String(item.property_amount) : '');
-                                  setRemarks('');
-                                }}
-                                activeOpacity={0.85}
-                              >
-                                <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
-                                <Text style={styles.primaryActionBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Mark as Completed</Text>
-                              </TouchableOpacity>
-                            )}
+                        {(() => {
+                          const enqSt = String((item as any).enquiry_status || '').toLowerCase();
+                          const propSt = String((item as any).property_status || '').toLowerCase();
+                          const isClosedState = isDealClosed || ['deal_closed', 'fulfilled'].includes(enqSt) || ['rented', 'sold'].includes(propSt);
+                          const isClosingState = !isClosedState && ['closing', 'closing_initiated'].includes(enqSt);
+                          const isAbortedState = !isClosedState && ['aborted', 'not_interested', 'cancelled'].includes(enqSt);
+                          const hasMeetingScheduled = Boolean((item as any).has_active_meeting);
+                          const outLower = String(item.outcome || '').toLowerCase();
+                          const isNotInterested = outLower.includes('not interested') || outLower.includes('disliked');
+                          const isInterestedOutcome = !isNotInterested && (outLower.includes('interested') || outLower.includes('ready') || outLower.includes('schedule meeting') || outLower.includes('close deal'));
+                          const isRevisitOutcome = outLower.includes('another') || outLower.includes('revisit');
 
-                            <TouchableOpacity
-                              style={styles.secondaryActionBtn}
-                              onPress={() => {
-                                setRescheduleModalItem(item);
-                                setNewDate('');
-                                setRescheduleReason('');
-                              }}
-                              activeOpacity={0.85}
-                            >
-                              <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
-                              <Text style={styles.secondaryActionBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Reschedule Visit</Text>
-                            </TouchableOpacity>
-                          </>
-                        ) : (
-                          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4, gap: 6 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Ionicons name="checkmark-circle-outline" size={16} color="#16A34A" />
-                              <Text style={{ fontSize: 12, color: '#16A34A', fontWeight: '700' }}>
-                                Concluded {isDealClosed ? '• Deal Closed 🏆' : ''}
-                              </Text>
-                            </View>
-                            {userRole === 'field_executive' ? (
-                              <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
-                                <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>Admin Notified</Text>
+                          if (isClosedState) {
+                            return (
+                              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
+                                  <Ionicons name="trophy" size={14} color="#16A34A" />
+                                  <Text style={{ fontSize: 12, color: '#166534', fontWeight: '700' }}>Deal Closed</Text>
+                                </View>
                               </View>
-                            ) : (!isDealClosed && !(item as any).has_active_meeting && !['closing', 'closing_initiated', 'deal_closed', 'fulfilled', 'aborted'].includes(String((item as any).enquiry_status || '').toLowerCase()) && !['rented', 'sold'].includes(String((item as any).property_status || '').toLowerCase()) && ((item.outcome || '').toLowerCase().includes('interested') || (item.outcome || '').toLowerCase().includes('ready') || (item.outcome || '').toLowerCase().includes('close deal')) && !(item.outcome || '').toLowerCase().includes('not interested')) ? (
-                              <TouchableOpacity
-                                style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
-                                onPress={async () => {
-                                  try {
-                                    await mobileApi.scheduleMeeting({
-                                      enquiry_id: item.enquiry_id,
-                                      property_id: item.property_id,
-                                      visit_id: item.visit_id,
-                                      scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
-                                      notes: `Meeting scheduled after visit #${item.visit_id} (${item.outcome})`,
-                                    });
-                                    Alert.alert('Meeting Scheduled', `Meeting scheduled for ${item.customer_name} on ${item.property_id}!`);
-                                  } catch (err: any) {
-                                    Alert.alert('Meeting Info', err.message || 'Could not schedule meeting');
-                                  }
-                                }}
-                              >
-                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Schedule Meeting</Text>
-                              </TouchableOpacity>
-                            ) : ((item.outcome || '').toLowerCase().includes('another') || (item.outcome || '').toLowerCase().includes('revisit')) ? (
-                              <TouchableOpacity
-                                style={{ backgroundColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
-                                onPress={() => {
-                                  setEnquiryId(item.enquiry_id);
-                                  setScheduleModalVisible(true);
-                                }}
-                              >
-                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Schedule Another Visit</Text>
-                              </TouchableOpacity>
-                            ) : null}
-                          </View>
-                        )}
+                            );
+                          }
+
+                          if (isClosingState) {
+                            return (
+                              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
+                                  <Ionicons name="document-text-outline" size={14} color="#B45309" />
+                                  <Text style={{ fontSize: 12, color: '#92400E', fontWeight: '700' }}>Deal Closing in Progress</Text>
+                                </View>
+                              </View>
+                            );
+                          }
+
+                          if (isAbortedState || item.status === 'cancelled') {
+                            return (
+                              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
+                                  <Ionicons name="close-circle-outline" size={14} color="#DC2626" />
+                                  <Text style={{ fontSize: 12, color: '#991B1B', fontWeight: '700' }}>
+                                    {item.status === 'cancelled' ? 'Visit Cancelled' : 'Enquiry Aborted'}
+                                  </Text>
+                                </View>
+                              </View>
+                            );
+                          }
+
+                          if (item.status !== 'completed') {
+                            return (
+                              <>
+                                {(userRole !== 'executive' || (effectiveUserId && (String(item.assigned_to || '') === String(effectiveUserId) || ((item as any).assignment_type === 'self' && String((item as any).scheduled_by || '') === String(effectiveUserId))))) && (
+                                  <TouchableOpacity
+                                    style={styles.primaryActionBtn}
+                                    onPress={() => {
+                                      setCompleteModalItem(item);
+                                      setOutcome('Ready for Meeting');
+                                      setDealAmount(item.property_amount ? String(item.property_amount) : '');
+                                      setRemarks('');
+                                    }}
+                                    activeOpacity={0.85}
+                                  >
+                                    <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
+                                    <Text style={styles.primaryActionBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Mark as Completed</Text>
+                                  </TouchableOpacity>
+                                )}
+
+                                <TouchableOpacity
+                                  style={styles.secondaryActionBtn}
+                                  onPress={() => {
+                                    setRescheduleModalItem(item);
+                                    setNewDate('');
+                                    setRescheduleReason('');
+                                  }}
+                                  activeOpacity={0.85}
+                                >
+                                  <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
+                                  <Text style={styles.secondaryActionBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Reschedule Visit</Text>
+                                </TouchableOpacity>
+                              </>
+                            );
+                          }
+
+                          return (
+                            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4, gap: 6 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                <Ionicons name="checkmark-circle-outline" size={16} color="#16A34A" />
+                                <Text style={{ fontSize: 12, color: '#16A34A', fontWeight: '700' }}>Concluded</Text>
+                              </View>
+                              {userRole === 'field_executive' ? (
+                                <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                                  <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>Admin Notified</Text>
+                                </View>
+                              ) : hasMeetingScheduled ? (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                                  <Ionicons name="people-outline" size={13} color="#1D4ED8" />
+                                  <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>Meeting Scheduled</Text>
+                                </View>
+                              ) : isInterestedOutcome ? (
+                                <TouchableOpacity
+                                  style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                                  onPress={async () => {
+                                    try {
+                                      await mobileApi.scheduleMeeting({
+                                        enquiry_id: item.enquiry_id,
+                                        property_id: item.property_id,
+                                        visit_id: item.visit_id,
+                                        scheduled_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
+                                        notes: `Meeting scheduled after visit #${item.visit_id} (${item.outcome})`,
+                                      });
+                                      Alert.alert('Meeting Scheduled', `Meeting scheduled for ${item.customer_name} on ${item.property_id}!`);
+                                      fetchVisits();
+                                    } catch (err: any) {
+                                      Alert.alert('Meeting Info', err.message || 'Could not schedule meeting');
+                                    }
+                                  }}
+                                >
+                                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Schedule Meeting</Text>
+                                </TouchableOpacity>
+                              ) : isRevisitOutcome ? (
+                                <TouchableOpacity
+                                  style={{ backgroundColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                                  onPress={() => {
+                                    setEnquiryId(item.enquiry_id);
+                                    setScheduleModalVisible(true);
+                                  }}
+                                >
+                                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Schedule Another Visit</Text>
+                                </TouchableOpacity>
+                              ) : isNotInterested ? (
+                                <View style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}>
+                                  <Text style={{ color: '#64748B', fontSize: 11, fontWeight: '700' }}>Not Interested</Text>
+                                </View>
+                              ) : null}
+                            </View>
+                          );
+                        })()}
                       </View>
                     </TouchableOpacity>
                   );
@@ -1343,7 +1418,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   style={[styles.segmentBtn, isOtherProperty && styles.segmentBtnActive]}
                   onPress={() => setIsOtherProperty(true)}
                 >
-                  <Text style={[styles.segmentBtnText, isOtherProperty && styles.segmentBtnTextActive]}>Other (Outside)</Text>
+                  <Text style={[styles.segmentBtnText, isOtherProperty && styles.segmentBtnTextActive]}>External Property</Text>
                 </TouchableOpacity>
               </View>
 
@@ -1355,6 +1430,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     value={propertyId}
                     onChangeId={setPropertyId}
                     entityType="property"
+                    externalOnly={false}
                     required
                     helperText="Type 2-3 characters (e.g. AE, 203, ACE) to select property unit"
                   />
@@ -1376,60 +1452,34 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   )}
                 </>
               ) : (
-                <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6, marginBottom: 10 }}>
-                  <Text style={styles.formLabel}>Outside Property Details *</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="From where (Broker / Portal / Owner Name & Phone) *"
-                    value={externalPropSource}
-                    onChangeText={setExternalPropSource}
+                <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 8, marginBottom: 10, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <AutocompleteIdInput
+                    label="Search Existing External Property"
+                    placeholder="Search external properties by society, owner, or ID..."
+                    value={propertyId}
+                    onChangeId={setPropertyId}
+                    entityType="property"
+                    externalOnly={true}
                   />
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="Outside Property ID / Unit No."
-                    value={externalPropId}
-                    onChangeText={setExternalPropId}
-                  />
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="External Owner / Contact Name"
-                    value={externalOwnerName}
-                    onChangeText={setExternalOwnerName}
-                  />
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="External Owner Mobile (10 digits)"
-                    keyboardType="phone-pad"
-                    value={externalOwnerPhone}
-                    onChangeText={setExternalOwnerPhone}
-                  />
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {(['Semi', 'Fully', 'Raw'] as const).map((f) => (
-                      <TouchableOpacity
-                        key={f}
-                        style={[styles.segmentBtn, externalFurnishing === f && styles.segmentBtnActive]}
-                        onPress={() => setExternalFurnishing(f)}
-                      >
-                        <Text style={[styles.segmentBtnText, externalFurnishing === f && styles.segmentBtnTextActive]}>{f}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  {isAdminOrSuper && (
-                    <TouchableOpacity
-                      onPress={() => setAllowExternalOwnerMobile(!allowExternalOwnerMobile)}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}
-                    >
-                      <Ionicons name={allowExternalOwnerMobile ? 'checkbox' : 'square-outline'} size={18} color="#2563EB" />
-                      <Text style={{ fontSize: 12, color: '#334155' }}>Show External Owner Mobile to Field Staff</Text>
-                    </TouchableOpacity>
-                  )}
-                  <TextInput
-                    style={[styles.formInput, { height: 55 }]}
-                    placeholder="Full details for Field Executive (Society, Rent/Price, Keys) *"
-                    value={externalPropDetails}
-                    onChangeText={setExternalPropDetails}
-                    multiline
-                  />
+                  <TouchableOpacity
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      backgroundColor: '#EFF6FF',
+                      borderWidth: 1,
+                      borderColor: '#BFDBFE',
+                      borderRadius: 10,
+                      paddingVertical: 10,
+                    }}
+                    onPress={() => setAddExternalPropOpen(true)}
+                  >
+                    <Ionicons name="add-circle-outline" size={16} color="#1D4ED8" />
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#1D4ED8' }}>
+                      Other — Add New External Property
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               )}
 
@@ -1493,13 +1543,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                 <Text style={styles.formLabel}>Select Visit Outcome *</Text>
                 <View style={styles.outcomeChipsContainer}>
                   {[
-                    { label: 'Ready for Meeting', value: 'Ready for Meeting', activeColor: '#2563EB', activeBg: '#DBEAFE' },
-                    { label: 'Need Another Unit', value: 'Need Another Unit', activeColor: '#D97706', activeBg: '#FEF3C7' },
-                    { label: 'Interested', value: 'Interested', activeColor: '#16A34A', activeBg: '#DCFCE7' },
-                    { label: 'Tell Executive to Close Deal Now', value: 'Tell Executive to Close Deal Now', activeColor: '#0F172A', activeBg: '#E2E8F0' },
-                    ...(userRole !== 'field_executive'
-                      ? [{ label: 'Not Interested', value: 'Disliked / Not Interested', activeColor: '#DC2626', activeBg: '#FEE2E2' }]
-                      : []),
+                    { label: 'Schedule Meeting', value: 'Schedule Meeting', activeColor: '#2563EB', activeBg: '#DBEAFE' },
+                    { label: 'Need Another Option', value: 'Need Another Option', activeColor: '#D97706', activeBg: '#FEF3C7' },
+                    ...(userRole === 'field_executive'
+                      ? [{ label: 'Tell Executive to Close Deal Directly', value: 'Tell Executive to Close Deal Directly', activeColor: '#16A34A', activeBg: '#DCFCE7' }]
+                      : [
+                          { label: 'Close Deal Directly', value: 'Close Deal Directly', activeColor: '#16A34A', activeBg: '#DCFCE7' },
+                          { label: 'Not Interested', value: 'Disliked / Not Interested', activeColor: '#DC2626', activeBg: '#FEE2E2' },
+                        ]),
                   ].map((chip) => {
                     const isSelected = outcome === chip.value;
                     return (
@@ -1538,18 +1589,31 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   </View>
                 )}
 
-                {/* Deal Amount input for closed deals */}
-                {(outcome.includes('Deal Closed') || outcome.includes('Booked')) && (
-                  <View style={{ marginTop: 8 }}>
-                    <Text style={styles.formLabel}>Agreed Deal Amount (₹)</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      keyboardType="numeric"
-                      placeholder={`e.g. ${completeModalItem.property_amount || 25000}`}
-                      value={dealAmount}
-                      onChangeText={setDealAmount}
-                      placeholderTextColor={themeTokens.colors.textSecondary}
-                    />
+                {/* Deal Amount & Token input for Close Deal Directly */}
+                {(outcome === 'Close Deal Directly' || outcome.includes('Deal Closed') || outcome.includes('Booked')) && userRole !== 'field_executive' && (
+                  <View style={{ marginTop: 8, gap: 8 }}>
+                    <View>
+                      <Text style={styles.formLabel}>Final Agreed Price (₹) *</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        keyboardType="numeric"
+                        placeholder={`e.g. ${completeModalItem.property_amount || 25000}`}
+                        value={dealAmount}
+                        onChangeText={setDealAmount}
+                        placeholderTextColor={themeTokens.colors.textSecondary}
+                      />
+                    </View>
+                    <View>
+                      <Text style={styles.formLabel}>Token / Full Payment (₹) *</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        keyboardType="numeric"
+                        placeholder="Enter token or full payment amount"
+                        value={tokenAmountDirect}
+                        onChangeText={setTokenAmountDirect}
+                        placeholderTextColor={themeTokens.colors.textSecondary}
+                      />
+                    </View>
                   </View>
                 )}
 
@@ -2217,6 +2281,24 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         }}
         onClose={() => setFilterDateModalVisible(false)}
       />
+
+      {/* Full-Screen Add External Property (Exact Same Form as Inventory) */}
+      {addExternalPropOpen && (
+        <Modal visible={addExternalPropOpen} animationType="slide" transparent={false} onRequestClose={() => setAddExternalPropOpen(false)}>
+          <InventoryScreen
+            userRole={userRole}
+            defaultIsExternal={true}
+            forceOpenAddModal={true}
+            onCloseAddModal={() => setAddExternalPropOpen(false)}
+            onPropertyCreated={(created) => {
+              setPropertyId(created.property_id);
+              setIsOtherProperty(false);
+              setAddExternalPropOpen(false);
+              showToast('External Property Selected', `#${created.property_id} added to External Inventory and selected for this visit.`, 'success');
+            }}
+          />
+        </Modal>
+      )}
     </View>
   );
 };

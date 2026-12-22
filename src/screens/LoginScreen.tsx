@@ -162,10 +162,30 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, initia
     try {
       const caps = await getBiometricCapabilities();
       setBiometrics(caps);
-      // Retrieve saved 7-day session unconditionally so Quick Unlock card is active
       const session = await getSavedBiometricSession();
-      if (session) {
+      if (session && session.token) {
         setSavedSession(session);
+        // Auto-restore persistent session unless user logged out, was deactivated, or was restricted
+        if (initialSplash) {
+          setMobileAuthToken(session.token);
+          try {
+            const meRes = await mobileApi.me();
+            onLoginSuccess(meRes.user || meRes);
+            return;
+          } catch (apiErr: any) {
+            const errStr = String(apiErr?.message || '').toLowerCase();
+            if (errStr.includes('401') || errStr.includes('403') || errStr.includes('unauthorized') || errStr.includes('deactivated') || errStr.includes('inactive') || errStr.includes('restricted') || errStr.includes('expired')) {
+              await clearBiometricSession();
+              setMobileAuthToken(null);
+              setSavedSession(null);
+              setErrorMessage(apiErr?.message || 'Your session is no longer active. Please sign in again.');
+            } else {
+              // Offline / transient network issue -> keep user signed in with saved session
+              onLoginSuccess(session.user);
+              return;
+            }
+          }
+        }
       }
     } catch (err) {
       console.warn('Biometrics check error:', err);
@@ -200,13 +220,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, initia
         onLoginSuccess(meRes.user || meRes);
       } catch (apiErr: any) {
         const errStr = apiErr.message || '';
-        if (errStr.includes('401') || errStr.includes('Unauthorized') || errStr.includes('expired')) {
+        const lowerErr = errStr.toLowerCase();
+        if (lowerErr.includes('deactivated') || lowerErr.includes('revoked') || lowerErr.includes('restricted') || lowerErr.includes('403')) {
           await clearBiometricSession();
           setSavedSession(null);
           setShowPasswordFallback(true);
-          setErrorMessage('Your 7-day session has expired on the server. Please enter your password to renew.');
+          setErrorMessage(errStr || 'Your account has been restricted. Please contact admin.');
+        } else if (errStr.includes('401') || lowerErr.includes('unauthorized') || lowerErr.includes('expired') || lowerErr.includes('signed out')) {
+          await clearBiometricSession();
+          setSavedSession(null);
+          setShowPasswordFallback(true);
+          setErrorMessage('Please enter your password to sign in.');
         } else {
-          // In field situations with poor network, honor verified local 7-day session
+          // In field situations with poor network, honor verified local session
           onLoginSuccess(targetSession.user);
         }
       }
@@ -394,7 +420,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, initia
                 </View>
                 <View style={styles.secureBadge}>
                   <Ionicons name="shield-checkmark" size={12} color="#057A55" style={{ marginRight: 4 }} />
-                  <Text style={styles.secureBadgeText}>7-Day Active</Text>
+                  <Text style={styles.secureBadgeText}>Active</Text>
                 </View>
               </View>
 

@@ -72,7 +72,8 @@
         {
           "faceIDPermission": "Allow G² Brothers CRM to securely authenticate field executives using Face ID"
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

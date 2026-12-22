@@ -458,6 +458,25 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         ? selectedFurnishings[0]
         : furnishing;
 
+      if (preferredSocietyId === 'OTHER' && preferredSocietyOther.trim()) {
+        try {
+          await mobileApi.createSociety(preferredSocietyOther.trim(), finalLoc || undefined);
+        } catch {}
+        try {
+          const refreshedSocs = await mobileApi.getSocieties();
+          setSocieties(Array.isArray(refreshedSocs) ? refreshedSocs : ((refreshedSocs as any)?.items || []));
+        } catch {}
+      }
+      if (preferredLoc === 'Other' && preferredLocOther.trim()) {
+        try {
+          await mobileApi.createMasterDataOption('location', preferredLocOther.trim());
+        } catch {}
+        try {
+          const refreshedLocs = await mobileApi.getMasterData('location');
+          if (Array.isArray(refreshedLocs)) setMasterLocations(refreshedLocs);
+        } catch {}
+      }
+
       // Create standalone enquiry with direct contact & requirement fields
       const createdEnq = await mobileApi.createEnquiry({
         customer_name: cleanCustName,
@@ -506,7 +525,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       setSelectedFurnishings([]);
       setPreferredSocietyId('OTHER');
       setPreferredSocietyName('Other');
+      setPreferredSocietyOther('');
       setPreferredLoc('');
+      setPreferredLocOther('');
       setBudgetMin('');
       setBudgetMax('');
       setExpectedMoveInDate('');
@@ -1401,7 +1422,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   onChangeText={setSocietySearch}
                   placeholderTextColor="#9CA3AF"
                 />
-                <ScrollView style={{ marginTop: 4 }}>
+                <ScrollView style={{ maxHeight: 240, marginTop: 4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                   {/* Default Other Society Option */}
                   <TouchableOpacity
                     style={[
@@ -1481,7 +1502,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   onChangeText={setLocationSearch}
                   placeholderTextColor="#9CA3AF"
                 />
-                <ScrollView style={{ marginTop: 4 }}>
+                <ScrollView style={{ maxHeight: 240, marginTop: 4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                   <TouchableOpacity
                     style={[
                       styles.societyListItem,

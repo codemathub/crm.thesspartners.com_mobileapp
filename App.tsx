@@ -45,6 +45,7 @@ import {
   cleanUpLegacyRemindersAsync,
 } from './src/services/notifications';
 import { mobileApi, onDataMutated, setSessionExpiredHandler } from './src/services/api';
+import { clearBiometricSession } from './src/services/biometrics';
 
 export type TabType = 'Home' | 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'Meetings' | 'More';
 
@@ -468,6 +469,7 @@ export default function App() {
   const handleLogout = React.useCallback(() => {
     mobileApi.unregisterPushToken().catch(() => {});
     cleanUpLegacyRemindersAsync().catch(() => {});
+    clearBiometricSession().catch(() => {});
     globalSeenNotifIds.clear();
     globalInitialSyncDone = false;
     setUnreadNotifCount(0);

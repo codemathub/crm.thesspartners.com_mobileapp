@@ -88,7 +88,7 @@ export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> =
             )}
           </View>
 
-          <ScrollView style={{ maxHeight: 210 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
             {allowClear && (
               <TouchableOpacity
                 style={[styles.optionRow, !value && styles.optionRowSelected]}
@@ -142,6 +142,7 @@ export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> =
 const styles = StyleSheet.create({
   wrapper: {
     marginBottom: 10,
+    zIndex: 120,
   },
   label: {
     fontSize: 12,
@@ -179,7 +180,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: 10,
+    maxHeight: 265,
     overflow: 'hidden',
+    zIndex: 999,
   },
   searchRow: {
     flexDirection: 'row',

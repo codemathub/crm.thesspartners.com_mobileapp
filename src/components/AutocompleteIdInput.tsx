@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  FlatList,
+  ScrollView,
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ export interface AutocompleteIdInputProps {
   value: string;
   onChangeId: (id: string, suggestion?: AutocompleteSuggestion) => void;
   entityType?: 'all' | 'property' | 'enquiry' | 'customer';
+  externalOnly?: boolean;
   required?: boolean;
   helperText?: string;
   autoCapitalize?: 'none' | 'characters' | 'words' | 'sentences';
@@ -30,6 +31,7 @@ export const AutocompleteIdInput: React.FC<AutocompleteIdInputProps> = ({
   value,
   onChangeId,
   entityType = 'all',
+  externalOnly,
   required = false,
   helperText,
   autoCapitalize = 'characters',
@@ -73,9 +75,15 @@ export const AutocompleteIdInput: React.FC<AutocompleteIdInputProps> = ({
   const fetchSuggestions = async (q: string) => {
     setLoading(true);
     try {
-      const res = await mobileApi.getSuggestions(q.trim(), entityType, 8);
-      setSuggestions(res.suggestions || []);
-      setIsOpen((res.suggestions || []).length > 0);
+      const res = await mobileApi.getSuggestions(q.trim(), entityType, 8, externalOnly);
+      let list = res.suggestions || [];
+      if (entityType === 'property' && externalOnly === true) {
+        list = list.filter((s: any) => Boolean(s?.extra?.is_external));
+      } else if (entityType === 'property' && externalOnly === false) {
+        list = list.filter((s: any) => !s?.extra?.is_external);
+      }
+      setSuggestions(list);
+      setIsOpen(list.length > 0);
     } catch {
       setSuggestions([]);
     } finally {
@@ -210,34 +218,36 @@ export const AutocompleteIdInput: React.FC<AutocompleteIdInputProps> = ({
               <Text style={styles.dropdownCloseText}>Close</Text>
             </TouchableOpacity>
           </View>
-          {suggestions.map((item) => {
-            const badgeColors = getBadgeColor(item.badge);
-            return (
-              <TouchableOpacity
-                key={`${item.entity_type}-${item.id}`}
-                style={styles.suggestionRow}
-                onPress={() => handleSelectSuggestion(item)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.suggestionIconBox}>
-                  <Ionicons name={getEntityIcon(item.entity_type)} size={14} color="#1D4ED8" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={styles.suggestionTitle} numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                    <View style={[styles.badgePill, { backgroundColor: badgeColors.bg }]}>
-                      <Text style={[styles.badgeText, { color: badgeColors.text }]}>{item.badge}</Text>
-                    </View>
+          <ScrollView style={{ maxHeight: 210 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            {suggestions.map((item) => {
+              const badgeColors = getBadgeColor(item.badge);
+              return (
+                <TouchableOpacity
+                  key={`${item.entity_type}-${item.id}`}
+                  style={styles.suggestionRow}
+                  onPress={() => handleSelectSuggestion(item)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.suggestionIconBox}>
+                    <Ionicons name={getEntityIcon(item.entity_type)} size={14} color="#1D4ED8" />
                   </View>
-                  <Text style={styles.suggestionSubtitle} numberOfLines={1}>
-                    {item.subtitle}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text style={styles.suggestionTitle} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                      <View style={[styles.badgePill, { backgroundColor: badgeColors.bg }]}>
+                        <Text style={[styles.badgeText, { color: badgeColors.text }]}>{item.badge}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.suggestionSubtitle} numberOfLines={1}>
+                      {item.subtitle}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
       )}
 
@@ -324,7 +334,9 @@ const styles = StyleSheet.create({
     borderColor: '#1D4ED8',
     borderBottomLeftRadius: 8,
     borderBottomRightRadius: 8,
-    maxHeight: 220,
+    maxHeight: 248,
+    overflow: 'hidden',
+    zIndex: 999,
     ...Platform.select({
       ios: {
         shadowColor: 'transparent',

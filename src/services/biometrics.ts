@@ -7,8 +7,7 @@ const STORAGE_KEY_USER = 'g2brothers_biometric_user_profile';
 const STORAGE_KEY_ENABLED = 'g2brothers_biometric_enabled';
 const STORAGE_KEY_TIMESTAMP = 'g2brothers_biometric_timestamp';
 
-// 7-day JWT expiration policy
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+// Persistent session policy (remains active until explicit logout, password change, or account restriction)
 
 export interface BiometricCapabilities {
   isAvailable: boolean;

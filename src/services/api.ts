@@ -405,7 +405,8 @@ export interface MobileProperty {
   agent_name?: string;
   agent_phone?: string;
   tenant_type?: string;
-  status: 'available' | 'rented' | 'sold' | 'reserved' | 'under_negotiation' | 'archived' | 'on_hold';
+  status: 'available' | 'rented' | 'sold' | 'reserved' | 'under_negotiation' | 'archived' | 'unavailable' | 'on_hold';
+  unavailable_reason?: string;
   notes?: string;
   created_by?: string;
   created_by_name?: string;
@@ -680,13 +681,20 @@ export const mobileApi = {
       }),
     }),
 
-  getProperties: (search?: string, transactionType?: string, statusFilter?: string) => {
+  getProperties: (search?: string, transactionType?: string, statusFilter?: string, isExternal?: boolean, includeArchived?: boolean, limit?: number) => {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (transactionType && transactionType !== 'All') params.append('transaction_type', transactionType.toLowerCase());
     if (statusFilter) params.append('status', statusFilter.toLowerCase());
+    if (isExternal !== undefined) params.append('is_external', String(isExternal));
+    if (includeArchived) params.append('include_archived', 'true');
+    if (limit) params.append('limit', String(limit));
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<{ items: MobileProperty[]; total: number }>(`/properties${qs}`);
+  },
+  archiveProperty: (propertyId: string, reason?: string) => {
+    const qs = reason && reason.trim() ? `?reason=${encodeURIComponent(reason.trim())}` : '';
+    return request<MobileProperty>(`/properties/${encodeURIComponent(propertyId)}/archive${qs}`, { method: 'POST' });
   },
   getProperty: (id: string) => request<MobileProperty>(`/properties/${id}`),
   createProperty: (data: any) => request<MobileProperty>('/properties', { method: 'POST', body: JSON.stringify(data) }),
@@ -845,8 +853,9 @@ export const mobileApi = {
       results: normalizedResults,
     };
   },
-  getSuggestions: (query: string, entity: 'all' | 'property' | 'customer' | 'enquiry' = 'all', limit: number = 8) => {
+  getSuggestions: (query: string, entity: 'all' | 'property' | 'customer' | 'enquiry' = 'all', limit: number = 8, externalOnly?: boolean) => {
     const params = new URLSearchParams({ q: query, entity, limit: String(limit) });
+    if (externalOnly !== undefined) params.append('external_only', String(externalOnly));
     return request<{ query: string; total: number; suggestions: AutocompleteSuggestion[] }>(`/search/suggestions?${params.toString()}`);
   },
   getEnquiryMatches: (enquiryId: string) =>

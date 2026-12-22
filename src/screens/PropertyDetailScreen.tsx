@@ -100,6 +100,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const [editAgentPhone, setEditAgentPhone] = useState('');
   const [editOwnerBrokerage, setEditOwnerBrokerage] = useState(true);
   const [editNotes, setEditNotes] = useState('');
+  const [archiveModalVisible, setArchiveModalVisible] = useState(false);
+  const [archiveReason, setArchiveReason] = useState('');
 
   const openFullEditModal = () => {
     if (!property) return;
@@ -201,6 +203,12 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
   const handleStatusChange = async (newStatus: string) => {
     if (!property) return;
+    if (newStatus === 'archived') {
+      setStatusModalVisible(false);
+      setArchiveReason((property as any).is_external ? 'Rent out by other broker' : '');
+      setArchiveModalVisible(true);
+      return;
+    }
     try {
       setUpdatingStatus(true);
       const updated = await mobileApi.updateProperty(property.property_id, { status: newStatus as any });
@@ -1356,7 +1364,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   { id: 'reserved', label: 'Reserved (Token Received)', color: '#7C3AED', bg: '#F3E8FF' },
                   { id: 'rented', label: 'Rented Out', color: '#2563EB', bg: '#DBEAFE' },
                   { id: 'sold', label: 'Closed / Sold', color: '#4F46E5', bg: '#E0E7FF' },
-                  { id: 'archived', label: 'Archived (Withdrawn)', color: '#6B7280', bg: '#F3F4F6' },
+                  { id: 'archived', label: 'Unavailable (Move to Unavailable)', color: '#6B7280', bg: '#F3F4F6' },
                 ].map((s) => (
                   <TouchableOpacity
                     key={s.id}
@@ -1387,6 +1395,65 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             </ScrollView>
             <ToastHost />
           </SafeAreaView>
+        </Modal>
+      )}
+
+      {/* Full-Screen Mark Unavailable / Archive Reason Modal */}
+      {archiveModalVisible && (
+        <Modal visible={archiveModalVisible} animationType="slide" transparent={false} onRequestClose={() => setArchiveModalVisible(false)}>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                <TouchableOpacity onPress={() => setArchiveModalVisible(false)} style={{ padding: 4 }}>
+                  <Ionicons name="arrow-back" size={22} color="#0F172A" />
+                </TouchableOpacity>
+                <View>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>Mark Property Unavailable</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B' }}>#{property.property_id} • Moves to Unavailable</Text>
+                </View>
+              </View>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+                <Text style={styles.formLabel}>Reason for Marking Unavailable *</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 110, textAlignVertical: 'top' }]}
+                  multiline
+                  placeholder="e.g. Rent out by other broker..."
+                  value={archiveReason}
+                  onChangeText={setArchiveReason}
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+                  <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setArchiveModalVisible(false)}>
+                    <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSubmitBtn, { flex: 1.5, marginTop: 0, backgroundColor: '#DC2626' }]}
+                    disabled={updatingStatus}
+                    onPress={async () => {
+                      if (!archiveReason.trim()) {
+                        showToast('Reason Required', 'Please enter why this property is unavailable.', 'error');
+                        return;
+                      }
+                      try {
+                        setUpdatingStatus(true);
+                        const updated = await mobileApi.archiveProperty(property.property_id, archiveReason.trim());
+                        setProperty(updated);
+                        if (onPropertyUpdated) onPropertyUpdated(updated);
+                        setArchiveModalVisible(false);
+                        showToast('Marked Unavailable', 'Property marked unavailable and moved to Unavailable.', 'success');
+                      } catch (err: any) {
+                        showToast('Error', err?.message || 'Could not update property status.', 'error');
+                      } finally {
+                        setUpdatingStatus(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>{updatingStatus ? 'Updating...' : 'Mark Unavailable'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
+            </SafeAreaView>
+            <ToastHost />
+          </KeyboardAvoidingView>
         </Modal>
       )}
       {/* Modal: Log Owner Conversation & Follow-up */}

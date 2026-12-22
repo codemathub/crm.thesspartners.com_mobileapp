@@ -57,8 +57,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [reschedVisitDate, setReschedVisitDate] = useState('');
   const [reschedVisitReason, setReschedVisitReason] = useState('');
   const [completeVisitItem, setCompleteVisitItem] = useState<any | null>(null);
-  const [completeVisitOutcome, setCompleteVisitOutcome] = useState('Interested - Schedule Meeting');
+  const [completeVisitOutcome, setCompleteVisitOutcome] = useState('Schedule Meeting');
   const [completeVisitRemarks, setCompleteVisitRemarks] = useState('');
+  const [completeDirectFinalPrice, setCompleteDirectFinalPrice] = useState('');
+  const [completeDirectTokenAmount, setCompleteDirectTokenAmount] = useState('');
   const [savingVisitAction, setSavingVisitAction] = useState(false);
   // Inline Meeting action states
   const [inlineMeetingFollowup, setInlineMeetingFollowup] = useState<any | null>(null);
@@ -794,28 +796,50 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <Ionicons name="arrow-back" size={24} color={themeTokens.colors.textPrimary} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              {customer.name}
-            </Text>
-            <View style={[styles.priorityPill, (customer.priority === 'immediate' || customer.priority === 'hot') ? styles.hotPill : styles.warmPill]}>
-              <Text style={styles.priorityText}>
-                {(customer.priority === 'immediate' || customer.priority === 'hot'
-                  ? 'Immediate'
-                  : customer.priority === 'urgent' || customer.priority === 'warm'
-                    ? 'Urgent'
-                    : 'Flexible')}
-              </Text>
-            </View>
-          </View>
+          {(() => {
+            const enqSt = String(enquiries[0]?.status || '').toLowerCase();
+            const isClosedH = enqSt === 'deal_closed' || enqSt === 'fulfilled';
+            const isAbortedH = enqSt === 'aborted' || enqSt === 'not_interested' || enqSt === 'cancelled';
+            const isClosingH = enqSt === 'closing' || enqSt === 'closing_initiated';
+            return (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.headerTitle} numberOfLines={1}>
+                  {customer.name}
+                </Text>
+                {isClosedH ? (
+                  <View style={[styles.priorityPill, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}>
+                    <Text style={[styles.priorityText, { color: '#166534' }]}>Deal Closed</Text>
+                  </View>
+                ) : isAbortedH ? (
+                  <View style={[styles.priorityPill, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}>
+                    <Text style={[styles.priorityText, { color: '#991B1B' }]}>Aborted</Text>
+                  </View>
+                ) : isClosingH ? (
+                  <View style={[styles.priorityPill, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' }]}>
+                    <Text style={[styles.priorityText, { color: '#92400E' }]}>Closing</Text>
+                  </View>
+                ) : (
+                  <View style={[styles.priorityPill, (customer.priority === 'immediate' || customer.priority === 'hot') ? styles.hotPill : styles.warmPill]}>
+                    <Text style={styles.priorityText}>
+                      {(customer.priority === 'immediate' || customer.priority === 'hot'
+                        ? 'Immediate'
+                        : customer.priority === 'urgent' || customer.priority === 'warm'
+                          ? 'Urgent'
+                          : 'Flexible')}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            );
+          })()}
           <Text style={styles.headerSubtitle}>
             {customer.customer_type ? (customer.customer_type.charAt(0).toUpperCase() + customer.customer_type.slice(1).toLowerCase()) : 'Tenant'}
             {customer.lead_source ? ` • Source: ${customer.lead_source}` : ''}
           </Text>
         </View>
 
-        {/* Unified Edit Enquiry Button (Admin / Super Admin Only — Read-Only for Executives) */}
-        {(userRole === 'super_admin' || userRole === 'admin') && (
+        {/* Unified Edit Enquiry Button (Hidden on Closed / Aborted deals) */}
+        {(userRole === 'super_admin' || userRole === 'admin') && !['deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(enquiries[0]?.status || '').toLowerCase()) && (
           <TouchableOpacity
             onPress={() => {
               if (String(activeTargetId).toUpperCase().startsWith('ENQ') && enquiries.length > 0) {
@@ -1407,8 +1431,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                                   return;
                                 }
                                 setCompleteVisitItem(v);
-                                setCompleteVisitOutcome('Interested - Schedule Meeting');
+                                setCompleteVisitOutcome('Schedule Meeting');
                                 setCompleteVisitRemarks('');
+                                setCompleteDirectFinalPrice('');
+                                setCompleteDirectTokenAmount('');
                               }}
                             >
                               <Ionicons name="checkmark-circle-outline" size={13} color="#15803D" />
@@ -1431,7 +1457,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                               style={[styles.visitFooterBtn, { backgroundColor: '#DCFCE7', borderColor: '#16A34A' }]}
                               onPress={() => {
                                 setMeetingModalVisit(v);
-                                setMeetingDate('');
+                                setMeetingDate(new Date(Date.now() + 2 * 3600 * 1000).toISOString());
                                 setMeetingNotes(`Follow-up from Visit ${v.visit_id}`);
                               }}
                             >
@@ -1813,13 +1839,15 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                         ₹{(prop.expected_amount || 0).toLocaleString()}
                         {prop.transaction_type === 'rent' ? '/mo' : ''}
                       </Text>
-                      <TouchableOpacity
-                        style={styles.matchScheduleBtn}
-                        onPress={() => openScheduleVisitModal(prop)}
-                      >
-                        <Ionicons name="calendar-outline" size={14} color="#FFFFFF" />
-                        <Text style={styles.matchScheduleBtnText}>Schedule Visit</Text>
-                      </TouchableOpacity>
+                      {!hasWonMeetingOrDeal && enquiries.some((e) => !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(e.status || '').toLowerCase()) && !(e as any).has_active_meeting) && (
+                        <TouchableOpacity
+                          style={styles.matchScheduleBtn}
+                          onPress={() => openScheduleVisitModal(prop)}
+                        >
+                          <Ionicons name="calendar-outline" size={14} color="#FFFFFF" />
+                          <Text style={styles.matchScheduleBtnText}>Schedule Visit</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
                 );
@@ -2859,6 +2887,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                           )}
 
                           <View style={{ flexDirection: 'row', gap: 6, marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
+                            {!hasWonMeetingOrDeal && !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(matchingEnquiry?.status || '').toLowerCase()) && !(matchingEnquiry as any)?.has_active_meeting && (
                             <TouchableOpacity
                               style={{
                                 flex: 1,
@@ -2879,6 +2908,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                               <Ionicons name="calendar-outline" size={13} color="#FFFFFF" />
                               <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Schedule Visit</Text>
                             </TouchableOpacity>
+                            )}
 
                             {matchingEnquiry?.customer_phone && (
                               <TouchableOpacity
@@ -3121,7 +3151,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 </View>
                 <Text style={styles.formLabel}>Outcome *</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                  {['Interested - Schedule Meeting', 'Need Another Option', 'Follow-up Required', 'Not Interested'].map((opt) => (
+                  {(userRole === 'field_executive'
+                    ? ['Schedule Meeting', 'Tell Executive to Close Deal Directly', 'Need Another Option', 'Not Interested']
+                    : ['Schedule Meeting', 'Close Deal Directly', 'Need Another Option', 'Not Interested']
+                  ).map((opt) => (
                     <TouchableOpacity
                       key={opt}
                       style={[styles.chipOption, completeVisitOutcome === opt && styles.chipOptionActive]}
@@ -3131,6 +3164,25 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     </TouchableOpacity>
                   ))}
                 </View>
+                {completeVisitOutcome === 'Close Deal Directly' && userRole !== 'field_executive' && (
+                  <View style={{ backgroundColor: '#F0FDF4', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#86EFAC', marginBottom: 10, gap: 6 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#166534' }}>Closing Deal Payment Details</Text>
+                    <TextInput
+                      style={styles.modalInput}
+                      placeholder="Final Agreed Price (₹) *"
+                      keyboardType="numeric"
+                      value={completeDirectFinalPrice}
+                      onChangeText={setCompleteDirectFinalPrice}
+                    />
+                    <TextInput
+                      style={styles.modalInput}
+                      placeholder="Token / Full Payment (₹) *"
+                      keyboardType="numeric"
+                      value={completeDirectTokenAmount}
+                      onChangeText={setCompleteDirectTokenAmount}
+                    />
+                  </View>
+                )}
                 <Text style={styles.formLabel}>Notes / Remarks</Text>
                 <TextInput
                   style={[styles.modalInput, { height: 80, textAlignVertical: 'top' }]}
@@ -3155,6 +3207,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                         showToast('Notes Required', 'Please add visit feedback (at least 3 characters).', 'error');
                         return;
                       }
+                      if (completeVisitOutcome === 'Close Deal Directly' && userRole !== 'field_executive' && (!completeDirectFinalPrice.trim() || !completeDirectTokenAmount.trim())) {
+                        showToast('Payment Required', 'Please enter Final Price and Token / Full Payment amount.', 'error');
+                        return;
+                      }
                       setSavingVisitAction(true);
                       try {
                         await mobileApi.completeVisit(
@@ -3162,8 +3218,19 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                           completeVisitOutcome,
                           completeVisitRemarks.trim() || undefined
                         );
+                        if (completeVisitOutcome === 'Close Deal Directly' && userRole !== 'field_executive') {
+                          await mobileApi.closeEnquiryDeal(completeVisitItem.enquiry_id, {
+                            property_id: completeVisitItem.property_id || 'OTHER',
+                            deal_amount: Number(completeDirectFinalPrice),
+                            final_price: Number(completeDirectFinalPrice),
+                            token_amount: Number(completeDirectTokenAmount),
+                            final_remarks: completeVisitRemarks.trim(),
+                          });
+                          showToast('Deal Closing Started', 'Moved directly to Closing Deals.', 'success');
+                        } else {
+                          showToast('Completed', 'Visit marked as completed.', 'success');
+                        }
                         setCompleteVisitItem(null);
-                        showToast('Completed', 'Visit marked as completed.', 'success');
                         fetchDossier();
                       } catch (e: any) {
                         showToast('Error', e?.message || 'Could not complete visit.', 'error');
@@ -3172,7 +3239,7 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       }
                     }}
                   >
-                    <Text style={styles.modalSubmitBtnText}>{savingVisitAction ? 'Saving...' : 'Mark Completed'}</Text>
+                    <Text style={styles.modalSubmitBtnText}>{savingVisitAction ? 'Saving...' : (completeVisitOutcome === 'Close Deal Directly' && userRole !== 'field_executive' ? 'Move to Closing' : 'Mark Completed')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>

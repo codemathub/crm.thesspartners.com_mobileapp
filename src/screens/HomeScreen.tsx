@@ -70,9 +70,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [availableProps, setAvailableProps] = useState(0);
   const [rentProps, setRentProps] = useState(0);
   const [soldProps, setSoldProps] = useState(0);
-  const [totalEnquiries, setTotalEnquiries] = useState(0);
+  const [newEnquiriesCount, setNewEnquiriesCount] = useState(0);
+  const [inProgressEnquiriesCount, setInProgressEnquiriesCount] = useState(0);
   const [todayVisits, setTodayVisits] = useState<MobileVisit[]>([]);
-  const [activeMeetingsCount, setActiveMeetingsCount] = useState(0);
+  const [todayMeetingsCount, setTodayMeetingsCount] = useState(0);
   const [overdueMeetingsCount, setOverdueMeetingsCount] = useState(0);
   const [todayTasks, setTodayTasks] = useState<MobileTask[]>([]);
   const [previousPendingTasks, setPreviousPendingTasks] = useState<MobileTask[]>([]);
@@ -82,21 +83,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const fetchDashboardData = async () => {
     try {
       const todayStr = formatLocalDate(new Date());
-      const [propsRes, enqRes, visitsRes, meetingsRes, tasksRes] = await Promise.all([
-        mobileApi.getProperties().catch(() => ({ items: [], total: 0 })),
+      const [availPropsRes, rentedPropsRes, soldPropsRes, enqRes, visitsRes, meetingsRes, tasksRes] = await Promise.all([
+        mobileApi.getProperties(undefined, undefined, 'available', false, false, 100).catch(() => ({ items: [], total: 0 })),
+        mobileApi.getProperties(undefined, undefined, 'rented', false, false, 100).catch(() => ({ items: [], total: 0 })),
+        mobileApi.getProperties(undefined, undefined, 'sold', false, false, 100).catch(() => ({ items: [], total: 0 })),
         isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getEnquiries().catch(() => ({ items: [], total: 0 })),
         mobileApi.getVisits({ date: todayStr }).catch(() => ({ items: [], total: 0 })),
         isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getMeetings().catch(() => ({ items: [] })),
         mobileApi.getTasks({}).catch(() => ({ items: [], total: 0 })),
       ]);
 
-      const props = propsRes.items || [];
-      setTotalProps(propsRes.total || props.length);
-      setAvailableProps(props.filter((p) => p.status === 'available').length);
-      setRentProps(props.filter((p) => p.status === 'rented').length);
-      setSoldProps(props.filter((p) => p.status === 'sold').length);
+      const availCount = availPropsRes.total || (availPropsRes.items || []).filter((p) => !(p as any).is_external).length;
+      const rentCount = rentedPropsRes.total || (rentedPropsRes.items || []).filter((p) => !(p as any).is_external).length;
+      const soldCount = soldPropsRes.total || (soldPropsRes.items || []).filter((p) => !(p as any).is_external).length;
+      setAvailableProps(availCount);
+      setRentProps(rentCount);
+      setSoldProps(soldCount);
+      setTotalProps(availCount + rentCount + soldCount);
 
-      setTotalEnquiries(enqRes.total || (enqRes.items || []).length);
+      const enqItems = enqRes.items || [];
+      const closedStatuses = new Set(['deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled']);
+      const newCount = enqItems.filter((e: any) => String(e.status || 'new').toLowerCase() === 'new').length;
+      const inProgCount = enqItems.filter((e: any) => {
+        const st = String(e.status || '').toLowerCase();
+        return st !== 'new' && !closedStatuses.has(st);
+      }).length;
+      setNewEnquiriesCount(newCount);
+      setInProgressEnquiriesCount(inProgCount);
 
       // Keep counts for KPI summary tiles (strictly today's local date)
       const activeVisits = (visitsRes.items || []).filter(
@@ -115,7 +128,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const activeMeetings = meetingItems.filter((m: any) =>
         ['scheduled', 'rescheduled', 'meeting_followup'].includes(String(m.status || '').toLowerCase())
       );
-      setActiveMeetingsCount(activeMeetings.length);
+      const todaysMeetings = activeMeetings.filter(
+        (m: any) => m.scheduled_at && formatLocalDate(parseUtcDate(m.scheduled_at)) === todayStr
+      );
+      setTodayMeetingsCount(todaysMeetings.length);
       setOverdueMeetingsCount(
         activeMeetings.filter((m: any) => m.scheduled_at && parseUtcDate(m.scheduled_at).getTime() < Date.now()).length
       );
@@ -244,101 +260,134 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* Compact Live KPI Grid */}
         <FadeSlideIn delay={60} distance={12}>
-        {!isFieldSales ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-            <TouchableOpacity
-              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-              onPress={() => onNavigateTab('Enquiries')}
-              activeOpacity={0.8}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="people" size={15} color="#1D4ED8" />
-                </View>
-                <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
-              </View>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: '#0F172A' }}>{totalEnquiries}</Text>
-              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Enquiries</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-              onPress={() => onNavigateTab('Inventory')}
-              activeOpacity={0.8}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="business" size={15} color="#4338CA" />
-                </View>
-                <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
-              </View>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: '#1D4ED8' }}>{availableProps}</Text>
-              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Properties</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-              onPress={() => onNavigateTab('Visits', 'today')}
-              activeOpacity={0.8}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="calendar" size={15} color="#059669" />
-                </View>
-                <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
-              </View>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: '#059669' }}>{todayVisits.length}</Text>
-              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Today&apos;s Visits</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{ width: '48.6%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-              onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More', 'MEETINGS'))}
-              activeOpacity={0.8}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: overdueMeetingsCount > 0 ? '#FEF2F2' : '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="people" size={15} color={overdueMeetingsCount > 0 ? '#DC2626' : '#1D4ED8'} />
-                </View>
-                {overdueMeetingsCount > 0 ? (
-                  <View style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999 }}>
-                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#DC2626' }}>{overdueMeetingsCount} due</Text>
+          {!isFieldSales ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 16 }}>
+              {/* 1. Enquiries (New + In Progress) */}
+              <TouchableOpacity
+                style={{ width: '48.5%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 13, borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'space-between', minHeight: 108 }}
+                onPress={() => onNavigateTab('Enquiries')}
+                activeOpacity={0.82}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="people" size={15} color="#1D4ED8" />
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>Enquiries</Text>
                   </View>
-                ) : (
                   <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
-                )}
-              </View>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: overdueMeetingsCount > 0 ? '#DC2626' : '#1D4ED8' }}>{activeMeetingsCount}</Text>
-              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Meetings</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-            <TouchableOpacity
-              style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-              onPress={() => onNavigateTab('Visits', 'today')}
-              activeOpacity={0.8}
-            >
-              <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
-                <Ionicons name="calendar" size={15} color="#1D4ED8" />
-              </View>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: '#0F172A' }}>{todayVisits.length}</Text>
-              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Today&apos;s Visits</Text>
-            </TouchableOpacity>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+                  <View style={{ flex: 1, backgroundColor: '#EFF6FF', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#1D4ED8' }}>{newEnquiriesCount}</Text>
+                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#1E40AF', marginTop: 1 }}>New</Text>
+                  </View>
+                  <View style={{ flex: 1, backgroundColor: '#FFFBEB', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#D97706' }}>{inProgressEnquiriesCount}</Text>
+                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#92400E', marginTop: 1 }}>In Prog</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-              onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
-              activeOpacity={0.8}
-            >
-              <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
-                <Ionicons name="checkbox" size={15} color="#B45309" />
-              </View>
-              <Text style={{ fontSize: 19, fontWeight: '800', color: '#B45309' }}>{todayTasks.length + previousPendingTasks.length}</Text>
-              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Pending Tasks</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+              {/* 2. Properties (Available / Total Internal) */}
+              <TouchableOpacity
+                style={{ width: '48.5%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 13, borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'space-between', minHeight: 108 }}
+                onPress={() => onNavigateTab('Inventory')}
+                activeOpacity={0.82}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="business" size={15} color="#4338CA" />
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>Properties</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+                </View>
+                <View style={{ marginTop: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
+                    <Text style={{ fontSize: 22, fontWeight: '800', color: '#1D4ED8' }}>{availableProps}</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#94A3B8' }}>/ {totalProps}</Text>
+                  </View>
+                  <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#64748B', marginTop: 2 }}>Available / Total</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* 3. Today's Visits */}
+              <TouchableOpacity
+                style={{ width: '48.5%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 13, borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'space-between', minHeight: 102 }}
+                onPress={() => onNavigateTab('Visits', 'today')}
+                activeOpacity={0.82}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="calendar" size={15} color="#059669" />
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>Visits</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+                </View>
+                <View style={{ marginTop: 8 }}>
+                  <Text style={{ fontSize: 22, fontWeight: '800', color: '#059669' }}>{todayVisits.length}</Text>
+                  <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#64748B', marginTop: 2 }}>Today&apos;s Visits</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* 4. Today's Meetings */}
+              <TouchableOpacity
+                style={{ width: '48.5%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 13, borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'space-between', minHeight: 102 }}
+                onPress={() => (onOpenMeetings ? onOpenMeetings() : onNavigateTab('More', 'MEETINGS'))}
+                activeOpacity={0.82}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: overdueMeetingsCount > 0 ? '#FEF2F2' : '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="briefcase" size={15} color={overdueMeetingsCount > 0 ? '#DC2626' : '#1D4ED8'} />
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>Meetings</Text>
+                  </View>
+                  {overdueMeetingsCount > 0 ? (
+                    <View style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 }}>
+                      <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#DC2626' }}>{overdueMeetingsCount} due</Text>
+                    </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+                  )}
+                </View>
+                <View style={{ marginTop: 8 }}>
+                  <Text style={{ fontSize: 22, fontWeight: '800', color: overdueMeetingsCount > 0 ? '#DC2626' : '#1D4ED8' }}>{todayMeetingsCount}</Text>
+                  <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#64748B', marginTop: 2 }}>Today&apos;s Meetings</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+                onPress={() => onNavigateTab('Visits', 'today')}
+                activeOpacity={0.8}
+              >
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                  <Ionicons name="calendar" size={15} color="#1D4ED8" />
+                </View>
+                <Text style={{ fontSize: 19, fontWeight: '800', color: '#0F172A' }}>{todayVisits.length}</Text>
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Today&apos;s Visits</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
+                onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
+                activeOpacity={0.8}
+              >
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                  <Ionicons name="checkbox" size={15} color="#B45309" />
+                </View>
+                <Text style={{ fontSize: 19, fontWeight: '800', color: '#B45309' }}>{todayTasks.length + previousPendingTasks.length}</Text>
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Pending Tasks</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </FadeSlideIn>
 
         {/* Overdue Tasks (Stitch Hairline-Divided Container) */}

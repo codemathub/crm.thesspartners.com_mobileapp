@@ -46,6 +46,10 @@ interface InventoryScreenProps {
   onClearTargetPropertyId?: () => void;
   onScheduleVisitForProperty?: (propertyId: string) => void;
   userRole?: string;
+  defaultIsExternal?: boolean;
+  forceOpenAddModal?: boolean;
+  onCloseAddModal?: () => void;
+  onPropertyCreated?: (prop: MobileProperty) => void;
 }
 
 export const InventoryScreen: React.FC<InventoryScreenProps> = ({
@@ -55,13 +59,17 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   onClearTargetPropertyId,
   onScheduleVisitForProperty,
   userRole,
+  defaultIsExternal = false,
+  forceOpenAddModal = false,
+  onCloseAddModal,
+  onPropertyCreated,
 }) => {
-  const canModifyInventory = ['super_admin', 'admin'].includes((userRole || '').toLowerCase());
+  const canModifyInventory = ['super_admin', 'admin'].includes((userRole || '').toLowerCase()) || forceOpenAddModal;
   const [properties, setProperties] = useState<MobileProperty[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Available' | 'Policy15' | 'Rented' | 'Sold' | 'Rent' | 'Sale'>('All');
+  const [statusFilter, setStatusFilter] = useState<'Available' | 'New' | 'Policy15' | 'External' | 'Rented' | 'Archives'>('Available');
 
   // Live Autocomplete Suggestions
   const [liveSuggestions, setLiveSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -78,7 +86,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [filterFurnishings, setFilterFurnishings] = useState<string[]>([]);
 
   // Add Property Modal State
-  const [addModalVisible, setAddModalVisible] = useState(false);
+  const [addModalVisible, setAddModalVisible] = useState(Boolean(forceOpenAddModal));
   const [societies, setSocieties] = useState<MobileSociety[]>([]);
   const [propertyTypes, setPropertyTypes] = useState<MobileMasterOption[]>([]);
   const [locations, setLocations] = useState<MobileMasterOption[]>([]);
@@ -122,6 +130,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [newChargeAmount, setNewChargeAmount] = useState('');
   const [newChargeFrequency, setNewChargeFrequency] = useState<'one_time' | 'monthly'>('monthly');
   const [societyModalVisible, setSocietyModalVisible] = useState(false);
+  const [societySearch, setSocietySearch] = useState('');
+  const [addingOtherSociety, setAddingOtherSociety] = useState(false);
+  const [newSocietyName, setNewSocietyName] = useState('');
+  const [savingNewSociety, setSavingNewSociety] = useState(false);
   const [savingProperty, setSavingProperty] = useState(false);
 
   // Detail Modal State
@@ -184,14 +196,53 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const fetchPropertiesWithQuery = async (queryText?: string) => {
     try {
       const q = queryText !== undefined ? queryText : searchQuery;
-      const typeFilter = statusFilter === 'Rent' ? 'rent' : statusFilter === 'Sale' ? 'sale' : undefined;
-      const apiStatus = statusFilter === 'Rented' ? 'rented' : statusFilter === 'Sold' ? 'sold' : statusFilter === 'Available' ? 'available' : undefined;
-      const res = await mobileApi.getProperties(q.trim() || undefined, typeFilter, apiStatus);
-      let items = res.items || [];
-      if (statusFilter === 'Available') items = items.filter((p) => p.status === 'available');
-      if (statusFilter === 'Policy15') items = items.filter((p: any) => p.policy_plan === '15_days' || p.priority_status === 'top_priority');
-      if (statusFilter === 'Rented') items = items.filter((p) => p.status === 'rented');
-      if (statusFilter === 'Sold') items = items.filter((p) => p.status === 'sold');
+      const isExtFilter = statusFilter === 'External' ? true : (statusFilter === 'Rented' || statusFilter === 'Archives') ? undefined : false;
+      const includeArch = statusFilter === 'Archives';
+      let items: MobileProperty[] = [];
+
+      if (statusFilter === 'Rented') {
+        const [rentRes, soldRes] = await Promise.all([
+          mobileApi.getProperties(q.trim() || undefined, undefined, 'rented', undefined, false, 100),
+          mobileApi.getProperties(q.trim() || undefined, undefined, 'sold', undefined, false, 100),
+        ]);
+        const seen = new Set<string>();
+        [...(rentRes.items || []), ...(soldRes.items || [])].forEach((p) => {
+          if (!seen.has(p.property_id)) {
+            seen.add(p.property_id);
+            items.push(p);
+          }
+        });
+      } else {
+        const apiStatus = statusFilter === 'Archives' ? 'archived' : 'available';
+        const res = await mobileApi.getProperties(q.trim() || undefined, undefined, apiStatus, isExtFilter, includeArch, 100);
+        items = res.items || [];
+      }
+
+      if (statusFilter === 'Available') {
+        items = items.filter((p: any) => p.status === 'available' && !p.is_external);
+      } else if (statusFilter === 'New') {
+        items = items.filter((p: any) => {
+          if (p.status !== 'available' || p.is_external) return false;
+          const created = new Date(p.created_at || 0).getTime();
+          const updated = new Date(p.updated_at || p.created_at || 0).getTime();
+          return !p.is_verified && Math.abs(updated - created) < 10000;
+        });
+      } else if (statusFilter === 'Policy15') {
+        items = items.filter((p: any) => p.status === 'available' && !p.is_external && (p.policy_plan === '15_days' || p.priority_status === 'top_priority'));
+      } else if (statusFilter === 'External') {
+        items = items.filter((p: any) => p.status === 'available' && Boolean(p.is_external));
+      } else if (statusFilter === 'Rented') {
+        items = items.filter((p: any) => p.status === 'rented' || p.status === 'sold');
+      } else if (statusFilter === 'Archives') {
+        items = items.filter((p: any) => p.status === 'archived' || p.status === 'unavailable');
+      }
+
+      items.sort((a: any, b: any) => {
+        if (statusFilter === 'Archives') {
+          return new Date(b.archived_at || b.updated_at || b.created_at || 0).getTime() - new Date(a.archived_at || a.updated_at || a.created_at || 0).getTime();
+        }
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
 
       // Multi-select extended filters
       if (filterBhkList.length > 0) {
@@ -340,21 +391,30 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     const cleanPrice = formPrice.trim();
     const cleanOwnerName = formOwnerName.trim();
     const cleanOwnerPhone = formOwnerPhone.trim();
+    const isExtCreate = Boolean(defaultIsExternal || statusFilter === 'External');
 
     if (!cleanPrice) {
       showToast('Required Field', 'Please fill expected price/rent amount.', 'error');
       return;
     }
 
-    if (!cleanOwnerName || cleanOwnerName.length < 2) {
-      showToast('Required Field', 'Property Owner Name is compulsory (min 2 characters).', 'error');
-      return;
-    }
+    if (!isExtCreate) {
+      if (!cleanOwnerName || cleanOwnerName.length < 2) {
+        showToast('Required Field', 'Property Owner Name is compulsory (min 2 characters).', 'error');
+        return;
+      }
 
-    const ownerPhoneVal = validateMobileNumber(cleanOwnerPhone, 'Property Owner Mobile Number');
-    if (!ownerPhoneVal.valid) {
-      showToast('Compulsory Mobile Number', ownerPhoneVal.error, 'error');
-      return;
+      const ownerPhoneVal = validateMobileNumber(cleanOwnerPhone, 'Property Owner Mobile Number');
+      if (!ownerPhoneVal.valid) {
+        showToast('Compulsory Mobile Number', ownerPhoneVal.error, 'error');
+        return;
+      }
+    } else if (cleanOwnerPhone) {
+      const ownerPhoneVal = validateMobileNumber(cleanOwnerPhone, 'Property Owner Mobile Number');
+      if (!ownerPhoneVal.valid) {
+        showToast('Invalid Mobile Number', ownerPhoneVal.error, 'error');
+        return;
+      }
     }
 
     if (formAgentPhone.trim()) {
@@ -399,16 +459,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         area_sqft: formAreaSqft ? parseFloat(formAreaSqft) : undefined,
         furnishing: formFurnishingOptions[0] || formFurnishing,
         furnishing_options: formFurnishingOptions.length > 0 ? formFurnishingOptions : [formFurnishing],
-        generated_via: formGeneratedVia,
-        generated_via_other: formGeneratedVia === 'Other' ? {
+        generated_via: isExtCreate ? undefined : formGeneratedVia,
+        generated_via_other: (!isExtCreate && formGeneratedVia === 'Other') ? {
           name: formGeneratedViaOtherName.trim() || undefined,
           phone: formGeneratedViaOtherPhone.trim() || undefined,
           details: formGeneratedViaOtherDetails.trim() || undefined,
         } : undefined,
-        owner_giving_brokerage: formOwnerBrokerage,
-        policy_plan: form15DayPolicy ? '15_days' : 'none',
-        policy_agreement_signed: form15DayPolicy ? formPolicySigned : false,
-        priority_status: form15DayPolicy && formPolicySigned ? 'top_priority' : 'normal',
+        owner_giving_brokerage: isExtCreate ? false : formOwnerBrokerage,
+        policy_plan: isExtCreate ? 'none' : (form15DayPolicy ? '15_days' : 'none'),
+        policy_agreement_signed: isExtCreate ? false : (form15DayPolicy ? formPolicySigned : false),
+        priority_status: isExtCreate ? 'normal' : (form15DayPolicy && formPolicySigned ? 'top_priority' : 'normal'),
         notes: finalNotes || undefined,
       };
 
@@ -436,9 +496,28 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         }));
       }
 
-      await mobileApi.createProperty(payload);
-      showToast('Property Added', 'Property added to inventory.', 'success');
+      if (defaultIsExternal || statusFilter === 'External') {
+        payload.is_external = true;
+      }
+      if (formLocation === 'OTHER' && resolvedLocation) {
+        try {
+          await mobileApi.createMasterDataOption('location', resolvedLocation);
+        } catch {
+          // Ignore if location already exists in master data
+        }
+        try {
+          const refreshedLocs = await mobileApi.getMasterData('location');
+          if (Array.isArray(refreshedLocs)) setLocations(refreshedLocs);
+        } catch {}
+      }
+      const createdProp = await mobileApi.createProperty(payload);
+      showToast('Property Added', payload.is_external ? 'External property added to inventory.' : 'Property added to inventory.', 'success');
       setAddModalVisible(false);
+      if (onPropertyCreated && createdProp) {
+        onPropertyCreated(createdProp);
+        return;
+      }
+      if (onCloseAddModal) onCloseAddModal();
       setFormPrice('');
       setFormFloor('');
       setFormLocationOther('');
@@ -483,8 +562,23 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       ? `₹${(totalPipelineValue / 10000000).toFixed(2)} Cr`
       : `₹${(totalPipelineValue / 100000).toFixed(2)} L`;
 
+  const AddFormWrapper: any = forceOpenAddModal ? View : Modal;
+  const addFormWrapperProps = forceOpenAddModal
+    ? { style: { flex: 1 } }
+    : {
+        visible: addModalVisible,
+        animationType: 'slide' as const,
+        transparent: false,
+        onRequestClose: () => {
+          setAddModalVisible(false);
+          if (onCloseAddModal) onCloseAddModal();
+        },
+      };
+
   return (
     <View style={styles.container}>
+      {!forceOpenAddModal && (
+      <>
       {/* Stitch Inventory Header */}
       <View style={styles.headerWrapper}>
         <View style={styles.headerTopRow}>
@@ -555,6 +649,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <Text style={{ fontSize: 11, fontWeight: '700', color: '#6366F1' }}>Dismiss</Text>
             </TouchableOpacity>
           </View>
+          <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
           {liveSuggestions.map((sug) => (
             <TouchableOpacity
               key={sug.id}
@@ -602,6 +697,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </View>
             </TouchableOpacity>
           ))}
+          </ScrollView>
         </View>
       )}
 
@@ -609,17 +705,12 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
-            { id: 'All', label: `All (${properties.length})` },
+            { id: 'New', label: 'New' },
             { id: 'Available', label: 'Available' },
-            ...(canModifyInventory
-              ? [
-                  { id: 'Policy15', label: '15-Day Policy' },
-                  { id: 'Rented', label: 'Rented' },
-                  { id: 'Sold', label: 'Sold' },
-                ]
-              : []),
-            { id: 'Rent', label: 'For Rent' },
-            { id: 'Sale', label: 'For Sale' },
+            { id: 'External', label: 'External' },
+            ...(canModifyInventory ? [{ id: 'Policy15', label: '15-Day Policy' }] : []),
+            ...(canModifyInventory ? [{ id: 'Rented', label: 'Rent Out' }] : []),
+            ...(canModifyInventory ? [{ id: 'Archives', label: 'Unavailable' }] : []),
           ].map((chip) => (
             <TouchableOpacity
               key={chip.id}
@@ -707,7 +798,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                               },
                             ]}
                           >
-                            {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                            {item.status === 'archived' || item.status === 'unavailable'
+                              ? 'Unavailable'
+                              : item.status.charAt(0).toUpperCase() + item.status.slice(1)}
                           </Text>
                         </View>
                       </View>
@@ -717,6 +810,11 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       <Text style={styles.locationText} numberOfLines={1}>
                         {specLine}
                       </Text>
+                      {(item.status === 'archived' || item.status === 'unavailable') && item.unavailable_reason ? (
+                        <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: '600', marginTop: 2 }} numberOfLines={2}>
+                          Reason: {item.unavailable_reason}
+                        </Text>
+                      ) : null}
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={styles.priceValue}>{formatPrice(item)}</Text>
@@ -823,20 +921,22 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           />
         </Modal>
       )}
+      </>
+      )}
 
       {/* Full-Screen Add Property Inventory Page */}
-      {addModalVisible && canModifyInventory && (
-        <Modal visible={addModalVisible} animationType="slide" transparent={false} onRequestClose={() => setAddModalVisible(false)}>
+      {(forceOpenAddModal || (addModalVisible && canModifyInventory)) && (
+        <AddFormWrapper {...addFormWrapperProps}>
           <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <View style={{ flex: 1, paddingTop: Platform.OS === 'android' ? 28 : 44 }}>
               <View style={[styles.modalHeader, { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: themeTokens.colors.border }]}>
-                <TouchableOpacity onPress={() => setAddModalVisible(false)} style={{ paddingRight: 12, paddingVertical: 4 }}>
+                <TouchableOpacity onPress={() => { setAddModalVisible(false); if (onCloseAddModal) onCloseAddModal(); }} style={{ paddingRight: 12, paddingVertical: 4 }}>
                   <Ionicons name="arrow-back" size={22} color={themeTokens.colors.textPrimary} />
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle}>Add Property</Text>
+                  <Text style={styles.modalTitle}>{defaultIsExternal || statusFilter === 'External' ? 'Add External Property' : 'Add Property'}</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    Direct unit provisioning into active portfolio
+                    {defaultIsExternal || statusFilter === 'External' ? 'Saved to External Properties tab' : 'Direct unit provisioning into active portfolio'}
                   </Text>
                 </View>
               </View>
@@ -1050,36 +1150,42 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 )}
 
                 {/* SECTION 3: Owner & Contact Details */}
-                <Text style={[styles.sectionHeadingText, { marginTop: 16 }]}>3. Owner & Contact Details</Text>
+                <Text style={[styles.sectionHeadingText, { marginTop: 16 }]}>
+                  {defaultIsExternal || statusFilter === 'External' ? '3. Broker / Contact Details (Owner Optional Now)' : '3. Owner & Contact Details'}
+                </Text>
 
+                {!(defaultIsExternal || statusFilter === 'External') && (
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Owner Name *</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="e.g. Rajiv Khanna"
+                        value={formOwnerName}
+                        onChangeText={setFormOwnerName}
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Owner Phone *</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="+91 98111 22334"
+                        value={formOwnerPhone}
+                        onChangeText={setFormOwnerPhone}
+                        keyboardType="phone-pad"
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
+                  </View>
+                )}
+
+                {/* Channel Partner / Agent / Broker Details */}
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>Owner Name *</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="e.g. Rajiv Khanna"
-                      value={formOwnerName}
-                      onChangeText={setFormOwnerName}
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>Owner Phone *</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="+91 98111 22334"
-                      value={formOwnerPhone}
-                      onChangeText={setFormOwnerPhone}
-                      keyboardType="phone-pad"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  </View>
-                </View>
-
-                {/* Channel Partner / Agent Details */}
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>Agent / CP Name</Text>
+                    <Text style={styles.formLabel}>
+                      {defaultIsExternal || statusFilter === 'External' ? 'Broker / CP Name' : 'Agent / CP Name'}
+                    </Text>
                     <TextInput
                       style={styles.formInput}
                       placeholder="e.g. Deepak Realties"
@@ -1089,7 +1195,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>Agent Phone</Text>
+                    <Text style={styles.formLabel}>
+                      {defaultIsExternal || statusFilter === 'External' ? 'Broker / CP Phone' : 'Agent Phone'}
+                    </Text>
                     <TextInput
                       style={styles.formInput}
                       placeholder="+91 98222 33445"
@@ -1100,6 +1208,32 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     />
                   </View>
                 </View>
+
+                {(defaultIsExternal || statusFilter === 'External') && (
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 2 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Owner Name (Optional)</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="Add now or before deal close"
+                        value={formOwnerName}
+                        onChangeText={setFormOwnerName}
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formLabel}>Owner Phone (Optional)</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="Optional until deal close"
+                        value={formOwnerPhone}
+                        onChangeText={setFormOwnerPhone}
+                        keyboardType="phone-pad"
+                        placeholderTextColor="#9CA3AF"
+                      />
+                    </View>
+                  </View>
+                )}
 
                 {/* Tenant Policy Chips */}
                 <Text style={styles.formLabel}>Tenant Policy / Preference</Text>
@@ -1185,64 +1319,68 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   })}
                 </View>
 
-                <Text style={styles.formLabel}>Generated Via (Lead Source)</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
+                {!(defaultIsExternal || statusFilter === 'External') && (
+                  <>
+                    <Text style={styles.formLabel}>Generated Via (Lead Source)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
+                          <TouchableOpacity
+                            key={src}
+                            style={[styles.chipOption, formGeneratedVia === src && styles.chipOptionActive]}
+                            onPress={() => setFormGeneratedVia(src)}
+                          >
+                            <Text style={[styles.chipOptionText, formGeneratedVia === src && styles.chipOptionTextActive]}>{src}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </ScrollView>
+
+                    {formGeneratedVia === 'Other' && (
+                      <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6, marginBottom: 10 }}>
+                        <TextInput style={styles.formInput} placeholder="Source / Person Name *" value={formGeneratedViaOtherName} onChangeText={setFormGeneratedViaOtherName} />
+                        <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={formGeneratedViaOtherPhone} onChangeText={setFormGeneratedViaOtherPhone} />
+                        <TextInput style={styles.formInput} placeholder="Full Details" value={formGeneratedViaOtherDetails} onChangeText={setFormGeneratedViaOtherDetails} />
+                      </View>
+                    )}
+
+                    <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 8, marginBottom: 14 }}>
                       <TouchableOpacity
-                        key={src}
-                        style={[styles.chipOption, formGeneratedVia === src && styles.chipOptionActive]}
-                        onPress={() => setFormGeneratedVia(src)}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                        onPress={() => {
+                          const next = !form15DayPolicy;
+                          setForm15DayPolicy(next);
+                          if (!next) setFormPolicySigned(false);
+                        }}
                       >
-                        <Text style={[styles.chipOptionText, formGeneratedVia === src && styles.chipOptionTextActive]}>{src}</Text>
+                        <Ionicons name={form15DayPolicy ? 'checkbox' : 'square-outline'} size={18} color="#1D4ED8" />
+                        <Text style={{ fontSize: 13, fontWeight: '600' }}>15-Day Guarantee Policy</Text>
                       </TouchableOpacity>
-                    ))}
-                  </View>
-                </ScrollView>
-
-                {formGeneratedVia === 'Other' && (
-                  <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6, marginBottom: 10 }}>
-                    <TextInput style={styles.formInput} placeholder="Source / Person Name *" value={formGeneratedViaOtherName} onChangeText={setFormGeneratedViaOtherName} />
-                    <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={formGeneratedViaOtherPhone} onChangeText={setFormGeneratedViaOtherPhone} />
-                    <TextInput style={styles.formInput} placeholder="Full Details" value={formGeneratedViaOtherDetails} onChangeText={setFormGeneratedViaOtherDetails} />
-                  </View>
+                      {form15DayPolicy && (
+                        <TouchableOpacity
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 18 }}
+                          onPress={() => setFormPolicySigned(!formPolicySigned)}
+                        >
+                          <Ionicons name={formPolicySigned ? 'checkbox' : 'square-outline'} size={18} color="#1D4ED8" />
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: '#1D4ED8' }}>Agreement Signed (Top Priority)</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                        onPress={() => setFormOwnerBrokerage(!formOwnerBrokerage)}
+                      >
+                        <Ionicons name={formOwnerBrokerage ? 'checkbox' : 'square-outline'} size={18} color="#16A34A" />
+                        <Text style={{ fontSize: 13, fontWeight: '600' }}>Owner Giving Brokerage</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
                 )}
-
-                <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 8, marginBottom: 14 }}>
-                  <TouchableOpacity
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                    onPress={() => {
-                      const next = !form15DayPolicy;
-                      setForm15DayPolicy(next);
-                      if (!next) setFormPolicySigned(false);
-                    }}
-                  >
-                    <Ionicons name={form15DayPolicy ? 'checkbox' : 'square-outline'} size={18} color="#1D4ED8" />
-                    <Text style={{ fontSize: 13, fontWeight: '600' }}>15-Day Guarantee Policy</Text>
-                  </TouchableOpacity>
-                  {form15DayPolicy && (
-                    <TouchableOpacity
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 18 }}
-                      onPress={() => setFormPolicySigned(!formPolicySigned)}
-                    >
-                      <Ionicons name={formPolicySigned ? 'checkbox' : 'square-outline'} size={18} color="#1D4ED8" />
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#1D4ED8' }}>Agreement Signed (Top Priority)</Text>
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                    onPress={() => setFormOwnerBrokerage(!formOwnerBrokerage)}
-                  >
-                    <Ionicons name={formOwnerBrokerage ? 'checkbox' : 'square-outline'} size={18} color="#16A34A" />
-                    <Text style={{ fontSize: 13, fontWeight: '600' }}>Owner Giving Brokerage</Text>
-                  </TouchableOpacity>
-                </View>
               </ScrollView>
 
               <View style={[styles.modalFooter, { paddingHorizontal: 16, paddingBottom: 16, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: themeTokens.colors.border }]}>
                 <TouchableOpacity
                   style={styles.modalCancelBtn}
-                  onPress={() => setAddModalVisible(false)}
+                  onPress={() => { setAddModalVisible(false); if (onCloseAddModal) onCloseAddModal(); }}
                 >
                   <Text style={styles.modalCancelBtnText}>Cancel</Text>
                 </TouchableOpacity>
@@ -1257,51 +1395,129 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   ) : (
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                       <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-                      <Text style={styles.modalSubmitBtnText} numberOfLines={1}>Add Property Unit</Text>
+                      <Text style={styles.modalSubmitBtnText} numberOfLines={1}>
+                        {defaultIsExternal || statusFilter === 'External' ? 'Add External Property' : 'Add Property Unit'}
+                      </Text>
                     </View>
                   )}
                 </TouchableOpacity>
               </View>
             </View>
           </KeyboardAvoidingView>
-        </Modal>
+          <ToastHost />
+        </AddFormWrapper>
       )}
 
-      {/* Modal 3: Society Selector Modal */}
+      {/* Modal 3: Society Selector Modal (with Search + Other / Add New Society) */}
       {societyModalVisible && (
         <Modal visible={societyModalVisible} animationType="fade" transparent onRequestClose={() => setSocietyModalVisible(false)}>
           <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: 400 }]}>
+            <View style={[styles.modalContent, { maxHeight: 480 }]}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Select Society</Text>
-                <TouchableOpacity onPress={() => setSocietyModalVisible(false)}>
+                <TouchableOpacity onPress={() => { setSocietyModalVisible(false); setAddingOtherSociety(false); }}>
                   <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
                 </TouchableOpacity>
               </View>
-              <ScrollView style={{ marginTop: 8 }}>
-                {societies.length === 0 ? (
+              <TextInput
+                style={[styles.formInput, { marginTop: 8, marginBottom: 6 }]}
+                placeholder="Search society..."
+                value={societySearch}
+                onChangeText={setSocietySearch}
+                placeholderTextColor="#9CA3AF"
+              />
+              <TouchableOpacity
+                style={[styles.societyListItem, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderRadius: 8, marginBottom: 6 }]}
+                onPress={() => setAddingOtherSociety((prev) => !prev)}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.societyItemTitle, { color: '#1D4ED8', fontWeight: '800' }]}>+ Other (Add New Society)</Text>
+                  <Text style={styles.societyItemSub}>Save new society to Master Data & select it</Text>
+                </View>
+                <Ionicons name={addingOtherSociety ? 'chevron-up' : 'add-circle-outline'} size={18} color="#1D4ED8" />
+              </TouchableOpacity>
+              {addingOtherSociety && (
+                <View style={{ backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1', marginBottom: 8, gap: 8 }}>
+                  <TextInput
+                    style={[styles.formInput, { backgroundColor: '#FFFFFF' }]}
+                    placeholder="Enter new society name..."
+                    value={newSocietyName}
+                    onChangeText={setNewSocietyName}
+                    placeholderTextColor="#9CA3AF"
+                  />
+                  <TouchableOpacity
+                    disabled={savingNewSociety}
+                    style={{ backgroundColor: '#1D4ED8', borderRadius: 8, paddingVertical: 10, alignItems: 'center', opacity: savingNewSociety ? 0.6 : 1 }}
+                    onPress={async () => {
+                      const cleanName = newSocietyName.trim();
+                      if (cleanName.length < 2) {
+                        showToast('Required', 'Please enter a valid society name (min 2 chars).', 'error');
+                        return;
+                      }
+                      setSavingNewSociety(true);
+                      try {
+                        let createdSoc: MobileSociety | undefined;
+                        try {
+                          createdSoc = await mobileApi.createSociety(cleanName, (formLocation === 'OTHER' ? formLocationOther : formLocation).trim() || undefined);
+                        } catch {
+                          // If already exists (409), refresh list and select matching society
+                        }
+                        const refreshed = await mobileApi.getSocieties();
+                        const list = Array.isArray(refreshed) ? refreshed : ((refreshed as any)?.items || []);
+                        setSocieties(list);
+                        const match = createdSoc || list.find((s: MobileSociety) => (s.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+                        if (match) {
+                          setFormSocietyId(match.society_id || match.id);
+                          setFormSocietyName(match.name);
+                        } else {
+                          setFormSocietyName(cleanName);
+                        }
+                        setNewSocietyName('');
+                        setAddingOtherSociety(false);
+                        setSocietySearch('');
+                        setSocietyModalVisible(false);
+                        showToast('Society Saved', `"${cleanName}" saved to Master Data.`, 'success');
+                      } catch (err: any) {
+                        showToast('Error', err?.message || 'Could not save society.', 'error');
+                      } finally {
+                        setSavingNewSociety(false);
+                      }
+                    }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
+                      {savingNewSociety ? 'Saving...' : 'Save to Master Data & Select'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              <ScrollView style={{ maxHeight: 240, marginTop: 4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {societies.filter((s) => !societySearch.trim() || (s.name || '').toLowerCase().includes(societySearch.trim().toLowerCase())).length === 0 ? (
                   <Text style={{ padding: 16, color: '#9CA3AF', textAlign: 'center' }}>
-                    No active societies found. Add societies in Super Admin Master Data.
+                    No matching societies found. Use "+ Other (Add New Society)" above.
                   </Text>
                 ) : (
-                  societies.map((soc) => (
-                    <TouchableOpacity
-                      key={soc.id || soc.society_id}
-                      style={styles.societyListItem}
-                      onPress={() => {
-                        setFormSocietyId(soc.society_id || soc.id);
-                        setFormSocietyName(soc.name);
-                        setSocietyModalVisible(false);
-                      }}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.societyItemTitle}>{soc.name}</Text>
-                        <Text style={styles.societyItemSub}>#{soc.society_id}</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-                    </TouchableOpacity>
-                  ))
+                  societies
+                    .filter((s) => !societySearch.trim() || (s.name || '').toLowerCase().includes(societySearch.trim().toLowerCase()))
+                    .map((soc) => (
+                      <TouchableOpacity
+                        key={soc.id || soc.society_id}
+                        style={styles.societyListItem}
+                        onPress={() => {
+                          setFormSocietyId(soc.society_id || soc.id);
+                          setFormSocietyName(soc.name);
+                          setSocietySearch('');
+                          setAddingOtherSociety(false);
+                          setSocietyModalVisible(false);
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.societyItemTitle}>{soc.name}</Text>
+                          <Text style={styles.societyItemSub}>#{soc.society_id}</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+                      </TouchableOpacity>
+                    ))
                 )}
               </ScrollView>
             </View>
@@ -1442,28 +1658,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 </View>
 
                 {/* 4. Transaction Type */}
-                <Text style={styles.formLabel}>Transaction Type</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-                  {['All', 'Rent', 'Sale'].map((tt) => (
-                    <TouchableOpacity
-                      key={tt}
-                      style={[
-                        styles.filterModalChip,
-                        (tt === 'All' ? (statusFilter !== 'Rent' && statusFilter !== 'Sale') : statusFilter === tt) && styles.filterModalChipActive,
-                      ]}
-                      onPress={() => setStatusFilter(tt as any)}
-                    >
-                      <Text
-                        style={[
-                          styles.filterModalChipText,
-                          (tt === 'All' ? (statusFilter !== 'Rent' && statusFilter !== 'Sale') : statusFilter === tt) && styles.filterModalChipTextActive,
-                        ]}
-                      >
-                        {tt === 'All' ? 'All (Rent & Sale)' : tt === 'Rent' ? 'Rental Units' : 'Outright Sale'}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
               </ScrollView>
 
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
@@ -1473,7 +1667,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     setFilterBhkList([]);
                     setFilterPriceRanges([]);
                     setFilterFurnishings([]);
-                    setStatusFilter('All');
+                    setStatusFilter('Available');
                     setFilterModalVisible(false);
                   }}
                 >
@@ -2135,7 +2329,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: -4,
     marginBottom: 8,
-    maxHeight: 240,
+    maxHeight: 245,
+    overflow: 'hidden',
     elevation: 0,
     shadowColor: 'transparent',
     shadowOffset: { width: 0, height: 4 },

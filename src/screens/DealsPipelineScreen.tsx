@@ -67,6 +67,9 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
   const [secondPartyName, setSecondPartyName] = useState('');
   const [tenureMonths, setTenureMonths] = useState('');
   const [lockInMonths, setLockInMonths] = useState('');
+  const [extProp, setExtProp] = useState<any | null>(null);
+  const [extOwnerName, setExtOwnerName] = useState('');
+  const [extOwnerPhone, setExtOwnerPhone] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Void Tenure modal
@@ -124,12 +127,38 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
     setSecondPartyName(deal.second_party_name || '');
     setTenureMonths(deal.tenure_months != null ? String(deal.tenure_months) : '11');
     setLockInMonths(deal.lock_in_months != null ? String(deal.lock_in_months) : '6');
+    setExtProp(null);
+    setExtOwnerName('');
+    setExtOwnerPhone('');
+    if (deal.property_id && deal.property_id !== 'OTHER') {
+      mobileApi.getProperty(deal.property_id)
+        .then((p) => {
+          setExtProp(p);
+          setExtOwnerName(p?.owner_name || '');
+          setExtOwnerPhone(p?.owner_phone || '');
+        })
+        .catch(() => setExtProp(null));
+    }
   };
 
   const handleSaveChecklist = async (finalizeAfter = false) => {
     if (!selectedDeal) return;
+    if (finalizeAfter && extProp?.is_external) {
+      const cleanO = extOwnerName.trim();
+      const cleanP = extOwnerPhone.replace(/\D/g, '');
+      if (cleanO.length < 2 || cleanP.length < 10) {
+        showToast('Owner Details Required', 'Please enter Owner Name and 10-digit Owner Mobile for this external property before closing.', 'error');
+        return;
+      }
+    }
     setSaving(true);
     try {
+      if (extProp?.is_external && extProp?.property_id && extOwnerName.trim() && extOwnerPhone.trim()) {
+        await mobileApi.updateProperty(extProp.property_id, {
+          owner_name: extOwnerName.trim(),
+          owner_phone: extOwnerPhone.trim(),
+        });
+      }
       await mobileApi.updateDealChecklist(selectedDeal.deal_id, {
         doc_checklist: docChecklist,
         token_checklist: tokenChecklist,
@@ -494,6 +523,27 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
           <TextInput style={styles.input} placeholder="2nd Party Name" value={secondPartyName} onChangeText={setSecondPartyName} />
           <TextInput style={styles.input} placeholder="Tenure (Months)" keyboardType="numeric" value={tenureMonths} onChangeText={setTenureMonths} />
           <TextInput style={styles.input} placeholder="Lock-in (Months)" keyboardType="numeric" value={lockInMonths} onChangeText={setLockInMonths} />
+
+          {extProp?.is_external && (
+            <View style={{ backgroundColor: '#EFF6FF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#BFDBFE', marginTop: 12, gap: 6 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1E40AF' }}>
+                External Property Owner Details (Required to Move to Internal Rent Out)
+              </Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Owner Full Name *"
+                value={extOwnerName}
+                onChangeText={setExtOwnerName}
+              />
+              <TextInput
+                style={styles.input}
+                placeholder="Owner Mobile Number (10 digits) *"
+                keyboardType="phone-pad"
+                value={extOwnerPhone}
+                onChangeText={setExtOwnerPhone}
+              />
+            </View>
+          )}
 
           <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#16A34A', marginTop: 10, marginBottom: 40 }]} disabled={saving} onPress={() => handleSaveChecklist(true)}>
             <Text style={styles.primaryBtnText}>Move to Closed Deals</Text>
