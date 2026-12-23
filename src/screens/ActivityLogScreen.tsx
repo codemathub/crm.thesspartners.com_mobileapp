@@ -430,7 +430,7 @@ export const ActivityLogScreen: React.FC<ActivityLogScreenProps> = ({ onClose })
             label="Select Employee to View Performance"
             placeholder="Select Executive or Field Executive..."
             value={perfUserId}
-            searchPlaceholder="Search executive or field staff by name..."
+            searchPlaceholder="Search admin by name..."
             options={staffOnly.map((u) => ({
               value: String(u.id || u._id),
               label: `${u.full_name} (${formatRole(u.role)})`,

@@ -1019,7 +1019,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   return (
                     <TouchableOpacity
                       key={item.visit_id}
-                      style={styles.visitCard}
+                      style={[styles.visitCard, { padding: 10, paddingTop: 14, marginBottom: 10, overflow: 'hidden', position: 'relative' }]}
                       activeOpacity={0.9}
                       onPress={async () => {
                         setDetailVisit(item);
@@ -1031,127 +1031,183 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                         }
                       }}
                     >
-                      {/* Top Header Pill Row */}
-                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-                        <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                          <View style={styles.timePill}>
-                            <Text style={styles.timePillText}>{dateStr} • {timeStr}</Text>
-                          </View>
-                          <Badge
-                            label={item.status.toUpperCase()}
-                            variant={item.status === 'completed' ? 'success' : item.status === 'rescheduled' ? 'warning' : 'primary'}
-                          />
-                          <View style={[styles.assignedBadge, { maxWidth: '100%' }]}>
-                            <Ionicons name="person-outline" size={11} color="#1D4ED8" />
-                            <Text style={[styles.assignedText, { flexShrink: 1 }]} numberOfLines={1}>
-                              {item.assigned_name || 'Assigned to You'}
-                            </Text>
-                          </View>
-                        </View>
-                        {(userRole === 'super_admin' || userRole === 'admin') && (
-                          <TouchableOpacity
-                            style={{ padding: 6, borderRadius: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}
-                            onPress={() => {
-                              Alert.alert('Delete Visit', `Delete visit for ${item.customer_name || 'client'}?`, [
-                                { text: 'Cancel', style: 'cancel' },
-                                {
-                                  text: 'Delete',
-                                  style: 'destructive',
-                                  onPress: async () => {
-                                    try {
-                                      await mobileApi.deleteVisit(item.visit_id);
-                                      fetchVisits();
-                                    } catch (e: any) {
-                                      Alert.alert('Error', e?.message || 'Could not delete visit');
-                                    }
-                                  },
-                                },
-                              ]);
-                            }}
-                          >
-                            <Ionicons name="trash-outline" size={15} color="#DC2626" />
-                          </TouchableOpacity>
-                        )}
+                      {/* Top-Center Phone-Style Notch: Visit Status */}
+                      <View
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          alignSelf: 'center',
+                          paddingHorizontal: 12,
+                          paddingVertical: 2.5,
+                          borderBottomLeftRadius: 10,
+                          borderBottomRightRadius: 10,
+                          backgroundColor:
+                            item.status === 'completed'
+                              ? '#DCFCE7'
+                              : item.status === 'rescheduled'
+                              ? '#FEF3C7'
+                              : item.status === 'cancelled'
+                              ? '#FEE2E2'
+                              : '#EFF6FF',
+                          borderWidth: 1,
+                          borderTopWidth: 0,
+                          borderColor:
+                            item.status === 'completed'
+                              ? '#BBF7D0'
+                              : item.status === 'rescheduled'
+                              ? '#FDE68A'
+                              : item.status === 'cancelled'
+                              ? '#FECACA'
+                              : '#BFDBFE',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 9.5,
+                            fontWeight: '800',
+                            color:
+                              item.status === 'completed'
+                                ? '#16A34A'
+                                : item.status === 'rescheduled'
+                                ? '#B45309'
+                                : item.status === 'cancelled'
+                                ? '#DC2626'
+                                : '#1D4ED8',
+                          }}
+                        >
+                          {String(item.status || 'scheduled').toUpperCase()}
+                        </Text>
                       </View>
 
-                      {/* Property & Client Info */}
-                      <View style={styles.propertyInfoRow}>
-                        <View style={styles.propertyThumbBox}>
-                          <Ionicons name="home" size={20} color={themeTokens.colors.primaryDark} />
+                      {/* Row 1: Top-Left Date & Time | Top-Right Price + Delete */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                        <View style={styles.timePill}>
+                          <Text style={styles.timePillText}>{dateStr} • {timeStr}</Text>
                         </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.propertyCodeTitle}>
-                            #{item.property_id} • {item.property_society}
-                          </Text>
-                          <Text style={styles.claimReqText}>
-                            {item.property_bhk || 'Residential'} • ₹{safeLocale(item.property_amount)} ({item.property_transaction_type?.toUpperCase() || 'RENT'})
-                          </Text>
-                          {((item as any).unit_number || (item as any).furnishing || (item as any).area_sqft) && (
-                            <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
-                              {(item as any).unit_number ? `Unit: ${(item as any).unit_number}` : ''}
-                              {(item as any).furnishing ? ` • ${(item as any).furnishing}` : ''}
-                              {(item as any).area_sqft ? ` • ${(item as any).area_sqft} sq.ft` : ''}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          {item.property_amount ? (
+                            <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
+                              ₹{safeLocale(item.property_amount)}
                             </Text>
-                          )}
-                          {(item as any).property_id === 'OTHER' && ((item as any).external_property_source || (item as any).external_property_details) && (
-                            <Text style={{ fontSize: 11, color: '#92400E', marginTop: 2 }}>
-                              External: {(item as any).external_property_source || 'Outside'} {(item as any).external_property_id ? `(${(item as any).external_property_id})` : ''} — {(item as any).external_property_details || ''}
-                            </Text>
-                          )}
-                          <Text style={styles.customerName}>Client: {item.customer_name}</Text>
-                          {!item.customer_phone && userRole === 'field_executive' && (
-                            <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Customer Mobile: Hidden by Admin</Text>
-                          )}
-                          {(item as any).owner_phone && (
-                            <Text style={{ fontSize: 11, color: '#0F172A', marginTop: 2 }}>
-                              Owner Mobile: {(item as any).owner_phone}
-                            </Text>
-                          )}
-                          {isAdminOrSuper && (item as any).property_id === 'OTHER' && (
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                              <TouchableOpacity
-                                onPress={async () => {
-                                  try {
-                                    await mobileApi.updateVisitMobileVisibility(item.visit_id, {
-                                      allow_external_owner_mobile: !((item as any).allow_external_owner_mobile ?? true),
-                                    });
-                                    fetchVisits();
-                                  } catch (e: any) {
-                                    Alert.alert('Error', e?.message || 'Could not update visibility');
-                                  }
-                                }}
-                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: ((item as any).allow_external_owner_mobile ?? true) ? '#DCFCE7' : '#F1F5F9' }}
-                              >
-                                <Ionicons name={((item as any).allow_external_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={14} color={((item as any).allow_external_owner_mobile ?? true) ? '#16A34A' : '#64748B'} />
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#0F172A' }}>Field: External Owner Mobile</Text>
-                              </TouchableOpacity>
-                            </View>
-                          )}
-                        </View>
-
-                        {/* Direct Call / WhatsApp Buttons (only when mobile is visible) */}
-                        {Boolean(item.customer_phone) && (
-                          <View style={{ gap: 4 }}>
+                          ) : null}
+                          {(userRole === 'super_admin' || userRole === 'admin') && (
                             <TouchableOpacity
-                              style={styles.directCallBtn}
+                              style={{ padding: 5, borderRadius: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}
+                              onPress={() => {
+                                Alert.alert('Delete Visit', `Delete visit for ${item.customer_name || 'client'}?`, [
+                                  { text: 'Cancel', style: 'cancel' },
+                                  {
+                                    text: 'Delete',
+                                    style: 'destructive',
+                                    onPress: async () => {
+                                      try {
+                                        await mobileApi.deleteVisit(item.visit_id);
+                                        fetchVisits();
+                                      } catch (e: any) {
+                                        Alert.alert('Error', e?.message || 'Could not delete visit');
+                                      }
+                                    },
+                                  },
+                                ]);
+                              }}
+                            >
+                              <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+
+                      {/* Row 2: Client Name + Quick Call / WhatsApp Icons */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <Text style={{ fontSize: 14.5, fontWeight: '800', color: '#0F172A', flex: 1 }} numberOfLines={1}>
+                          {item.customer_name}
+                        </Text>
+                        {Boolean(item.customer_phone) && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <TouchableOpacity
+                              style={[styles.directCallBtn, { paddingHorizontal: 8, paddingVertical: 4 }]}
                               onPress={() => Linking.openURL(`tel:${item.customer_phone}`).catch(() => {})}
                             >
                               <Ionicons name="call" size={11} color="#FFFFFF" />
                               <Text style={styles.directCallBtnText}>Call</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
-                              style={styles.directWaBtn}
+                              style={[styles.directWaBtn, { paddingHorizontal: 8, paddingVertical: 4 }]}
                               onPress={() => {
                                 const cleanPhone = (item.customer_phone || '').replace(/[^0-9]/g, '');
                                 Linking.openURL(`https://wa.me/91${cleanPhone}`).catch(() => {});
                               }}
                             >
                               <Ionicons name="logo-whatsapp" size={11} color="#FFFFFF" />
-                              <Text style={styles.directCallBtnText}>WhatsApp</Text>
+                              <Text style={styles.directCallBtnText}>WA</Text>
                             </TouchableOpacity>
                           </View>
                         )}
                       </View>
+
+                      {/* Row 3: Property Society + Scannable Spec Chips */}
+                      <Text style={[styles.propertyCodeTitle, { marginTop: 3 }]} numberOfLines={1}>
+                        #{item.property_id} • {item.property_society}
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
+                        {[
+                          item.property_bhk || 'Residential',
+                          (item as any).unit_number ? `Unit - ${(item as any).unit_number}` : null,
+                          (item as any).furnishing ? String((item as any).furnishing).replace(/_/g, ' ') : null,
+                          (item as any).area_sqft ? `${(item as any).area_sqft} Sq.ft` : null,
+                        ]
+                          .filter(Boolean)
+                          .map((chip, cIdx) => (
+                            <View
+                              key={`${chip}-${cIdx}`}
+                              style={{
+                                backgroundColor: '#F8FAFC',
+                                borderWidth: 1,
+                                borderColor: '#E2E8F0',
+                                paddingHorizontal: 7,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                              }}
+                            >
+                              <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569' }} numberOfLines={1}>
+                                {chip}
+                              </Text>
+                            </View>
+                          ))}
+                      </View>
+                      {(item as any).property_id === 'OTHER' && ((item as any).external_property_source || (item as any).external_property_details) && (
+                        <Text style={{ fontSize: 11, color: '#92400E', marginTop: 3 }}>
+                          External: {(item as any).external_property_source || 'Outside'} {(item as any).external_property_id ? `(${(item as any).external_property_id})` : ''} — {(item as any).external_property_details || ''}
+                        </Text>
+                      )}
+                      {!item.customer_phone && userRole === 'field_executive' && (
+                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>Customer Mobile: Hidden by Admin</Text>
+                      )}
+                      {(item as any).owner_phone && (
+                        <Text style={{ fontSize: 11, color: '#0F172A', marginTop: 3 }}>
+                          Owner Mobile: {(item as any).owner_phone}
+                        </Text>
+                      )}
+                      {isAdminOrSuper && (item as any).property_id === 'OTHER' && (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                          <TouchableOpacity
+                            onPress={async () => {
+                              try {
+                                await mobileApi.updateVisitMobileVisibility(item.visit_id, {
+                                  allow_external_owner_mobile: !((item as any).allow_external_owner_mobile ?? true),
+                                });
+                                fetchVisits();
+                              } catch (e: any) {
+                                Alert.alert('Error', e?.message || 'Could not update visibility');
+                              }
+                            }}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: ((item as any).allow_external_owner_mobile ?? true) ? '#DCFCE7' : '#F1F5F9' }}
+                          >
+                            <Ionicons name={((item as any).allow_external_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={14} color={((item as any).allow_external_owner_mobile ?? true) ? '#16A34A' : '#64748B'} />
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#0F172A' }}>Field: External Owner Mobile</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
 
                       {/* Rescheduled Notice */}
                       {item.status === 'rescheduled' && item.reschedule_reason ? (

@@ -992,6 +992,14 @@ export const mobileApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  updateFollowUp: (
+    followupId: string,
+    data: { notes?: string; scheduled_at?: string; remarks?: string; outcome?: string }
+  ) =>
+    request<MobileFollowUp>(`/followups/${followupId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
 
   // Tasks, Directives & Notifications (Phase 10)
   getTasks: (params: { status?: string; my_tasks?: boolean } = {}) => {

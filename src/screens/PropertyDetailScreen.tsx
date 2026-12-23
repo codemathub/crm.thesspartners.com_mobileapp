@@ -1367,10 +1367,9 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 {[
                   { id: 'available', label: 'Available (Live in Inventory)', color: '#16A34A', bg: '#DCFCE7' },
                   { id: 'under_negotiation', label: 'Under Negotiation', color: '#D97706', bg: '#FEF3C7' },
-                  { id: 'reserved', label: 'Reserved (Token Received)', color: '#7C3AED', bg: '#F3E8FF' },
-                  { id: 'rented', label: 'Rented Out', color: '#2563EB', bg: '#DBEAFE' },
-                  { id: 'sold', label: 'Closed / Sold', color: '#4F46E5', bg: '#E0E7FF' },
-                  { id: 'archived', label: 'Unavailable (Move to Unavailable)', color: '#6B7280', bg: '#F3F4F6' },
+                  { id: 'reserved', label: 'Deal in Progress (Token Received)', color: '#7C3AED', bg: '#F3E8FF' },
+                  { id: 'rented', label: 'Rent Out / Closed', color: '#2563EB', bg: '#DBEAFE' },
+                  { id: 'archived', label: 'Unavailable', color: '#6B7280', bg: '#F3F4F6' },
                 ].map((s) => (
                   <TouchableOpacity
                     key={s.id}

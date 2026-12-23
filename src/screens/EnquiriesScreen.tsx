@@ -29,6 +29,7 @@ import {
   MobileSociety,
   AutocompleteSuggestion,
   validateMobileNumber,
+  onDataMutated,
 } from '../services/api';
 import { CustomerDetailScreen } from './CustomerDetailScreen';
 import { DuplicateCheckModal } from '../components/DuplicateCheckModal';
@@ -76,7 +77,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeChip, setActiveChip] = useState<'All' | 'Unclaimed' | 'Closed' | 'Aborted'>('All');
+  const [activeChip, setActiveChip] = useState<'All' | 'NewAssigned' | 'Unclaimed' | 'Closed' | 'Aborted'>('All');
 
   // Live Autocomplete Suggestions
   const [liveSuggestions, setLiveSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -137,6 +138,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [executivesList, setExecutivesList] = useState<any[]>([]);
   const [assignExecId, setAssignExecId] = useState<string>('');
   const [execSearchQuery, setExecSearchQuery] = useState('');
+  const [visitStatsByEnq, setVisitStatsByEnq] = useState<Record<string, { total: number; completed: number; active: number }>>({});
+  const [meetingStatsByEnq, setMeetingStatsByEnq] = useState<Record<string, { total: number; completed: number; active: number }>>({});
+  const [followupEnqIds, setFollowupEnqIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (canCreateEnquiry) {
@@ -265,12 +269,45 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const fetchDirectoryWithQuery = async (queryText?: string) => {
     try {
       const q = queryText !== undefined ? queryText : searchQuery;
-      const [enqRes, custRes, socRes, locRes] = await Promise.all([
+      const [enqRes, custRes, socRes, locRes, visitsRes, meetingsRes, followupsRes] = await Promise.all([
         mobileApi.getEnquiries(q.trim() || undefined, undefined, false),
         mobileApi.getCustomers(q.trim() || undefined),
         mobileApi.getSocieties(),
         mobileApi.getMasterData('location').catch(() => []),
+        mobileApi.getVisits({ status: 'all' }).catch(() => ({ items: [] })),
+        mobileApi.getMeetings({ status: 'all' }).catch(() => ({ items: [] })),
+        mobileApi.getFollowUps({ range: 'all', entity_type: 'enquiry' }).catch(() => ({ items: [] })),
       ]);
+      const fuIds = new Set<string>();
+      (followupsRes?.items || []).forEach((f: any) => {
+        const eid = String(f.enquiry_id || f.entity_id || '').trim();
+        if (eid) fuIds.add(eid);
+      });
+      setFollowupEnqIds(fuIds);
+      const vMap: Record<string, { total: number; completed: number; active: number }> = {};
+      (visitsRes?.items || []).forEach((v: any) => {
+        const eid = String(v.enquiry_id || '').trim();
+        if (!eid) return;
+        const st = String(v.status || '').toLowerCase();
+        if (st === 'cancelled') return;
+        if (!vMap[eid]) vMap[eid] = { total: 0, completed: 0, active: 0 };
+        vMap[eid].total += 1;
+        if (st === 'completed') vMap[eid].completed += 1;
+        else if (['scheduled', 'confirmed', 'rescheduled', 'claimed'].includes(st)) vMap[eid].active += 1;
+      });
+      const mMap: Record<string, { total: number; completed: number; active: number }> = {};
+      (meetingsRes?.items || []).forEach((m: any) => {
+        const eid = String(m.enquiry_id || '').trim();
+        if (!eid) return;
+        const st = String(m.status || '').toLowerCase();
+        if (st === 'cancelled') return;
+        if (!mMap[eid]) mMap[eid] = { total: 0, completed: 0, active: 0 };
+        mMap[eid].total += 1;
+        if (['deal_closed', 'completed', 'unsuccessful'].includes(st)) mMap[eid].completed += 1;
+        else if (['scheduled', 'rescheduled', 'meeting_followup'].includes(st)) mMap[eid].active += 1;
+      });
+      setVisitStatsByEnq(vMap);
+      setMeetingStatsByEnq(mMap);
       setEnquiries(enqRes.items || []);
       setCustomers(custRes.items || []);
       setSocieties(socRes);
@@ -366,19 +403,25 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   };
 
   const fetchDirectory = () => fetchDirectoryWithQuery();
+  const fetchDirectoryRef = useRef(fetchDirectory);
+  fetchDirectoryRef.current = fetchDirectory;
 
   useEffect(() => {
     fetchDirectory();
   }, [activeChip]);
 
   useEffect(() => {
+    const unsubMutation = onDataMutated(() => {
+      fetchDirectoryRef.current();
+    });
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') fetchDirectory();
+      if (state === 'active') fetchDirectoryRef.current();
     });
     const timer = setInterval(() => {
-      fetchDirectory();
+      fetchDirectoryRef.current();
     }, 15000);
     return () => {
+      unsubMutation();
       sub.remove();
       clearInterval(timer);
     };
@@ -568,8 +611,18 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     return acc;
   }, {});
 
+  const isNewAssignedEnq = (e: any) => {
+    if (isClosedStatus(e.status)) return false;
+    const isClaimedOrAssigned = Boolean(e.claimed_by) || Boolean(e.assigned_to);
+    if (!isClaimedOrAssigned) return false;
+    const st = String(e.status || 'new').toLowerCase();
+    const eid = String(e.enquiry_id || '').trim();
+    const hasVisitOrMeeting = (visitStatsByEnq[eid]?.total || 0) > 0 || (meetingStatsByEnq[eid]?.total || 0) > 0 || followupEnqIds.has(eid) || Boolean(e.has_active_meeting);
+    return st === 'new' && !hasVisitOrMeeting;
+  };
   const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && !isClosedStatus(e.status)).length;
-  const activeCustomerCount = enquiries.filter((e: any) => !isClosedStatus(e.status)).length;
+  const newAssignedCount = enquiries.filter(isNewAssignedEnq).length;
+  const activeCustomerCount = enquiries.filter((e: any) => (Boolean(e.claimed_by) || Boolean(e.assigned_to)) && !isClosedStatus(e.status) && !isNewAssignedEnq(e)).length;
   const dealClosedCount = enquiries.filter((e: any) => isDealClosedStatus(e.status)).length;
   const dealAbortedCount = enquiries.filter((e: any) => isDealAbortedStatus(e.status)).length;
 
@@ -581,9 +634,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         if (!isDealAbortedStatus(e.status)) return false;
       } else if (activeChip === 'Unclaimed') {
         if (isClosedStatus(e.status) || e.claimed_by || e.assigned_to) return false;
+      } else if (activeChip === 'NewAssigned') {
+        if (!isNewAssignedEnq(e)) return false;
       } else {
-        // 'All' (Active)
-        if (isClosedStatus(e.status)) return false;
+        // 'All' (Active — claimed/assigned and already in progress, separate from New Assigned & Open Claim)
+        if (isClosedStatus(e.status) || (!e.claimed_by && !e.assigned_to) || isNewAssignedEnq(e)) return false;
       }
 
       if (filterBhkList.length > 0) {
@@ -796,12 +851,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         </View>
       )}
 
-      {/* 4 Core Tabs: Active, Assign Pool, Deal Closed, Deal Abort */}
+      {/* 5 Core Tabs: Active, New Assigned, Open Claim, Deal Closed, Deal Abort */}
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
             { id: 'All', label: `Active (${activeCustomerCount})` },
-            { id: 'Unclaimed', label: `Assign Pool (${unclaimedCount})` },
+            { id: 'NewAssigned', label: `Assigned (${newAssignedCount})` },
+            { id: 'Unclaimed', label: `Open Claim (${unclaimedCount})` },
             { id: 'Closed', label: `Deal Closed (${dealClosedCount})` },
             { id: 'Aborted', label: `Deal Abort (${dealAbortedCount})` },
           ].map((chip) => (
@@ -842,7 +898,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   : activeChip === 'Aborted'
                   ? 'No aborted deals'
                   : activeChip === 'Unclaimed'
-                  ? 'No enquiries in assign pool'
+                  ? 'No enquiries in open claim'
+                  : activeChip === 'NewAssigned'
+                  ? 'No newly assigned enquiries'
                   : 'No active enquiries'
               }
               description={
@@ -872,7 +930,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           : enq.status === 'not_interested'
                             ? 'Not Interested'
                             : enq.status === 'new'
-                              ? 'New'
+                                ? 'New'
                               : String(enq.status || 'Active').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
 
               const isClosed = enq.status === 'deal_closed' || enq.status === 'fulfilled';
@@ -892,67 +950,165 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                 ...(Array.isArray(enq.preferred_locations) ? enq.preferred_locations : []),
                 ...(Array.isArray(enq.preferred_societies) ? enq.preferred_societies : []),
               ].filter((v: string) => v && v !== 'Other');
-              const typeLabel = cust.customer_type ? (cust.customer_type.charAt(0).toUpperCase() + cust.customer_type.slice(1).toLowerCase()) : 'Tenant';
-              const specLine = [typeLabel, cust.primary_phone, locList.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+              const configLine = [
+                enq.looking_for || (Array.isArray(enq.configurations) ? enq.configurations.join(', ') : '') || 'Requirement',
+                locList.slice(0, 2).join(', '),
+              ].filter(Boolean).join(' · ');
               const ownerLabel = enq.claimed_by_name || enq.responsible_employee_name || 'Open Pool';
               const isUnclaimed = !enq.claimed_by && !enq.assigned_to && !isClosed && !isAborted;
 
               return (
                 <TouchableOpacity
                   key={cust.id || cust.customer_id}
-                  style={{
-                    backgroundColor: '#FFFFFF',
-                    borderRadius: 16,
-                    padding: 14,
-                    marginBottom: 12,
-                    borderWidth: 1,
-                    borderColor: '#E2E8F0',
-                  }}
+                  style={[styles.customerCard, { padding: 10, paddingTop: 11, marginBottom: 9 }]}
                   onPress={() => setCustomer360Id(cust.customer_id)}
                   activeOpacity={0.88}
                 >
-                  {/* Top Badges + Budget Row (Matches Inventory Card Design) */}
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                        <Text style={styles.enquiryIdText}>#{enq.enquiry_id || cust.customer_id}</Text>
-                        {(isClosed || isAborted) && (
-                          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: statusBg }}>
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: statusColor }}>{statusLabel}</Text>
-                          </View>
-                        )}
-                        {activeChip !== 'Closed' && activeChip !== 'Aborted' && (
-                          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, backgroundColor: isImm ? '#FEE2E2' : isUrg ? '#FEF3C7' : '#F1F5F9' }}>
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: isImm ? '#B91C1C' : isUrg ? '#B45309' : '#475569' }}>
-                              {isImm ? 'Immediate' : isUrg ? 'Urgent' : 'Flexible'}
-                            </Text>
-                          </View>
-                        )}
-                        {(cust as any)._otherActiveCount > 0 && (
-                          <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' }}>
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#1D4ED8' }}>
-                              +{(cust as any)._otherActiveCount} active req
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }} numberOfLines={1}>
-                        {cust.name} · {enq.looking_for || 'Requirement'}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: '#64748B' }} numberOfLines={1}>
-                        {specLine}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{budgetStr}</Text>
-                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }}>
-                        {enq.transaction_type?.toLowerCase() === 'sale' ? 'Sale' : 'Rent / mo'}
-                      </Text>
-                    </View>
+                  {/* Top-Center Phone-Style Notch: Priority / Status */}
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      alignSelf: 'center',
+                      paddingHorizontal: 12,
+                      paddingVertical: 2.5,
+                      borderBottomLeftRadius: 10,
+                      borderBottomRightRadius: 10,
+                      backgroundColor: (isClosed || isAborted) ? statusBg : isImm ? '#FEE2E2' : isUrg ? '#FEF3C7' : '#F1F5F9',
+                      borderWidth: 1,
+                      borderTopWidth: 0,
+                      borderColor: (isClosed || isAborted) ? '#E2E8F0' : isImm ? '#FECACA' : isUrg ? '#FDE68A' : '#E2E8F0',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: '800',
+                        color: (isClosed || isAborted) ? statusColor : isImm ? '#B91C1C' : isUrg ? '#B45309' : '#475569',
+                      }}
+                    >
+                      {(isClosed || isAborted) ? statusLabel : isImm ? 'Immediate' : isUrg ? 'Urgent' : 'Flexible'}
+                    </Text>
                   </View>
 
-                  {/* Hairline Footer matching Inventory Card */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, marginTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                  {/* Row 1: Top-Left Enquiry ID | Top-Right Budget */}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+                      <Text style={styles.enquiryIdText}>#{enq.enquiry_id || cust.customer_id}</Text>
+                      {(cust as any)._otherActiveCount > 0 && (
+                        <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 99, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' }}>
+                          <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#1D4ED8' }}>
+                            +{(cust as any)._otherActiveCount}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>{budgetStr}</Text>
+                  </View>
+
+                  {/* Row 2: Client Name + Mobile Number */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 3, gap: 8 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A', flex: 1 }} numberOfLines={1}>
+                      {cust.name}
+                    </Text>
+                    {cust.primary_phone ? (
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E3A8A' }} numberOfLines={1}>
+                        {cust.primary_phone}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  {/* Row 3: Requirement Config & Locations */}
+                  <Text style={{ fontSize: 11.5, color: '#475569', fontWeight: '600', marginTop: 1.5 }} numberOfLines={1}>
+                    {configLine}
+                  </Text>
+
+                  {/* 5-Step Deal Progress Strip */}
+                  {!isAborted && (() => {
+                    const eid = String(enq.enquiry_id || '').trim();
+                    const vStat = visitStatsByEnq[eid] || { total: 0, completed: 0, active: 0 };
+                    const mStat = meetingStatsByEnq[eid] || { total: 0, completed: 0, active: 0 };
+                    const enqSt = String(enq.status || '').toLowerCase();
+                    const isClosingSt = enqSt === 'closing' || enqSt === 'closing_initiated';
+                    const isClosedSt = enqSt === 'deal_closed' || enqSt === 'fulfilled';
+
+                    const visitState: 'done' | 'active' | 'pending' =
+                      vStat.completed > 0 || mStat.total > 0 || enqSt === 'meeting_scheduled' || isClosingSt || isClosedSt
+                        ? 'done'
+                        : vStat.active > 0 || enqSt === 'visit_scheduled'
+                          ? 'active'
+                          : 'pending';
+                    const meetingState: 'done' | 'active' | 'pending' =
+                      mStat.completed > 0 || isClosingSt || isClosedSt
+                        ? 'done'
+                        : mStat.active > 0 || enq.has_active_meeting || enqSt === 'meeting_scheduled'
+                          ? 'active'
+                          : 'pending';
+                    const closingState: 'done' | 'active' | 'pending' =
+                      isClosedSt ? 'done' : isClosingSt ? 'active' : 'pending';
+                    const closedState: 'done' | 'active' | 'pending' =
+                      isClosedSt ? 'done' : 'pending';
+
+                    const steps = [
+                      { key: 'enq', label: 'Enq', state: 'done' as const },
+                      { key: 'visit', label: vStat.total > 1 ? `Visit ×${vStat.total}` : 'Visit', state: visitState },
+                      { key: 'meet', label: mStat.total > 1 ? `Meet ×${mStat.total}` : 'Meeting', state: meetingState },
+                      { key: 'closing', label: 'Closing', state: closingState },
+                      { key: 'closed', label: 'Closed', state: closedState },
+                    ];
+
+                    return (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5, paddingTop: 5, borderTopWidth: 1, borderTopColor: '#F8FAFC' }}>
+                        {steps.map((st, sIdx) => {
+                          const isDone = st.state === 'done';
+                          const isAct = st.state === 'active';
+                          const dotColor = isDone ? '#16A34A' : isAct ? '#1D4ED8' : '#CBD5E1';
+                          const lineColor = isDone ? '#16A34A' : '#E2E8F0';
+                          return (
+                            <React.Fragment key={st.key}>
+                              <View style={{ alignItems: 'center', minWidth: 40 }}>
+                                <View
+                                  style={{
+                                    width: 16,
+                                    height: 16,
+                                    borderRadius: 8,
+                                    backgroundColor: isDone ? '#DCFCE7' : isAct ? '#DBEAFE' : '#F8FAFC',
+                                    borderWidth: 1.5,
+                                    borderColor: dotColor,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  {isDone ? (
+                                    <Ionicons name="checkmark" size={10} color="#16A34A" />
+                                  ) : isAct ? (
+                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#1D4ED8' }} />
+                                  ) : null}
+                                </View>
+                                <Text
+                                  style={{
+                                    fontSize: 9.5,
+                                    fontWeight: isDone || isAct ? '700' : '500',
+                                    color: isDone ? '#166534' : isAct ? '#1D4ED8' : '#94A3B8',
+                                    marginTop: 2,
+                                  }}
+                                  numberOfLines={1}
+                                >
+                                  {st.label}
+                                </Text>
+                              </View>
+                              {sIdx < steps.length - 1 && (
+                                <View style={{ flex: 1, height: 2, backgroundColor: lineColor, marginBottom: 12, marginHorizontal: -4 }} />
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </View>
+                    );
+                  })()}
+
+                  {/* Hairline Footer */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, marginTop: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
                       <View
                         style={{
@@ -968,21 +1124,22 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </View>
 
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      {!canCreateEnquiry && isUnclaimed && (
+                      {isUnclaimed && (userRole || '').toLowerCase() !== 'field_executive' && (
                         <TouchableOpacity
                           style={{ backgroundColor: '#2563EB', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
                           onPress={async (e) => {
                             e.stopPropagation();
                             try {
                               await mobileApi.claimEnquiry(enq.enquiry_id);
-                              showToast('Lead Claimed', `Enquiry #${enq.enquiry_id} is now locked to you.`, 'success');
+                              showToast('Lead Claimed', `Enquiry #${enq.enquiry_id} moved to Active.`, 'success');
+                              setActiveChip('All');
                               fetchDirectory();
                             } catch (err: any) {
                               showToast('Cannot Claim', err?.message || 'Failed to claim lead.', 'error');
                             }
                           }}
                         >
-                          <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Accept</Text>
+                          <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Claim</Text>
                         </TouchableOpacity>
                       )}
                       <TouchableOpacity
@@ -2028,7 +2185,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </View>
                   )}
 
-                  {!canCreateEnquiry && !(selectedEnquiry as any).claimed_by && (
+                  {(userRole || '').toLowerCase() !== 'field_executive' && !(selectedEnquiry as any).claimed_by && !(selectedEnquiry as any).assigned_to && (
                     <TouchableOpacity
                       style={[styles.modalSubmitBtn, { backgroundColor: '#0284C7' }]}
                       onPress={async () => {

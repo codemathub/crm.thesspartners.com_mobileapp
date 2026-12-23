@@ -12,6 +12,9 @@ import {
   PanResponder,
   StatusBar as RNStatusBar,
   Animated,
+  Alert,
+  Pressable,
+  ScrollView,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
@@ -59,44 +62,26 @@ const FloatingNavTab: React.FC<{
   icon: any;
   activeIcon?: any;
   onPress: () => void;
-}> = ({ label, active, icon, activeIcon, onPress }) => {
-  const anim = React.useRef(new Animated.Value(active ? 1 : 0)).current;
-
-  useEffect(() => {
-    Animated.spring(anim, {
-      toValue: active ? 1 : 0,
-      useNativeDriver: true,
-      friction: 6,
-      tension: 120,
-    }).start();
-  }, [active, anim]);
-
-  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
-  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -1] });
-
-  return (
-    <TouchableOpacity
-      style={styles.navItem}
-      onPress={onPress}
-      activeOpacity={0.85}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active }}
-    >
-      <Animated.View style={{ alignItems: 'center', transform: [{ scale }, { translateY }] }}>
-        <View style={[styles.navIconPill, active && styles.navIconPillActive]}>
-          <Ionicons
-            name={active ? (activeIcon || icon) : icon}
-            size={20}
-            color={active ? '#1D4ED8' : '#64748B'}
-          />
-        </View>
-        <Text style={[styles.navLabel, active && styles.navLabelActive]} numberOfLines={1}>
-          {label}
-        </Text>
-      </Animated.View>
-    </TouchableOpacity>
-  );
-};
+}> = ({ label, active, icon, activeIcon, onPress }) => (
+  <TouchableOpacity
+    style={styles.navItem}
+    onPress={onPress}
+    activeOpacity={0.78}
+    accessibilityRole="tab"
+    accessibilityState={{ selected: active }}
+  >
+    <View style={[styles.navIconCircle, active && styles.navIconCircleActive]}>
+      <Ionicons
+        name={active ? (activeIcon || icon) : icon}
+        size={18}
+        color={active ? '#1D4ED8' : '#64748B'}
+      />
+    </View>
+    <Text style={[styles.navLabel, active && styles.navLabelActive]} numberOfLines={1}>
+      {label}
+    </Text>
+  </TouchableOpacity>
+);
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -108,6 +93,30 @@ export default function App() {
   const [tasksModalVisible, setTasksModalVisible] = useState(false);
   const [meetingsModalVisible, setMeetingsModalVisible] = useState(false);
   const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const drawerSlideAnim = React.useRef(new Animated.Value(300)).current;
+
+  useEffect(() => {
+    if (moreMenuOpen) {
+      drawerSlideAnim.setValue(300);
+      Animated.timing(drawerSlideAnim, {
+        toValue: 0,
+        duration: 220,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [moreMenuOpen, drawerSlideAnim]);
+
+  const closeBurgerDrawer = (afterClose?: () => void) => {
+    Animated.timing(drawerSlideAnim, {
+      toValue: 300,
+      duration: 180,
+      useNativeDriver: true,
+    }).start(() => {
+      setMoreMenuOpen(false);
+      if (afterClose) afterClose();
+    });
+  };
   const [inventoryAction, setInventoryAction] = useState<string | null>(null);
   const [enquiryAction, setEnquiryAction] = useState<string | null>(null);
   const [visitAction, setVisitAction] = useState<string | null>(null);
@@ -158,11 +167,13 @@ export default function App() {
   const dismissedAnnouncementIdsRef = React.useRef<Set<string>>(new Set());
 
   const [moreInitialModal, setMoreInitialModal] = useState<string | null>(null);
+  const [moreOverlayModal, setMoreOverlayModal] = useState<string | null>(null);
 
   const handleNavigateTab = (tab: TabType, subTab?: string) => {
     const target = (tab === 'Visits' || tab === 'Schedule') ? 'Schedule' : tab;
     if (tab === 'More' && subTab) {
-      setMoreInitialModal(subTab);
+      setMoreOverlayModal(subTab);
+      return;
     } else if (tab === 'Visits' || tab === 'Schedule') {
       if (subTab === 'followups' || subTab === 'callbacks') {
         setMoreInitialModal('FOLLOWUPS');
@@ -233,126 +244,126 @@ export default function App() {
     }) => {
       if (!payload || typeof payload !== 'object') return;
       try {
-      // Dismiss any open popups or toasts
-      setNotifModalVisible(false);
-      setSearchModalVisible(false);
-      setInAppToast(null);
+        // Dismiss any open popups or toasts
+        setNotifModalVisible(false);
+        setSearchModalVisible(false);
+        setInAppToast(null);
 
-      const rawEntity = String(payload.entity_type || payload.type || '').toLowerCase().trim();
-      const rawNotifType = String(payload.notification_type || '').toLowerCase().trim();
-      const cleanId = String(payload.entity_id || payload.id || '').trim();
-      const textHint = `${payload.title || ''} ${payload.body || ''}`.toLowerCase();
-      const isFieldExec = currentUser?.role === 'field_executive';
+        const rawEntity = String(payload.entity_type || payload.type || '').toLowerCase().trim();
+        const rawNotifType = String(payload.notification_type || '').toLowerCase().trim();
+        const cleanId = String(payload.entity_id || payload.id || '').trim();
+        const textHint = `${payload.title || ''} ${payload.body || ''}`.toLowerCase();
+        const isFieldExec = currentUser?.role === 'field_executive';
 
-      // 0. Meetings
-      if (rawEntity === 'meeting' || rawNotifType.includes('meeting')) {
-        setMeetingsModalVisible(true);
-        return;
-      }
-
-      // 0b. Tasks / Directives / Announcements (check before generic textHint)
-      if (
-        rawEntity === 'task' ||
-        rawEntity === 'directive' ||
-        rawEntity === 'announcement' ||
-        rawNotifType.includes('task') ||
-        rawNotifType.includes('announcement')
-      ) {
-        if (cleanId && (rawEntity === 'task' || rawEntity === 'directive')) {
-          setTargetTaskId(cleanId);
+        // 0. Meetings
+        if (rawEntity === 'meeting' || rawNotifType.includes('meeting')) {
+          setMeetingsModalVisible(true);
+          return;
         }
-        setTasksModalVisible(true);
-        return;
-      }
 
-      // 1. Visits / Follow-ups
-      if (
-        rawEntity === 'visit' ||
-        rawEntity === 'followup' ||
-        rawEntity === 'showing' ||
-        rawNotifType.includes('visit') ||
-        rawNotifType.includes('followup')
-      ) {
-        if (cleanId) setTargetVisitId(cleanId);
-        if ((rawEntity === 'followup' || rawNotifType.includes('followup')) && !isFieldExec) {
+        // 0b. Tasks / Directives / Announcements (check before generic textHint)
+        if (
+          rawEntity === 'task' ||
+          rawEntity === 'directive' ||
+          rawEntity === 'announcement' ||
+          rawNotifType.includes('task') ||
+          rawNotifType.includes('announcement')
+        ) {
+          if (cleanId && (rawEntity === 'task' || rawEntity === 'directive')) {
+            setTargetTaskId(cleanId);
+          }
+          setTasksModalVisible(true);
+          return;
+        }
+
+        // 1. Visits / Follow-ups
+        if (
+          rawEntity === 'visit' ||
+          rawEntity === 'followup' ||
+          rawEntity === 'showing' ||
+          rawNotifType.includes('visit') ||
+          rawNotifType.includes('followup')
+        ) {
+          if (cleanId) setTargetVisitId(cleanId);
+          if ((rawEntity === 'followup' || rawNotifType.includes('followup')) && !isFieldExec) {
+            handleNavigateTab('More', 'FOLLOWUPS');
+          } else if (rawNotifType.includes('claim')) {
+            handleNavigateTab('Visits', 'claim');
+          } else {
+            handleNavigateTab('Visits', 'today');
+          }
+          return;
+        }
+
+        // 2. Property / Inventory Unit
+        if (
+          rawEntity === 'property' ||
+          rawEntity === 'inventory' ||
+          rawEntity === 'unit' ||
+          rawNotifType.includes('property')
+        ) {
+          if (isFieldExec) {
+            handleNavigateTab('Visits', 'today');
+            return;
+          }
+          if (cleanId) setTargetPropertyId(cleanId);
+          setActiveTab('Inventory');
+          return;
+        }
+
+        // 3. Customer / Client Profile
+        if (
+          rawEntity === 'customer' ||
+          rawEntity === 'client' ||
+          rawEntity === 'profile' ||
+          rawNotifType.includes('customer') ||
+          rawNotifType.includes('client')
+        ) {
+          if (isFieldExec) {
+            handleNavigateTab('Visits', 'today');
+            return;
+          }
+          if (cleanId) setTargetCustomerId(cleanId);
+          setActiveTab('Enquiries');
+          return;
+        }
+
+        // 4. Enquiry / Lead / Deal
+        if (
+          rawEntity === 'enquiry' ||
+          rawEntity === 'lead' ||
+          rawEntity === 'deal' ||
+          rawNotifType.includes('lead') ||
+          rawNotifType.includes('enquiry') ||
+          rawNotifType.includes('deal')
+        ) {
+          if (isFieldExec) {
+            handleNavigateTab('Visits', 'today');
+            return;
+          }
+          if (cleanId) setTargetEnquiryId(cleanId);
+          setActiveTab('Enquiries');
+          return;
+        }
+
+        // Fallback text-hint matching
+        if (textHint.includes('meeting')) {
+          setMeetingsModalVisible(true);
+        } else if ((textHint.includes('callback') || textHint.includes('follow-up') || textHint.includes('followup')) && !isFieldExec) {
           handleNavigateTab('More', 'FOLLOWUPS');
-        } else if (rawNotifType.includes('claim')) {
-          handleNavigateTab('Visits', 'claim');
+        } else if (textHint.includes('visit') || textHint.includes('showing')) {
+          handleNavigateTab('Visits', 'today');
+        } else if ((textHint.includes('property') || textHint.includes('inventory') || textHint.includes('unit')) && !isFieldExec) {
+          if (cleanId) setTargetPropertyId(cleanId);
+          setActiveTab('Inventory');
+        } else if ((textHint.includes('enquiry') || textHint.includes('lead') || textHint.includes('deal')) && !isFieldExec) {
+          if (cleanId) setTargetEnquiryId(cleanId);
+          setActiveTab('Enquiries');
+        } else if (textHint.includes('task') || textHint.includes('directive') || textHint.includes('announcement')) {
+          setTasksModalVisible(true);
         } else {
-          handleNavigateTab('Visits', 'today');
+          setActiveTab('Home');
         }
-        return;
-      }
-
-      // 2. Property / Inventory Unit
-      if (
-        rawEntity === 'property' ||
-        rawEntity === 'inventory' ||
-        rawEntity === 'unit' ||
-        rawNotifType.includes('property')
-      ) {
-        if (isFieldExec) {
-          handleNavigateTab('Visits', 'today');
-          return;
-        }
-        if (cleanId) setTargetPropertyId(cleanId);
-        setActiveTab('Inventory');
-        return;
-      }
-
-      // 3. Customer / Client Profile
-      if (
-        rawEntity === 'customer' ||
-        rawEntity === 'client' ||
-        rawEntity === 'profile' ||
-        rawNotifType.includes('customer') ||
-        rawNotifType.includes('client')
-      ) {
-        if (isFieldExec) {
-          handleNavigateTab('Visits', 'today');
-          return;
-        }
-        if (cleanId) setTargetCustomerId(cleanId);
-        setActiveTab('Enquiries');
-        return;
-      }
-
-      // 4. Enquiry / Lead / Deal
-      if (
-        rawEntity === 'enquiry' ||
-        rawEntity === 'lead' ||
-        rawEntity === 'deal' ||
-        rawNotifType.includes('lead') ||
-        rawNotifType.includes('enquiry') ||
-        rawNotifType.includes('deal')
-      ) {
-        if (isFieldExec) {
-          handleNavigateTab('Visits', 'today');
-          return;
-        }
-        if (cleanId) setTargetEnquiryId(cleanId);
-        setActiveTab('Enquiries');
-        return;
-      }
-
-      // Fallback text-hint matching
-      if (textHint.includes('meeting')) {
-        setMeetingsModalVisible(true);
-      } else if ((textHint.includes('callback') || textHint.includes('follow-up') || textHint.includes('followup')) && !isFieldExec) {
-        handleNavigateTab('More', 'FOLLOWUPS');
-      } else if (textHint.includes('visit') || textHint.includes('showing')) {
-        handleNavigateTab('Visits', 'today');
-      } else if ((textHint.includes('property') || textHint.includes('inventory') || textHint.includes('unit')) && !isFieldExec) {
-        if (cleanId) setTargetPropertyId(cleanId);
-        setActiveTab('Inventory');
-      } else if ((textHint.includes('enquiry') || textHint.includes('lead') || textHint.includes('deal')) && !isFieldExec) {
-        if (cleanId) setTargetEnquiryId(cleanId);
-        setActiveTab('Enquiries');
-      } else if (textHint.includes('task') || textHint.includes('directive') || textHint.includes('announcement')) {
-        setTasksModalVisible(true);
-      } else {
-        setActiveTab('Home');
-      }
       } catch (err) {
         console.warn('Notification navigation error:', err);
         setActiveTab('Home');
@@ -467,9 +478,9 @@ export default function App() {
   };
 
   const handleLogout = React.useCallback(() => {
-    mobileApi.unregisterPushToken().catch(() => {});
-    cleanUpLegacyRemindersAsync().catch(() => {});
-    clearBiometricSession().catch(() => {});
+    mobileApi.unregisterPushToken().catch(() => { });
+    cleanUpLegacyRemindersAsync().catch(() => { });
+    clearBiometricSession().catch(() => { });
     globalSeenNotifIds.clear();
     globalInitialSyncDone = false;
     setUnreadNotifCount(0);
@@ -524,26 +535,14 @@ export default function App() {
         const tabs: { tab: TabType; sub?: 'today' | 'history' }[] =
           role === 'field_executive'
             ? [
-                { tab: 'Home' },
-                { tab: 'Schedule', sub: 'today' },
-                { tab: 'More' },
-              ]
-            : role === 'executive'
-            ? [
-                { tab: 'Home' },
-                { tab: 'Enquiries' },
-                { tab: 'Inventory' },
-                { tab: 'Schedule' },
-                { tab: 'Meetings' },
-                { tab: 'More' },
-              ]
+              { tab: 'Schedule', sub: 'today' },
+              { tab: 'Home' },
+            ]
             : [
-                { tab: 'Home' },
-                { tab: 'Enquiries' },
-                { tab: 'Inventory' },
-                { tab: 'Schedule' },
-                { tab: 'More' },
-              ];
+              { tab: 'Enquiries' },
+              { tab: 'Home' },
+              { tab: 'Inventory' },
+            ];
 
         const curIdx = tabs.findIndex((t) => {
           if (t.sub) return (curTab === 'Schedule' || curTab === 'Visits') && vTab === t.sub;
@@ -686,15 +685,12 @@ export default function App() {
         return <MeetingsScreen userRole={currentUser?.role} />;
       case 'More':
         return (
-          <MoreScreen
+          <HomeScreen
             currentUser={currentUser}
-            initialModal={moreInitialModal}
-            onConsumeInitialModal={() => setMoreInitialModal(null)}
             onNavigateTab={handleNavigateTab}
-            onLogout={handleLogout}
-            onOpenTasks={() => setTasksModalVisible(true)}
-            onOpenNotifications={() => setNotifModalVisible(true)}
             onOpenQuickAction={handleQuickAction}
+            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenMeetings={() => setMeetingsModalVisible(true)}
           />
         );
     }
@@ -796,15 +792,15 @@ export default function App() {
             <Ionicons name="notifications-outline" size={17} color={themeTokens.colors.primaryDark} />
           </TouchableOpacity>
 
-          {/* Profile Circle opening User Profile Details */}
+          {/* Burger Menu Icon (opens Slide-Over Drawer with all features) */}
           <TouchableOpacity
             style={styles.profileCircleBtn}
-            onPress={() => setProfileModalVisible(true)}
+            onPress={() => setMoreMenuOpen((prev) => !prev)}
             activeOpacity={0.88}
-            accessibilityLabel="User profile"
+            accessibilityLabel="More menu"
             accessibilityRole="button"
           >
-            <Ionicons name="person" size={15} color={themeTokens.colors.primaryDark} />
+            <Ionicons name={moreMenuOpen ? 'close' : 'menu-outline'} size={18} color={themeTokens.colors.primaryDark} />
           </TouchableOpacity>
         </View>
       </View>
@@ -816,64 +812,64 @@ export default function App() {
         </FadeSlideIn>
       </View>
 
-      {/* Floating Instagram-Style Bottom Tab Bar with Active Zoom & Color */}
+      {/* Floating Bottom Tab Bar: Unified 3-Tab Layout (Enquiries | Home | Inventory, or Visits | Home | Tasks for Field Exec) */}
       <View style={styles.bottomNav}>
-        <FloatingNavTab
-          label="Home"
-          active={activeTab === 'Home'}
-          icon="home-outline"
-          activeIcon="home"
-          onPress={() => setActiveTab('Home')}
-        />
+        {currentUser?.role === 'field_executive' ? (
+          <>
+            <FloatingNavTab
+              label="My Visits"
+              active={activeTab === 'Schedule' || activeTab === 'Visits'}
+              icon="calendar-outline"
+              activeIcon="calendar"
+              onPress={() => {
+                setVisitsInitialTab('today');
+                setActiveTab('Schedule');
+              }}
+            />
 
-        {currentUser?.role !== 'field_executive' && (
-          <FloatingNavTab
-            label="Enquiries"
-            active={activeTab === 'Enquiries'}
-            icon="people-outline"
-            activeIcon="people"
-            onPress={() => setActiveTab('Enquiries')}
-          />
+            <FloatingNavTab
+              label="Home"
+              active={activeTab === 'Home'}
+              icon="home-outline"
+              activeIcon="home"
+              onPress={() => setActiveTab('Home')}
+            />
+
+            <FloatingNavTab
+              label="Tasks"
+              active={tasksModalVisible}
+              icon="checkbox-outline"
+              activeIcon="checkbox"
+              onPress={() => setTasksModalVisible(true)}
+            />
+          </>
+        ) : (
+          <>
+            <FloatingNavTab
+              label="Enquiries"
+              active={activeTab === 'Enquiries'}
+              icon="people-outline"
+              activeIcon="people"
+              onPress={() => setActiveTab('Enquiries')}
+            />
+
+            <FloatingNavTab
+              label="Home"
+              active={activeTab === 'Home'}
+              icon="home-outline"
+              activeIcon="home"
+              onPress={() => setActiveTab('Home')}
+            />
+
+            <FloatingNavTab
+              label="Inventory"
+              active={activeTab === 'Inventory'}
+              icon="business-outline"
+              activeIcon="business"
+              onPress={() => setActiveTab('Inventory')}
+            />
+          </>
         )}
-
-        {currentUser?.role !== 'field_executive' && (
-          <FloatingNavTab
-            label="Properties"
-            active={activeTab === 'Inventory'}
-            icon="business-outline"
-            activeIcon="business"
-            onPress={() => setActiveTab('Inventory')}
-          />
-        )}
-
-        <FloatingNavTab
-          label={currentUser?.role === 'field_executive' ? 'My Visits' : 'Visits'}
-          active={activeTab === 'Schedule' || activeTab === 'Visits'}
-          icon="calendar-outline"
-          activeIcon="calendar"
-          onPress={() => {
-            if (currentUser?.role === 'field_executive') setVisitsInitialTab('today');
-            setActiveTab('Schedule');
-          }}
-        />
-
-        {currentUser?.role === 'executive' && (
-          <FloatingNavTab
-            label="Meetings"
-            active={activeTab === 'Meetings'}
-            icon="briefcase-outline"
-            activeIcon="briefcase"
-            onPress={() => setActiveTab('Meetings')}
-          />
-        )}
-
-        <FloatingNavTab
-          label={currentUser?.role === 'field_executive' ? 'Profile' : 'More'}
-          active={activeTab === 'More'}
-          icon={currentUser?.role === 'field_executive' ? 'person-outline' : 'menu-outline'}
-          activeIcon={currentUser?.role === 'field_executive' ? 'person' : 'menu'}
-          onPress={() => setActiveTab('More')}
-        />
       </View>
 
       {/* Global Search and Notification Modals */}
@@ -956,13 +952,43 @@ export default function App() {
               setActiveTab(tab as TabType);
             }}
           />
-        </SafeAreaView>
+          {/* Direct Overlay Modal for Burger Drawer Submodules (never opens full-screen More page) */}
+      {moreOverlayModal && (
+        <View style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
+          <MoreScreen
+            currentUser={currentUser}
+            initialModal={moreOverlayModal}
+            onCloseModal={() => setMoreOverlayModal(null)}
+            onNavigateTab={handleNavigateTab}
+            onLogout={handleLogout}
+            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenNotifications={() => setNotifModalVisible(true)}
+            onOpenQuickAction={handleQuickAction}
+          />
+        </View>
+      )}
+    </SafeAreaView>
       </Modal>
 
       <Modal visible={meetingsModalVisible} animationType="slide" onRequestClose={() => setMeetingsModalVisible(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
           <MeetingsScreen userRole={currentUser?.role} onClose={() => setMeetingsModalVisible(false)} />
-        </SafeAreaView>
+          {/* Direct Overlay Modal for Burger Drawer Submodules (never opens full-screen More page) */}
+      {moreOverlayModal && (
+        <View style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
+          <MoreScreen
+            currentUser={currentUser}
+            initialModal={moreOverlayModal}
+            onCloseModal={() => setMoreOverlayModal(null)}
+            onNavigateTab={handleNavigateTab}
+            onLogout={handleLogout}
+            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenNotifications={() => setNotifModalVisible(true)}
+            onOpenQuickAction={handleQuickAction}
+          />
+        </View>
+      )}
+    </SafeAreaView>
       </Modal>
 
       {/* User Profile Details Modal */}
@@ -993,10 +1019,10 @@ export default function App() {
                   {currentUser?.role === 'super_admin'
                     ? 'Super Admin'
                     : currentUser?.role === 'admin'
-                    ? 'Admin'
-                    : currentUser?.role === 'field_executive'
-                    ? 'Field Executive'
-                    : 'Executive'}
+                      ? 'Admin'
+                      : currentUser?.role === 'field_executive'
+                        ? 'Field Executive'
+                        : 'Executive'}
                 </Text>
               </View>
             </View>
@@ -1036,16 +1062,6 @@ export default function App() {
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity
-                style={{ flex: 1, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 12, paddingVertical: 13, alignItems: 'center' }}
-                onPress={() => {
-                  setProfileModalVisible(false);
-                  mobileApi.logout();
-                  handleLogout();
-                }}
-              >
-                <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>Sign Out</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
                 style={{ flex: 1, backgroundColor: '#1D4ED8', borderRadius: 12, paddingVertical: 13, alignItems: 'center' }}
                 onPress={() => setProfileModalVisible(false)}
               >
@@ -1055,6 +1071,223 @@ export default function App() {
           </View>
         </View>
       </Modal>
+
+      {/* Right-Side Slide-Over Burger Drawer Menu (All Final Features) */}
+      <Modal
+        visible={moreMenuOpen}
+        transparent
+        animationType="none"
+        onRequestClose={() => closeBurgerDrawer()}
+      >
+        <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <Pressable
+            style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15, 23, 42, 0.45)' }]}
+            onPress={() => closeBurgerDrawer()}
+          />
+          <Animated.View
+            style={{
+              width: 280,
+              height: '100%',
+              backgroundColor: '#FFFFFF',
+              paddingTop: ANDROID_STATUSBAR_HEIGHT + 14,
+              paddingBottom: Platform.OS === 'ios' ? 28 : 18,
+              justifyContent: 'space-between',
+              shadowColor: '#0F172A',
+              shadowOffset: { width: -6, height: 0 },
+              shadowOpacity: 0.18,
+              shadowRadius: 20,
+              elevation: 18,
+              transform: [{ translateX: drawerSlideAnim }],
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              {/* Drawer Header */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                  <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: '#EFF6FF', borderWidth: 1.5, borderColor: '#BFDBFE', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#1D4ED8' }}>{initials}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }} numberOfLines={1}>
+                      {currentUser?.full_name || 'Staff'}
+                    </Text>
+                    <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>
+                      {String(currentUser?.role || 'executive').replace('_', ' ').toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity onPress={() => closeBurgerDrawer()} style={{ padding: 6 }}>
+                  <Ionicons name="close" size={22} color="#475569" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Drawer Menu Items */}
+              <ScrollView contentContainerStyle={{ padding: 14, gap: 6 }} showsVerticalScrollIndicator={false}>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+                  onPress={() => closeBurgerDrawer(() => setProfileModalVisible(true))}
+                  activeOpacity={0.75}
+                >
+                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="person-outline" size={18} color="#1D4ED8" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Profile</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B' }}>Account details &amp; role</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+                  onPress={() => closeBurgerDrawer(() => {
+                    setVisitsInitialTab('today');
+                    setActiveTab('Schedule');
+                  })}
+                  activeOpacity={0.75}
+                >
+                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="calendar-outline" size={18} color="#059669" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Visits</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B' }}>Schedule &amp; manage visits</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+
+                {currentUser?.role !== 'field_executive' && (
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+                    onPress={() => closeBurgerDrawer(() => {
+                      setMoreOverlayModal('DEALS');
+                    })}
+                    activeOpacity={0.75}
+                  >
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="checkmark-circle-outline" size={18} color="#166534" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Closing &amp; Closed</Text>
+                      <Text style={{ fontSize: 11, color: '#64748B' }}>Deals &amp; receipts</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+                  onPress={() => closeBurgerDrawer(() => setTasksModalVisible(true))}
+                  activeOpacity={0.75}
+                >
+                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="checkbox-outline" size={18} color="#B45309" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Tasks</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B' }}>Assigned directives</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+                  onPress={() => closeBurgerDrawer(() => {
+                    setMoreOverlayModal('VISIT_HISTORY');
+                  })}
+                  activeOpacity={0.75}
+                >
+                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="time-outline" size={18} color="#475569" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Visit History</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B' }}>All past visits</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+
+                {['super_admin', 'admin'].includes(String(currentUser?.role || '').toLowerCase()) && (
+                  <>
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+                      onPress={() => closeBurgerDrawer(() => {
+                        setMoreOverlayModal('ACTIVITY_LOG');
+                      })}
+                      activeOpacity={0.75}
+                    >
+                      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#F3E8FF', alignItems: 'center', justifyContent: 'center' }}>
+                        <Ionicons name="pulse-outline" size={18} color="#7C3AED" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Activity History</Text>
+                        <Text style={{ fontSize: 11, color: '#64748B' }}>Track team activities</Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+                      onPress={() => closeBurgerDrawer(() => {
+                        setMoreOverlayModal('USER_MGMT');
+                      })}
+                      activeOpacity={0.75}
+                    >
+                      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' }}>
+                        <Ionicons name="people-outline" size={18} color="#4338CA" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Staff Management</Text>
+                        <Text style={{ fontSize: 11, color: '#64748B' }}>Manage staff &amp; roles</Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                    </TouchableOpacity>
+                  </>
+                )}
+              </ScrollView>
+            </View>
+
+            {/* Drawer Footer: Sign Out */}
+            <View style={{ paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+              <TouchableOpacity
+                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}
+                onPress={() => closeBurgerDrawer(() => {
+                  Alert.alert('Sign Out', 'Are you sure you want to log out of your account?', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Sign Out',
+                      style: 'destructive',
+                      onPress: () => {
+                        mobileApi.logout();
+                        handleLogout();
+                      },
+                    },
+                  ]);
+                })}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="log-out-outline" size={18} color="#DC2626" />
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>Sign Out</Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </View>
+      </Modal>
+      {/* Direct Overlay Modal for Burger Drawer Submodules (never opens full-screen More page) */}
+      {moreOverlayModal && (
+        <View style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
+          <MoreScreen
+            currentUser={currentUser}
+            initialModal={moreOverlayModal}
+            onCloseModal={() => setMoreOverlayModal(null)}
+            onNavigateTab={handleNavigateTab}
+            onLogout={handleLogout}
+            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenNotifications={() => setNotifModalVisible(true)}
+            onOpenQuickAction={handleQuickAction}
+          />
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -1154,21 +1387,21 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
-    paddingBottom: Platform.OS === 'ios' ? 78 : 70,
+    paddingBottom: Platform.OS === 'ios' ? 74 : 66,
   },
   bottomNav: {
     position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: Platform.OS === 'ios' ? 16 : 10,
+    left: 32,
+    right: 32,
+    bottom: Platform.OS === 'ios' ? 14 : 10,
     flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
-    borderRadius: 24,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    borderRadius: 26,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    paddingTop: 5,
-    paddingBottom: 5,
-    paddingHorizontal: 6,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
     elevation: 10,
     shadowColor: '#0F172A',
     shadowOpacity: 0.1,
@@ -1181,17 +1414,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  navIconPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-    borderRadius: 12,
+  navIconCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 1,
   },
-  navIconPillActive: {
-    backgroundColor: '#EFF6FF',
+  navIconCircleActive: {
+    backgroundColor: '#DBEAFE',
   },
   navLabel: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '600',
     color: '#64748B',
   },

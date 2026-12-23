@@ -213,17 +213,21 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           }
         });
       } else if (statusFilter === 'Available' || statusFilter === 'External') {
-        const [availRes, resRes] = await Promise.all([
+        const [availRes, resRes, negRes] = await Promise.all([
           mobileApi.getProperties(q.trim() || undefined, undefined, 'available', isExtFilter, false, 100),
           mobileApi.getProperties(q.trim() || undefined, undefined, 'reserved', isExtFilter, false, 100),
+          mobileApi.getProperties(q.trim() || undefined, undefined, 'under_negotiation', isExtFilter, false, 100),
         ]);
         const seen = new Set<string>();
-        [...(availRes.items || []), ...(resRes.items || [])].forEach((p) => {
+        [...(availRes.items || []), ...(resRes.items || []), ...(negRes.items || [])].forEach((p) => {
           if (!seen.has(p.property_id)) {
             seen.add(p.property_id);
             items.push(p);
           }
         });
+      } else if (statusFilter === 'Policy15') {
+        const res = await mobileApi.getProperties(q.trim() || undefined, undefined, undefined, false, true, 100);
+        items = res.items || [];
       } else {
         const apiStatus = statusFilter === 'Archives' ? 'archived' : 'available';
         const res = await mobileApi.getProperties(q.trim() || undefined, undefined, apiStatus, isExtFilter, includeArch, 100);
@@ -231,7 +235,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       }
 
       if (statusFilter === 'Available') {
-        items = items.filter((p: any) => (p.status === 'available' || p.status === 'reserved') && !p.is_external);
+        items = items.filter((p: any) => (p.status === 'available' || p.status === 'reserved' || p.status === 'under_negotiation') && !p.is_external);
       } else if (statusFilter === 'New') {
         items = items.filter((p: any) => {
           if (p.status !== 'available' || p.is_external) return false;
@@ -240,9 +244,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           return !p.is_verified && Math.abs(updated - created) < 10000;
         });
       } else if (statusFilter === 'Policy15') {
-        items = items.filter((p: any) => p.status === 'available' && !p.is_external && (p.policy_plan === '15_days' || p.priority_status === 'top_priority'));
+        items = items.filter((p: any) => !p.is_external && (p.policy_plan === '15_days' || Boolean(p.policy_15_day) || p.priority_status === 'top_priority'));
       } else if (statusFilter === 'External') {
-        items = items.filter((p: any) => (p.status === 'available' || p.status === 'reserved') && Boolean(p.is_external));
+        items = items.filter((p: any) => (p.status === 'available' || p.status === 'reserved' || p.status === 'under_negotiation') && Boolean(p.is_external));
       } else if (statusFilter === 'Rented') {
         items = items.filter((p: any) => p.status === 'rented' || p.status === 'sold');
       } else if (statusFilter === 'Archives') {
@@ -717,7 +721,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
-            { id: 'New', label: 'New' },
             { id: 'Available', label: 'Available' },
             { id: 'External', label: 'External' },
             ...(canModifyInventory ? [{ id: 'Policy15', label: '15-Day Policy' }] : []),
@@ -770,92 +773,119 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               const listedDone = Boolean(vc.posted_listed?.checked);
               const isVerified = Boolean(photosDone && videoDone);
               const areaStr = (item as any).area_sqft ? `${(item as any).area_sqft} Sq.ft` : null;
-              const furnStr = (item as any).furnishing ? `${(item as any).furnishing}` : null;
-              const specLine = [areaStr, furnStr, item.location].filter(Boolean).join(' · ');
+              const floorStr = (item as any).floor ? `Floor - ${(item as any).floor}` : null;
+              const furnStr = (item as any).furnishing
+                ? String((item as any).furnishing).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+                : null;
+              const specChips = [furnStr, floorStr, areaStr, item.location].filter(Boolean) as string[];
 
               return (
                 <TouchableOpacity
                   key={item.property_id}
-                  style={styles.propertyCard}
+                  style={[styles.propertyCard, { padding: 10, paddingTop: 11, marginBottom: 9, overflow: 'hidden', position: 'relative' }]}
                   onPress={() => setDetailProperty(item)}
                   activeOpacity={0.88}
                 >
-                  {/* Top Badges + Price Row */}
-                  <View style={styles.stitchCardTop}>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                        {canModifyInventory && is15Day && (
-                          <View style={[styles.statusBadge, { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B' }]}>
-                            <Text style={[styles.statusBadgeText, { color: '#B45309' }]}>
-                              15-Day Policy • Top Priority
-                            </Text>
-                          </View>
-                        )}
-                        <Text style={styles.propIdText}>#{item.property_id}</Text>
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            {
-                              backgroundColor:
-                                item.status === 'available'
-                                  ? '#DCFCE7'
-                                  : item.status === 'rented' || item.status === 'sold'
-                                  ? '#EFF6FF'
-                                  : item.status === 'reserved'
-                                  ? '#FEF3C7'
-                                  : '#FEE2E2',
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.statusBadgeText,
-                              {
-                                color:
-                                  item.status === 'available'
-                                    ? '#16A34A'
-                                    : item.status === 'rented' || item.status === 'sold'
-                                    ? '#2563EB'
-                                    : item.status === 'reserved'
-                                    ? '#B45309'
-                                    : '#DC2626',
-                              },
-                            ]}
-                          >
-                            {item.status === 'archived' || item.status === 'unavailable'
-                              ? 'Unavailable'
-                              : item.status === 'rented'
-                              ? 'Rent Out'
-                              : item.status === 'sold'
-                              ? 'Rent Out / Closed'
-                              : item.status === 'reserved'
-                              ? 'Reserved'
-                              : item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={styles.propertyTitle} numberOfLines={1}>
-                        {item.society_name} · {item.property_type}
-                      </Text>
-                      <Text style={styles.locationText} numberOfLines={1}>
-                        {specLine}
-                      </Text>
-                      {(item.status === 'archived' || item.status === 'unavailable') && item.unavailable_reason ? (
-                        <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: '600', marginTop: 2 }} numberOfLines={2}>
-                          Reason: {item.unavailable_reason}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={styles.priceValue}>{formatPrice(item)}</Text>
-                      <Text style={styles.pricePeriod}>
-                        {item.transaction_type === 'rent' ? 'Rent / mo' : 'Sale'}
-                      </Text>
-                    </View>
+                  {/* Top-Center Phone-Style Notch: Property Status */}
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      alignSelf: 'center',
+                      paddingHorizontal: 12,
+                      paddingVertical: 2.5,
+                      borderBottomLeftRadius: 10,
+                      borderBottomRightRadius: 10,
+                      backgroundColor:
+                        item.status === 'available'
+                          ? '#DCFCE7'
+                          : item.status === 'rented' || item.status === 'sold'
+                          ? '#EFF6FF'
+                          : item.status === 'reserved'
+                          ? '#FEF3C7'
+                          : '#FEE2E2',
+                      borderWidth: 1,
+                      borderTopWidth: 0,
+                      borderColor:
+                        item.status === 'available'
+                          ? '#BBF7D0'
+                          : item.status === 'rented' || item.status === 'sold'
+                          ? '#BFDBFE'
+                          : item.status === 'reserved'
+                          ? '#FDE68A'
+                          : '#FECACA',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: '800',
+                        color:
+                          item.status === 'available'
+                            ? '#16A34A'
+                            : item.status === 'rented' || item.status === 'sold'
+                            ? '#2563EB'
+                            : item.status === 'reserved'
+                            ? '#B45309'
+                            : '#DC2626',
+                      }}
+                    >
+                      {is15Day ? '15-Day • ' : ''}
+                      {item.status === 'archived' || item.status === 'unavailable'
+                        ? 'Unavailable'
+                        : item.status === 'rented' || item.status === 'sold'
+                        ? 'Rent Out / Closed'
+                        : item.status === 'reserved'
+                        ? 'Deal in Progress'
+                        : item.status === 'under_negotiation'
+                        ? 'Under Negotiation'
+                        : item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                    </Text>
                   </View>
 
-                  {/* 15-Day Policy 3-Step To-Do Strip (Admin Only) */}
-                  {canModifyInventory && is15Day && (
+                  {/* Row 1: Top-Left #ID | Top-Right Price */}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1 }}>
+                      <Text style={styles.propIdText}>#{item.property_id}</Text>
+                    </View>
+                    <Text style={styles.priceValue}>{formatPrice(item)}</Text>
+                  </View>
+
+                  {/* Row 2: Society Name & Config */}
+                  <Text style={[styles.propertyTitle, { marginTop: 3, fontSize: 14 }]} numberOfLines={1}>
+                    {item.society_name} · {item.property_type}
+                  </Text>
+
+                  {/* Row 3: Scannable Spec Chips */}
+                  {specChips.length > 0 && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 5 }}>
+                      {specChips.map((chip, cIdx) => (
+                        <View
+                          key={`${chip}-${cIdx}`}
+                          style={{
+                            backgroundColor: '#F8FAFC',
+                            borderWidth: 1,
+                            borderColor: '#E2E8F0',
+                            paddingHorizontal: 7,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569' }} numberOfLines={1}>
+                            {chip}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  {(item.status === 'archived' || item.status === 'unavailable') && item.unavailable_reason ? (
+                    <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: '600', marginTop: 3 }} numberOfLines={2}>
+                      Reason: {item.unavailable_reason}
+                    </Text>
+                  ) : null}
+
+                  {/* Row 4: 15-Day Policy 3-Step Readiness Strip (Internal Only) */}
+                  {!item.is_external && canModifyInventory && is15Day && (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
                       {[
                         { label: 'Photos', done: photosDone },
@@ -907,7 +937,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       </View>
                     )}
 
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      {(item as any).owner_phone ? (
+                        <TouchableOpacity
+                          onPress={() => Linking.openURL(`tel:${(item as any).owner_phone}`).catch(() => { })}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Ionicons name="call-outline" size={16} color="#16A34A" />
+                        </TouchableOpacity>
+                      ) : null}
                       <TouchableOpacity
                         onPress={() => handleShareWhatsApp(item)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

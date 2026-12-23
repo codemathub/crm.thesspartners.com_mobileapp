@@ -215,6 +215,11 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [newNote, setNewNote] = useState('');
   const [nextFollowupDate, setNextFollowupDate] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const [editingFollowup, setEditingFollowup] = useState<any | null>(null);
+  const [editFollowupNote, setEditFollowupNote] = useState('');
+  const [savingEditFollowup, setSavingEditFollowup] = useState(false);
+  const [statusModalEnquiry, setStatusModalEnquiry] = useState<MobileEnquiry | null>(null);
+  const [updatingEnqStatus, setUpdatingEnqStatus] = useState(false);
 
   // New / Edit Requirement / Enquiry Modal State (Clean live state, zero hardcoded values)
   const [addReqModalVisible, setAddReqModalVisible] = useState(false);
@@ -838,6 +843,85 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </Text>
         </View>
 
+        {/* Top-Right Status Dropdown Pill (Left of Edit Button) */}
+        {enquiries.length > 0 && userRole !== 'field_executive' && (() => {
+          const primaryEnq = enquiries[0];
+          const st = String(primaryEnq.status || 'new').toLowerCase();
+          const stLabel =
+            st === 'deal_closed' || st === 'fulfilled'
+              ? 'Deal Closed'
+              : st === 'contacted'
+                  ? 'In Progress'
+                  : st === 'follow_up'
+                    ? 'Follow-up'
+                    : st === 'visit_scheduled'
+                      ? 'Visit'
+                      : st === 'aborted' || st === 'not_interested'
+                        ? 'Aborted'
+                        : st === 'meeting_scheduled'
+                          ? 'Meeting'
+                          : (primaryEnq.status || 'New').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+          const stColor =
+            st === 'deal_closed' || st === 'fulfilled'
+              ? '#16A34A'
+              : st === 'aborted' || st === 'not_interested'
+                ? '#DC2626'
+                : st === 'follow_up'
+                    ? '#7C3AED'
+                    : st === 'contacted'
+                      ? '#D97706'
+                      : st === 'new'
+                        ? '#0F766E'
+                        : '#1D4ED8';
+          const stBg =
+            st === 'deal_closed' || st === 'fulfilled'
+              ? '#DCFCE7'
+              : st === 'aborted' || st === 'not_interested'
+                ? '#FEE2E2'
+                : st === 'follow_up'
+                    ? '#F3E8FF'
+                    : st === 'contacted'
+                      ? '#FEF3C7'
+                      : st === 'new'
+                        ? '#F0FDFA'
+                        : '#EFF6FF';
+          const stBorder =
+            st === 'deal_closed' || st === 'fulfilled'
+              ? '#86EFAC'
+              : st === 'aborted' || st === 'not_interested'
+                ? '#FECACA'
+                : st === 'follow_up'
+                    ? '#DDD6FE'
+                    : st === 'contacted'
+                      ? '#FDE68A'
+                      : st === 'new'
+                        ? '#99F6E4'
+                        : '#BFDBFE';
+          return (
+            <TouchableOpacity
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 99,
+                backgroundColor: stBg,
+                borderWidth: 1,
+                borderColor: stBorder,
+                marginRight: 6,
+              }}
+              onPress={() => setStatusModalEnquiry(primaryEnq)}
+              activeOpacity={0.8}
+            >
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: stColor, marginRight: 5 }} />
+              <Text style={{ fontSize: 11, fontWeight: '800', color: stColor }} numberOfLines={1}>
+                {stLabel}
+              </Text>
+              <Ionicons name="chevron-down" size={11} color={stColor} style={{ marginLeft: 3 }} />
+            </TouchableOpacity>
+          );
+        })()}
+
         {/* Unified Edit Enquiry Button (Hidden on Closed / Aborted deals) */}
         {(userRole === 'super_admin' || userRole === 'admin') && !['deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(enquiries[0]?.status || '').toLowerCase()) && (
           <TouchableOpacity
@@ -866,6 +950,23 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" />
           <Text style={styles.actionBtnText}>WhatsApp</Text>
         </TouchableOpacity>
+
+        {String(activeTargetId).toUpperCase().startsWith('ENQ') && enquiries.length > 0 && !(enquiries[0] as any).claimed_by && !(enquiries[0] as any).assigned_to && (userRole || '').toLowerCase() !== 'field_executive' && (
+          <TouchableOpacity
+            style={[styles.actionAddReqBtn, { backgroundColor: '#0284C7' }]}
+            onPress={async () => {
+              try {
+                await mobileApi.claimEnquiry(enquiries[0].enquiry_id);
+                showToast('Lead Claimed', `Enquiry #${enquiries[0].enquiry_id} is now locked to you.`, 'success');
+                await fetchDossier();
+              } catch (err: any) {
+                showToast('Cannot Claim', err?.message || 'Could not claim enquiry.', 'error');
+              }
+            }}
+          >
+            <Text style={styles.actionBtnText} numberOfLines={1}>Claim &amp; Lock</Text>
+          </TouchableOpacity>
+        )}
 
         {String(activeTargetId).toUpperCase().startsWith('ENQ') && enquiries.length > 0 ? (
           !hasWonMeetingOrDeal && !['closing', 'deal_closed', 'closing_initiated', 'fulfilled', 'aborted', 'not_interested', 'cancelled'].includes(String(enquiries[0].status || '').toLowerCase()) && !(enquiries[0] as any).has_active_meeting ? (
@@ -1086,13 +1187,6 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 >
                   <View style={styles.enquiryTopRow}>
                     <Text style={styles.enquiryId}>#{enq.enquiry_id}</Text>
-                    <View style={styles.statusBadge}>
-                      <Text style={styles.statusBadgeText}>
-                        {enq.status === 'meeting_scheduled' && !(enq as any).has_active_meeting
-                          ? 'Follow-up Required'
-                          : (enq.status || 'New').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}
-                      </Text>
-                    </View>
                   </View>
 
                   <Text style={styles.enquiryReqText}>
@@ -1480,6 +1574,55 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 );
               })
             )}
+
+            {/* Edit Follow-up Modal */}
+            <Modal visible={Boolean(editingFollowup)} transparent animationType="fade" onRequestClose={() => setEditingFollowup(null)}>
+              <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+                <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'center', padding: 20 }}>
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, gap: 10 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>Edit Follow-up Note</Text>
+                    <TextInput
+                      style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 12, minHeight: 100, textAlignVertical: 'top', fontSize: 13.5, color: '#0F172A' }}
+                      value={editFollowupNote}
+                      onChangeText={setEditFollowupNote}
+                      placeholder="Update follow-up notes..."
+                      multiline
+                    />
+                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+                      <TouchableOpacity
+                        style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8, backgroundColor: '#F1F5F9' }}
+                        onPress={() => setEditingFollowup(null)}
+                      >
+                        <Text style={{ fontWeight: '700', color: '#475569' }}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8, backgroundColor: '#1E3A8A' }}
+                        disabled={savingEditFollowup}
+                        onPress={async () => {
+                          if (!editingFollowup || editFollowupNote.trim().length < 2) {
+                            showToast('Required', 'Please enter at least 2 characters.', 'error');
+                            return;
+                          }
+                          setSavingEditFollowup(true);
+                          try {
+                            await mobileApi.updateFollowUp(editingFollowup.followup_id || editingFollowup.id, { notes: editFollowupNote.trim() });
+                            showToast('Updated', 'Follow-up updated successfully.', 'success');
+                            setEditingFollowup(null);
+                            await fetchDossier();
+                          } catch (err: any) {
+                            showToast('Error', err?.message || 'Could not update follow-up.', 'error');
+                          } finally {
+                            setSavingEditFollowup(false);
+                          }
+                        }}
+                      >
+                        <Text style={{ fontWeight: '700', color: '#FFFFFF' }}>{savingEditFollowup ? 'Saving...' : 'Save'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              </KeyboardAvoidingView>
+            </Modal>
           </View>
         )}
 
@@ -1663,13 +1806,26 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                 return (
                   <View key={f.followup_id || f.id} style={styles.noteItemCard}>
                     <View style={styles.noteItemHeader}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
                         <Ionicons name="person-circle" size={18} color={themeTokens.colors.primaryDark} />
                         <Text style={styles.noteAuthor}>{authorName}</Text>
                       </View>
-                      <Text style={styles.noteDate}>
-                        {formatDateTime(f.created_at || f.scheduled_at)}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Text style={styles.noteDate}>
+                          {formatDateTime(f.created_at || f.scheduled_at)}
+                        </Text>
+                        {userRole !== 'field_executive' && (f.followup_id || f.id) ? (
+                          <TouchableOpacity
+                            onPress={() => {
+                              setEditingFollowup(f);
+                              setEditFollowupNote(f.notes || '');
+                            }}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Ionicons name="create-outline" size={16} color="#1D4ED8" />
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
                     </View>
                     <Text style={styles.noteContent}>{f.notes}</Text>
                     {f.outcome && (
@@ -3026,6 +3182,95 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           </View>
           <ToastHost />
         </KeyboardAvoidingView>
+        </Modal>
+      )}
+
+      {/* Interactive Enquiry Status Changer Full-Screen Page (Matches Property Status UI) */}
+      {statusModalEnquiry && (
+        <Modal visible={Boolean(statusModalEnquiry)} animationType="slide" onRequestClose={() => setStatusModalEnquiry(null)}>
+          <View style={{ flex: 1, backgroundColor: '#F8FAFC', paddingTop: STATUSBAR_HEIGHT }}>
+            <View style={styles.modalHeader}>
+              <TouchableOpacity onPress={() => setStatusModalEnquiry(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="arrow-back" size={20} color="#0F172A" />
+                <Text style={styles.modalTitle}>Update Enquiry Status — #{statusModalEnquiry.enquiry_id}</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 16 }}>
+              <Text style={{ fontSize: 12, color: '#6B7280', marginBottom: 12 }}>
+                Select new live status for Enquiry #{statusModalEnquiry.enquiry_id}:
+              </Text>
+              <View style={{ gap: 8 }}>
+                {[
+                  { id: 'new', label: 'New', color: '#0F766E', bg: '#F0FDFA' },
+                  { id: 'contacted', label: 'In Progress', color: '#D97706', bg: '#FEF3C7' },
+                  { id: 'follow_up', label: 'Follow-up', color: '#7C3AED', bg: '#F3E8FF' },
+                  { id: 'visit_scheduled', label: 'Visit Scheduled', color: '#4338CA', bg: '#E0E7FF' },
+                  { id: 'meeting_scheduled', label: 'Meeting Scheduled', color: '#2563EB', bg: '#EFF6FF' },
+                  { id: 'deal_closed', label: 'Deal Closed', color: '#16A34A', bg: '#DCFCE7' },
+                  { id: 'aborted', label: 'Aborted', color: '#DC2626', bg: '#FEE2E2' },
+                ].map((s) => {
+                  const curSt = String(statusModalEnquiry.status || 'new').toLowerCase();
+                  const isSel = curSt === s.id || (s.id === 'deal_closed' && curSt === 'fulfilled');
+                  return (
+                    <TouchableOpacity
+                      key={s.id}
+                      style={[
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: 14,
+                          borderRadius: 12,
+                          backgroundColor: '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: '#E2E8F0',
+                        },
+                        isSel && { borderColor: s.color, borderWidth: 1.5, backgroundColor: s.bg },
+                      ]}
+                      disabled={updatingEnqStatus}
+                      onPress={async () => {
+                        const targetEnq = statusModalEnquiry;
+                        if (!targetEnq) return;
+                        if (s.id === 'aborted') {
+                          setStatusModalEnquiry(null);
+                          setSelectedEnquiry(targetEnq);
+                          setAbortReason('');
+                          setAbortVisible(true);
+                          return;
+                        }
+                        setUpdatingEnqStatus(true);
+                        try {
+                          await mobileApi.changeEnquiryStatus(targetEnq.enquiry_id, s.id);
+                          showToast('Status Updated', `Enquiry #${targetEnq.enquiry_id} changed to ${s.label}.`, 'success');
+                          setStatusModalEnquiry(null);
+                          await fetchDossier();
+                        } catch (err: any) {
+                          showToast('Update Failed', err?.message || 'Could not update status.', 'error');
+                        } finally {
+                          setUpdatingEnqStatus(false);
+                        }
+                      }}
+                    >
+                      <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: s.color }} />
+                      <Text style={[{ fontSize: 14, fontWeight: '600', color: '#0F172A' }, isSel && { fontWeight: '800', color: s.color }]}>
+                        {s.label}
+                      </Text>
+                      {isSel && (
+                        <Ionicons name="checkmark-circle" size={18} color={s.color} style={{ marginLeft: 'auto' }} />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {updatingEnqStatus && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12 }}>
+                  <ActivityIndicator size="small" color="#1D4ED8" />
+                  <Text style={{ fontSize: 12, color: '#1D4ED8' }}>Saving status change...</Text>
+                </View>
+              )}
+            </ScrollView>
+            <ToastHost />
+          </View>
         </Modal>
       )}
 

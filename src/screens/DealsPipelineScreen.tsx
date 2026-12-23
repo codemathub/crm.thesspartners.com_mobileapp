@@ -11,12 +11,18 @@ import {
   ActivityIndicator,
   Alert,
   Switch,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { mobileApi, onDataMutated } from '../services/api';
+import { ClosingDealModal, ClosingDealSubmitPayload } from '../components/ClosingDealModal';
+import { ClosedDealReceiptModal } from '../components/ClosedDealReceiptModal';
+import { DealFinalizeModal } from '../components/DealFinalizeModal';
 import { themeTokens } from '../theme/tokens';
 import { ToastHost } from '../components/ToastHost';
 import { showToast } from '../utils/toast';
+import { formatActivityEvent } from '../utils/activityFormatter';
 
 interface DealsPipelineScreenProps {
   onClose?: () => void;
@@ -80,6 +86,9 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
   const [abortReason, setAbortReason] = useState('');
   const [relogEnquiry, setRelogEnquiry] = useState(true);
   const [editingDeal, setEditingDeal] = useState<any | null>(null);
+  const [paymentModalDeal, setPaymentModalDeal] = useState<any | null>(null);
+  const [closedReceiptDeal, setClosedReceiptDeal] = useState<any | null>(null);
+  const [savingPaymentModal, setSavingPaymentModal] = useState(false);
   const [editDealAmount, setEditDealAmount] = useState('');
   const [editDealNotes, setEditDealNotes] = useState('');
 
@@ -257,15 +266,31 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
             <Text style={styles.emptyText}>No {stage} deals found.</Text>
           }
           renderItem={({ item }) => (
-            <TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => openDealTimeline(item)}>
+            <TouchableOpacity style={[styles.card, { padding: 11, paddingTop: 15, overflow: 'hidden', position: 'relative' }]} activeOpacity={0.85} onPress={() => openDealTimeline(item)}>
+              {/* Top-Center Phone-Style Notch: Deal Stage */}
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  alignSelf: 'center',
+                  paddingHorizontal: 12,
+                  paddingVertical: 2,
+                  borderBottomLeftRadius: 9,
+                  borderBottomRightRadius: 9,
+                  backgroundColor: stage === 'closing' ? '#FEF3C7' : '#DCFCE7',
+                  borderWidth: 1,
+                  borderTopWidth: 0,
+                  borderColor: stage === 'closing' ? '#FDE68A' : '#BBF7D0',
+                }}
+              >
+                <Text style={{ fontSize: 9.5, fontWeight: '800', color: stage === 'closing' ? '#92400E' : '#166534' }}>
+                  {stage === 'closing' ? 'CLOSING STAGE' : 'DEAL CLOSED'}
+                </Text>
+              </View>
+
               <View style={styles.cardTop}>
-                <Text style={styles.dealId}>{item.deal_id}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <View style={[styles.badge, { backgroundColor: stage === 'closing' ? '#FEF3C7' : '#DCFCE7' }]}>
-                    <Text style={{ fontSize: 10, fontWeight: '700', color: stage === 'closing' ? '#92400E' : '#166534' }}>
-                      {stage.toUpperCase()}
-                    </Text>
-                  </View>
+                <Text style={styles.dealId}>#{item.deal_id}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   {(userRole === 'super_admin' || userRole === 'admin') && (
                     <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                       <TouchableOpacity
@@ -307,9 +332,40 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                 <Text style={[styles.subText, { color: '#1D4ED8', fontWeight: '700' }]}>Customer ID: {item.customer_id}</Text>
               ) : null}
               <Text style={styles.subText}>Property: {item.property_id} • {item.property_society || 'External'}</Text>
-              <Text style={styles.subText}>Final Price: ₹{Number(item.final_price ?? item.deal_amount ?? 0).toLocaleString()}</Text>
-              {item.owner_ask != null && <Text style={styles.subText}>Owner Ask: ₹{Number(item.owner_ask).toLocaleString()}</Text>}
-              {item.customer_says && <Text style={styles.subText}>Customer Says: {item.customer_says}</Text>}
+              {(() => {
+                const finalPrice = Number(item.final_price ?? item.deal_amount ?? 0);
+                const paidAmt = stage === 'closed' ? finalPrice : Number(item.total_paid ?? item.token_amount ?? 0);
+                const leftAmt = stage === 'closed' ? 0 : Math.max(0, Number(item.balance_left ?? (finalPrice - paidAmt)));
+                if (stage === 'closed') {
+                  return (
+                    <View style={{ marginTop: 6, marginBottom: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>Full Payment Received</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#15803D' }}>₹{finalPrice.toLocaleString('en-IN')}</Text>
+                    </View>
+                  );
+                }
+                return (
+                  <View style={{ marginTop: 6, marginBottom: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Total</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>₹{finalPrice.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={{ flex: 1, alignItems: 'center' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Paid</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#16A34A' }}>₹{paidAmt.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Left</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: leftAmt > 0 ? '#D97706' : '#16A34A' }}>₹{leftAmt.toLocaleString('en-IN')}</Text>
+                    </View>
+                  </View>
+                );
+              })()}
+              {(item.moving_charges != null || item.doc_charges != null || item.final_commission != null) && (
+                <Text style={styles.subText}>
+                  Moving: ₹{Number(item.moving_charges ?? 0).toLocaleString('en-IN')} • Doc: ₹{Number(item.doc_charges ?? 0).toLocaleString('en-IN')} • Commission: ₹{Number(item.final_commission ?? 0).toLocaleString('en-IN')}
+                </Text>
+              )}
               {item.abort_request_status === 'pending' && (
                 <View style={{ marginTop: 6, padding: 8, borderRadius: 10, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A' }}>
                   <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E' }}>
@@ -350,31 +406,41 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                 </View>
               )}
               {stage === 'closing' ? (
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                  <TouchableOpacity style={[styles.primaryBtn, { flex: 1.5, marginTop: 0 }]} onPress={() => openChecklist(item)}>
-                    <Text style={styles.primaryBtnText}>Docs &amp; Finalize</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.warnBtn, { flex: 1, marginTop: 0 }]}
-                    onPress={() => {
-                      setAbortDeal(item);
-                      setAbortReason('');
-                    }}
-                  >
-                    <Text style={styles.warnBtnText}>Abort Req</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[styles.warnBtn, { flex: 1, marginTop: 0 }]} onPress={() => openDealTimeline(item)}>
-                    <Text style={styles.warnBtnText}>Timeline</Text>
-                  </TouchableOpacity>
+                <View style={{ gap: 8, marginTop: 10 }}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity style={[styles.primaryBtn, { flex: 1, marginTop: 0, backgroundColor: '#1D4ED8' }]} onPress={() => setPaymentModalDeal(item)}>
+                      <Text style={styles.primaryBtnText} numberOfLines={1}>Payment &amp; Receipt</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => openChecklist(item)}>
+                      <Text style={styles.primaryBtnText} numberOfLines={1}>Docs &amp; Finalize</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={[styles.warnBtn, { flex: 1, marginTop: 0 }]}
+                      onPress={() => {
+                        setAbortDeal(item);
+                        setAbortReason('');
+                      }}
+                    >
+                      <Text style={styles.warnBtnText} numberOfLines={1}>Abort Deal</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.warnBtn, { flex: 1, marginTop: 0 }]} onPress={() => openDealTimeline(item)}>
+                      <Text style={styles.warnBtnText} numberOfLines={1}>Timeline</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ) : (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <TouchableOpacity style={[styles.primaryBtn, { flex: 1, marginTop: 0, backgroundColor: '#1D4ED8' }]} onPress={() => setClosedReceiptDeal(item)}>
+                    <Text style={styles.primaryBtnText}>Receipt</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity style={[styles.primaryBtn, { flex: 1, marginTop: 0 }]} onPress={() => openDealTimeline(item)}>
                     <Text style={styles.primaryBtnText}>Timeline</Text>
                   </TouchableOpacity>
                   {(userRole === 'super_admin' || userRole === 'admin') && (
                     <TouchableOpacity style={[styles.warnBtn, { flex: 1, marginTop: 0 }]} onPress={() => setVoidDeal(item)}>
-                      <Text style={styles.warnBtnText}>Void Tenure / Re-open</Text>
+                      <Text style={styles.warnBtnText}>Void Tenure</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -386,7 +452,9 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
 
       {/* Edit Deal Modal (Admin / Super Admin) */}
       <Modal visible={!!editingDeal} animationType="fade" transparent onRequestClose={() => setEditingDeal(null)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 }}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
           <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, gap: 10 }}>
             <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>Edit Deal {editingDeal?.deal_id}</Text>
             <Text style={{ fontSize: 12, fontWeight: '600', color: '#475569' }}>Final Price / Deal Amount (₹)</Text>
@@ -428,7 +496,9 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
+          </ScrollView>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Documentation Checklist Modal */}
@@ -448,30 +518,22 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
                 <Text style={{ textAlign: 'center', color: '#64748B', marginTop: 30 }}>No timeline events yet.</Text>
               ) : (
                 timelineEvents.map((ev, idx) => {
-                  const d = ev.details || {};
-                  const extraNotes = [
-                    d.notes && `Notes: ${d.notes}`,
-                    d.remarks && `Remarks: ${d.remarks}`,
-                    d.reason && `Reason: ${d.reason}`,
-                    d.token_notes && `Token: ${d.token_notes}`,
-                    d.final_remarks && `Closing: ${d.final_remarks}`,
-                  ].filter(Boolean).join(' • ');
+                  const formatted = formatActivityEvent(ev);
                   return (
                     <View key={idx} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: '#16A34A' }]}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4, gap: 6 }}>
                         <Text style={{ fontWeight: '700', color: '#1D4ED8', fontSize: 12, flex: 1 }}>
-                          Step {idx + 1} • {String(ev.event_type || '').replace(/\./g, ' — ').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                          {formatted.title}
                         </Text>
                         <Text style={{ fontSize: 11, color: '#64748B' }}>
-                          {ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}
+                          {ev.created_at ? new Date(ev.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
                         </Text>
                       </View>
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F172A' }}>{ev.message}</Text>
-                      {extraNotes ? (
-                        <Text style={{ fontSize: 12, color: '#334155', marginTop: 3 }}>{extraNotes}</Text>
+                      {formatted.description ? (
+                        <Text style={{ fontSize: 12.5, fontWeight: '500', color: '#0F172A', lineHeight: 18 }}>{formatted.description}</Text>
                       ) : null}
                       <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                        By: {ev.actor_name || 'Staff'} {ev.actor_role ? `(${String(ev.actor_role).replace(/_/g, ' ')})` : ''}
+                        Updated by {ev.actor_name || 'Admin'}
                       </Text>
                     </View>
                   );
@@ -482,85 +544,27 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
         </View>
       </Modal>
 
-      <Modal visible={!!selectedDeal} animationType="slide" onRequestClose={() => setSelectedDeal(null)}>
-        <ScrollView style={{ flex: 1, backgroundColor: '#fff', padding: 16 }}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>Docs — {selectedDeal?.deal_id}</Text>
-            <TouchableOpacity onPress={() => setSelectedDeal(null)}>
-              <Ionicons name="close" size={24} color="#0F172A" />
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.sectionLabel}>Token Checklist</Text>
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Token Received</Text>
-            <Switch
-              value={!!tokenChecklist.token_received}
-              onValueChange={(v) => setTokenChecklist({ ...tokenChecklist, token_received: v })}
-            />
-          </View>
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Token Receipt Shared</Text>
-            <Switch
-              value={!!tokenChecklist.token_receipt_shared}
-              onValueChange={(v) => setTokenChecklist({ ...tokenChecklist, token_receipt_shared: v })}
-            />
-          </View>
-
-          <Text style={styles.sectionLabel}>Documentation Checklist</Text>
-          {DOC_LABELS.map((d) => (
-            <View key={d.key} style={styles.switchRow}>
-              <Text style={styles.switchLabel}>{d.label}</Text>
-              <Switch
-                value={!!docChecklist[d.key]}
-                onValueChange={(v) => setDocChecklist({ ...docChecklist, [d.key]: v })}
-              />
-            </View>
-          ))}
-
-          <Text style={styles.sectionLabel}>Agreement & Tenure Details</Text>
-          <TextInput style={styles.input} placeholder="1st Party Name" value={firstPartyName} onChangeText={setFirstPartyName} />
-          <TextInput style={styles.input} placeholder="2nd Party Name" value={secondPartyName} onChangeText={setSecondPartyName} />
-          <TextInput style={styles.input} placeholder="Tenure (Months)" keyboardType="numeric" value={tenureMonths} onChangeText={setTenureMonths} />
-          <TextInput style={styles.input} placeholder="Lock-in (Months)" keyboardType="numeric" value={lockInMonths} onChangeText={setLockInMonths} />
-
-          {extProp?.is_external && (
-            <View style={{ backgroundColor: '#EFF6FF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#BFDBFE', marginTop: 12, gap: 6 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1E40AF' }}>
-                External Property Owner Details (Required to Move to Internal Rent Out)
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Owner Full Name *"
-                value={extOwnerName}
-                onChangeText={setExtOwnerName}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Owner Mobile Number (10 digits) *"
-                keyboardType="phone-pad"
-                value={extOwnerPhone}
-                onChangeText={setExtOwnerPhone}
-              />
-            </View>
-          )}
-
-          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#16A34A', marginTop: 10, marginBottom: 40 }]} disabled={saving} onPress={() => handleSaveChecklist(true)}>
-            <Text style={styles.primaryBtnText}>Move to Closed Deals</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </Modal>
+      <DealFinalizeModal
+        visible={Boolean(selectedDeal)}
+        deal={selectedDeal}
+        extProp={extProp}
+        onClose={() => setSelectedDeal(null)}
+        onFinalized={() => {
+          setSelectedDeal(null);
+          loadDeals();
+        }}
+      />
 
       {/* Abort Request Full-Screen View */}
       <Modal visible={!!abortDeal} animationType="slide" onRequestClose={() => setAbortDeal(null)}>
-        <View style={styles.container}>
+        <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.header}>
             <TouchableOpacity onPress={() => setAbortDeal(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name="arrow-back" size={20} color="#0F172A" />
               <Text style={styles.headerTitle}>Request Deal Abort — {abortDeal?.deal_id}</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
             <Text style={styles.subText}>Routed to Admin for approval. Executives cannot abort directly.</Text>
             <TextInput
               style={[styles.input, { marginTop: 12, backgroundColor: '#fff', height: 100, textAlignVertical: 'top' }]}
@@ -594,19 +598,19 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               </TouchableOpacity>
             </View>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Void Tenure Full-Screen View */}
       <Modal visible={!!voidDeal} animationType="slide" onRequestClose={() => setVoidDeal(null)}>
-        <View style={styles.container}>
+        <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.header}>
             <TouchableOpacity onPress={() => setVoidDeal(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name="arrow-back" size={20} color="#0F172A" />
               <Text style={styles.headerTitle}>Void Tenure — {voidDeal?.deal_id}</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
             <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>
               Voiding marks ONLY the linked Inventory back to Available. The Customer Enquiry remains closed/fulfilled.
             </Text>
@@ -640,8 +644,63 @@ export const DealsPipelineScreen: React.FC<DealsPipelineScreenProps> = ({
               </TouchableOpacity>
             </View>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
+      <ClosedDealReceiptModal
+        visible={Boolean(closedReceiptDeal)}
+        deal={closedReceiptDeal}
+        onClose={() => setClosedReceiptDeal(null)}
+      />
+      <ClosingDealModal
+        visible={Boolean(paymentModalDeal)}
+        title={paymentModalDeal?.deal_stage === 'closed' ? `Receipt & Summary — ${paymentModalDeal?.deal_id}` : `Payment & Receipt — ${paymentModalDeal?.deal_id}`}
+        subtitle={`${paymentModalDeal?.customer_name || ''} • ${paymentModalDeal?.property_society || paymentModalDeal?.property_id || ''}`}
+        clientName={paymentModalDeal?.customer_name || 'Client'}
+        propertyId={paymentModalDeal?.property_id || 'OTHER'}
+        propertyLabel={paymentModalDeal?.property_society || paymentModalDeal?.property_id}
+        propertyLocation={paymentModalDeal?.property_location}
+        propertyBhk={paymentModalDeal?.property_bhk}
+        transactionType={paymentModalDeal?.transaction_type || 'rent'}
+        initialFinalPrice={paymentModalDeal?.final_price ?? paymentModalDeal?.deal_amount ?? null}
+        initialPaymentMode={paymentModalDeal?.payment_mode === 'complete' ? 'complete' : 'token'}
+        initialTokenAmount={paymentModalDeal?.token_amount ?? null}
+        initialMovingCharges={paymentModalDeal?.moving_charges ?? 0}
+        initialDocCharges={paymentModalDeal?.doc_charges ?? 0}
+        initialFinalCommission={paymentModalDeal?.final_commission ?? null}
+        initialNotes={paymentModalDeal?.final_remarks || ''}
+        submitting={savingPaymentModal}
+        submitLabel={paymentModalDeal?.deal_stage === 'closed' ? 'Update & Save' : 'Save Payment Details'}
+        onClose={() => setPaymentModalDeal(null)}
+        onSubmit={async (payload: ClosingDealSubmitPayload) => {
+          if (!paymentModalDeal) return;
+          setSavingPaymentModal(true);
+          try {
+            await mobileApi.updateDealChecklist(paymentModalDeal.deal_id, {
+              final_price: payload.final_price,
+              payment_mode: payload.payment_mode,
+              token_amount: payload.token_amount,
+              balance_left: payload.balance_left,
+              moving_charges: payload.moving_charges,
+              doc_charges: payload.doc_charges,
+              final_commission: payload.final_commission,
+              receipt_generated_at: payload.receipt_generated_at,
+              receipt_shared_at: payload.receipt_shared_at,
+              final_remarks: payload.notes,
+              token_checklist: {
+                token_received: payload.token_amount > 0,
+                token_receipt_shared: Boolean(payload.receipt_shared_at),
+              },
+            });
+            setPaymentModalDeal(null);
+            showToast('Saved', `Updated ${paymentModalDeal.deal_id} payment & receipt details.`, 'success');
+            loadDeals();
+          } catch (e: any) {
+            showToast('Error', e?.message || 'Could not update deal.', 'error');
+          } finally {
+            setSavingPaymentModal(false);
+          }
+        }}
+      />
       <ToastHost />
     </View>
   );

@@ -71,10 +71,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [rentProps, setRentProps] = useState(0);
   const [soldProps, setSoldProps] = useState(0);
   const [newEnquiriesCount, setNewEnquiriesCount] = useState(0);
+  const [openClaimEnquiriesCount, setOpenClaimEnquiriesCount] = useState(0);
   const [inProgressEnquiriesCount, setInProgressEnquiriesCount] = useState(0);
   const [todayVisits, setTodayVisits] = useState<MobileVisit[]>([]);
   const [todayMeetingsCount, setTodayMeetingsCount] = useState(0);
   const [overdueMeetingsCount, setOverdueMeetingsCount] = useState(0);
+  const [fieldOpenPoolCount, setFieldOpenPoolCount] = useState(0);
+  const [fieldCompletedCount, setFieldCompletedCount] = useState(0);
   const [todayTasks, setTodayTasks] = useState<MobileTask[]>([]);
   const [previousPendingTasks, setPreviousPendingTasks] = useState<MobileTask[]>([]);
   const [customer360Id, setCustomer360Id] = useState<string | null>(null);
@@ -83,32 +86,83 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const fetchDashboardData = async () => {
     try {
       const todayStr = formatLocalDate(new Date());
-      const [availPropsRes, rentedPropsRes, soldPropsRes, enqRes, visitsRes, meetingsRes, tasksRes] = await Promise.all([
-        mobileApi.getProperties(undefined, undefined, 'available', false, false, 100).catch(() => ({ items: [], total: 0 })),
-        mobileApi.getProperties(undefined, undefined, 'rented', false, false, 100).catch(() => ({ items: [], total: 0 })),
-        mobileApi.getProperties(undefined, undefined, 'sold', false, false, 100).catch(() => ({ items: [], total: 0 })),
+      const [availPropsRes, negPropsRes, resPropsRes, rentedPropsRes, soldPropsRes, enqRes, visitsRes, allVisitsRes, meetingsRes, followupsRes, tasksRes, fieldPoolRes, fieldMyRes] = await Promise.all([
+        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'available', undefined, false, 100).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'under_negotiation', undefined, false, 100).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'reserved', undefined, false, 100).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'rented', false, false, 100).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'sold', false, false, 100).catch(() => ({ items: [], total: 0 })),
         isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getEnquiries().catch(() => ({ items: [], total: 0 })),
         mobileApi.getVisits({ date: todayStr }).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getVisits({ status: 'all' }).catch(() => ({ items: [] })),
         isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getMeetings().catch(() => ({ items: [] })),
+        isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getFollowUps({ range: 'all', entity_type: 'enquiry' }).catch(() => ({ items: [] })),
         mobileApi.getTasks({}).catch(() => ({ items: [], total: 0 })),
+        isFieldSales ? mobileApi.getVisits({ open_claims_only: true }).catch(() => ({ items: [], total: 0 })) : Promise.resolve({ items: [], total: 0 }),
+        isFieldSales ? mobileApi.getVisits({ my_visits: true }).catch(() => ({ items: [], total: 0 })) : Promise.resolve({ items: [], total: 0 }),
       ]);
 
-      const availCount = availPropsRes.total || (availPropsRes.items || []).filter((p) => !(p as any).is_external).length;
+      const availItems = availPropsRes.items || [];
+      const negItems = negPropsRes.items || [];
+      const resItems = resPropsRes.items || [];
+      const intAvailCount =
+        availItems.filter((p) => !(p as any).is_external).length +
+        negItems.filter((p) => !(p as any).is_external).length;
+      const extActiveCount =
+        availItems.filter((p) => Boolean((p as any).is_external)).length +
+        negItems.filter((p) => Boolean((p as any).is_external)).length +
+        resItems.filter((p) => Boolean((p as any).is_external)).length;
+      const intReservedCount = resItems.filter((p) => !(p as any).is_external).length;
       const rentCount = rentedPropsRes.total || (rentedPropsRes.items || []).filter((p) => !(p as any).is_external).length;
       const soldCount = soldPropsRes.total || (soldPropsRes.items || []).filter((p) => !(p as any).is_external).length;
-      setAvailableProps(availCount);
+      setAvailableProps(intAvailCount);
       setRentProps(rentCount);
       setSoldProps(soldCount);
-      setTotalProps(availCount + rentCount + soldCount);
+      setTotalProps(intAvailCount + intReservedCount + rentCount + soldCount + extActiveCount);
 
+      if (isFieldSales) {
+        setFieldOpenPoolCount(fieldPoolRes.total ?? (fieldPoolRes.items || []).length);
+        setFieldCompletedCount(
+          (fieldMyRes.items || []).filter((v: any) => String(v.status || '').toLowerCase() === 'completed').length
+        );
+      }
+
+      const enqWithVisits = new Set(
+        (allVisitsRes.items || [])
+          .filter((v: any) => String(v.status || '').toLowerCase() !== 'cancelled' && v.enquiry_id)
+          .map((v: any) => String(v.enquiry_id).trim())
+      );
+      const enqWithFollowups = new Set(
+        ((followupsRes as any)?.items || [])
+          .map((f: any) => String(f.enquiry_id || f.entity_id || '').trim())
+          .filter(Boolean)
+      );
       const enqItems = enqRes.items || [];
       const closedStatuses = new Set(['deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled']);
-      const newCount = enqItems.filter((e: any) => String(e.status || 'new').toLowerCase() === 'new').length;
-      const inProgCount = enqItems.filter((e: any) => {
-        const st = String(e.status || '').toLowerCase();
-        return st !== 'new' && !closedStatuses.has(st);
+      // Assigned = freshly assigned (claimed/assigned, status === 'new', no visit/meeting/followup)
+      // Open = unclaimed (Open Claim pool)
+      // Active = claimed/assigned enquiries that moved beyond 'new' or have a visit/meeting/followup
+      const isInProgressEnq = (e: any) => {
+        const st = String(e.status || 'new').toLowerCase();
+        if (closedStatuses.has(st)) return false;
+        const isAssignedOrClaimed = Boolean(e.claimed_by) || Boolean(e.assigned_to);
+        if (!isAssignedOrClaimed) return false;
+        const eid = String(e.enquiry_id || '').trim();
+        return st !== 'new' || enqWithVisits.has(eid) || enqWithFollowups.has(eid) || Boolean(e.has_active_meeting);
+      };
+      const openCount = enqItems.filter((e: any) => {
+        const st = String(e.status || 'new').toLowerCase();
+        return !closedStatuses.has(st) && !e.claimed_by && !e.assigned_to;
       }).length;
-      setNewEnquiriesCount(newCount);
+      const assignedNewCount = enqItems.filter((e: any) => {
+        const st = String(e.status || 'new').toLowerCase();
+        if (closedStatuses.has(st)) return false;
+        const isAssignedOrClaimed = Boolean(e.claimed_by) || Boolean(e.assigned_to);
+        return isAssignedOrClaimed && !isInProgressEnq(e);
+      }).length;
+      const inProgCount = enqItems.filter(isInProgressEnq).length;
+      setNewEnquiriesCount(assignedNewCount);
+      setOpenClaimEnquiriesCount(openCount);
       setInProgressEnquiriesCount(inProgCount);
 
       // Keep counts for KPI summary tiles (strictly today's local date)
@@ -277,14 +331,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </View>
                   <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
                 </View>
-                <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
-                  <View style={{ flex: 1, backgroundColor: '#EFF6FF', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center' }}>
-                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#1D4ED8' }}>{newEnquiriesCount}</Text>
-                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#1E40AF', marginTop: 1 }}>New</Text>
+                <View style={{ flexDirection: 'row', gap: 4, marginTop: 10 }}>
+                  <View style={{ flex: 1, backgroundColor: '#F0FDFA', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F766E' }}>{newEnquiriesCount}</Text>
+                    <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#115E59', marginTop: 1 }} numberOfLines={1}>Assigned</Text>
                   </View>
-                  <View style={{ flex: 1, backgroundColor: '#FFFBEB', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center' }}>
-                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#D97706' }}>{inProgressEnquiriesCount}</Text>
-                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#92400E', marginTop: 1 }}>In Prog</Text>
+                  <View style={{ flex: 1, backgroundColor: '#EFF6FF', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#1D4ED8' }}>{openClaimEnquiriesCount}</Text>
+                    <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#1E40AF', marginTop: 1 }} numberOfLines={1}>Open</Text>
+                  </View>
+                  <View style={{ flex: 1, backgroundColor: '#FFFBEB', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#D97706' }}>{inProgressEnquiriesCount}</Text>
+                    <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#92400E', marginTop: 1 }} numberOfLines={1}>Active</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -304,12 +362,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </View>
                   <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
                 </View>
-                <View style={{ marginTop: 10 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>
-                    <Text style={{ fontSize: 22, fontWeight: '800', color: '#1D4ED8' }}>{availableProps}</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#94A3B8' }}>/ {totalProps}</Text>
+                <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+                  <View style={{ flex: 1, backgroundColor: '#ECFDF5', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#059669' }}>{availableProps}</Text>
+                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#065F46', marginTop: 1 }}>Available</Text>
                   </View>
-                  <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#64748B', marginTop: 2 }}>Available / Total</Text>
+                  <View style={{ flex: 1, backgroundColor: '#EEF2FF', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#4338CA' }}>{totalProps}</Text>
+                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#3730A3', marginTop: 1 }}>Total</Text>
+                  </View>
                 </View>
               </TouchableOpacity>
 
@@ -364,27 +425,39 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           ) : (
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
               <TouchableOpacity
-                style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-                onPress={() => onNavigateTab('Visits', 'today')}
-                activeOpacity={0.8}
+                style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}
+                onPress={() => onNavigateTab('Visits', 'claim')}
+                activeOpacity={0.82}
               >
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
-                  <Ionicons name="calendar" size={15} color="#1D4ED8" />
+                <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                  <Ionicons name="hand-left" size={15} color="#D97706" />
                 </View>
-                <Text style={{ fontSize: 19, fontWeight: '800', color: '#0F172A' }}>{todayVisits.length}</Text>
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Today&apos;s Visits</Text>
+                <Text style={{ fontSize: 20, fontWeight: '800', color: '#D97706' }}>{fieldOpenPoolCount}</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginTop: 1 }}>Open Pool</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}
-                onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
-                activeOpacity={0.8}
+                style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}
+                onPress={() => onNavigateTab('Visits', 'today')}
+                activeOpacity={0.82}
               >
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
-                  <Ionicons name="checkbox" size={15} color="#B45309" />
+                <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                  <Ionicons name="calendar" size={15} color="#1D4ED8" />
                 </View>
-                <Text style={{ fontSize: 19, fontWeight: '800', color: '#B45309' }}>{todayTasks.length + previousPendingTasks.length}</Text>
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginTop: 1 }}>Pending Tasks</Text>
+                <Text style={{ fontSize: 20, fontWeight: '800', color: '#1D4ED8' }}>{todayVisits.length}</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginTop: 1 }}>Today&apos;s Visits</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}
+                onPress={() => onNavigateTab('Visits', 'history')}
+                activeOpacity={0.82}
+              >
+                <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                  <Ionicons name="checkmark-done" size={15} color="#059669" />
+                </View>
+                <Text style={{ fontSize: 20, fontWeight: '800', color: '#059669' }}>{fieldCompletedCount}</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginTop: 1 }}>Completed</Text>
               </TouchableOpacity>
             </View>
           )}
