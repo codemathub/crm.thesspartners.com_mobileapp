@@ -280,16 +280,30 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         mobileApi.getMeetings({ status: 'all' }).catch(() => ({ items: [] })),
         mobileApi.getFollowUps({ range: 'all', entity_type: 'enquiry' }).catch(() => ({ items: [] })),
       ]);
+      const restoredAtByEnq: Record<string, number> = {};
+      (enqRes.items || []).forEach((e: any) => {
+        const eid = String(e.enquiry_id || '').trim();
+        if (eid && e.restored_at) {
+          const ts = new Date(e.restored_at).getTime();
+          if (!isNaN(ts)) restoredAtByEnq[eid] = ts;
+        }
+      });
+      const isAfterRestore = (eid: string, item: any) => {
+        const rTs = restoredAtByEnq[eid];
+        if (!rTs) return true;
+        const itemTs = new Date(item?.created_at || item?.scheduled_at || 0).getTime();
+        return !isNaN(itemTs) && itemTs >= rTs;
+      };
       const fuIds = new Set<string>();
       (followupsRes?.items || []).forEach((f: any) => {
         const eid = String(f.enquiry_id || f.entity_id || '').trim();
-        if (eid) fuIds.add(eid);
+        if (eid && isAfterRestore(eid, f)) fuIds.add(eid);
       });
       setFollowupEnqIds(fuIds);
       const vMap: Record<string, { total: number; completed: number; active: number }> = {};
       (visitsRes?.items || []).forEach((v: any) => {
         const eid = String(v.enquiry_id || '').trim();
-        if (!eid) return;
+        if (!eid || !isAfterRestore(eid, v)) return;
         const st = String(v.status || '').toLowerCase();
         if (st === 'cancelled') return;
         if (!vMap[eid]) vMap[eid] = { total: 0, completed: 0, active: 0 };
@@ -300,7 +314,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       const mMap: Record<string, { total: number; completed: number; active: number }> = {};
       (meetingsRes?.items || []).forEach((m: any) => {
         const eid = String(m.enquiry_id || '').trim();
-        if (!eid) return;
+        if (!eid || !isAfterRestore(eid, m)) return;
         const st = String(m.status || '').toLowerCase();
         if (st === 'cancelled') return;
         if (!mMap[eid]) mMap[eid] = { total: 0, completed: 0, active: 0 };
@@ -1093,7 +1107,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           const isDone = st.state === 'done';
                           const isAct = st.state === 'active';
                           const dotColor = isDone ? '#16A34A' : isAct ? '#1D4ED8' : '#CBD5E1';
-                          const lineColor = isDone ? '#16A34A' : '#E2E8F0';
+                          const nextSt = sIdx < steps.length - 1 ? steps[sIdx + 1] : null;
+                          const lineColor =
+                            nextSt?.state === 'done'
+                              ? '#16A34A'
+                              : nextSt?.state === 'active'
+                                ? '#1D4ED8'
+                                : '#E2E8F0';
                           return (
                             <React.Fragment key={st.key}>
                               <View style={{ alignItems: 'center', minWidth: 34 }}>

@@ -23,7 +23,7 @@ import { ToastHost } from '../components/ToastHost';
 import { showToast } from '../utils/toast';
 
 const STATUSBAR_HEIGHT = SAFE_TOP_PADDING;
-import { mobileApi, MobileProperty } from '../services/api';
+import { mobileApi, MobileProperty, onDataMutated } from '../services/api';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { formatDateTime } from '../utils/dateUtils';
@@ -199,6 +199,10 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   useEffect(() => {
     fetchPropertyData();
     mobileApi.getPropertyTimeline(propertyId).then((res: any) => setPropTimeline(res.events || res.items || [])).catch(() => { });
+    const unsubMutation = onDataMutated(() => {
+      fetchPropertyData();
+    });
+    return () => unsubMutation();
   }, [propertyId]);
 
   const handleStatusChange = async (newStatus: string) => {

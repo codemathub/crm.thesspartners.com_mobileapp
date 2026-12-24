@@ -226,7 +226,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           }
         });
       } else if (statusFilter === 'Policy15') {
-        const res = await mobileApi.getProperties(q.trim() || undefined, undefined, undefined, false, true, 100);
+        const res = await mobileApi.getProperties(q.trim() || undefined, undefined, 'available', false, false, 100);
         items = res.items || [];
       } else {
         const apiStatus = statusFilter === 'Archives' ? 'archived' : 'available';
@@ -244,7 +244,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           return !p.is_verified && Math.abs(updated - created) < 10000;
         });
       } else if (statusFilter === 'Policy15') {
-        items = items.filter((p: any) => !p.is_external && (p.policy_plan === '15_days' || Boolean(p.policy_15_day) || p.priority_status === 'top_priority'));
+        items = items.filter((p: any) => p.status === 'available' && !p.is_external && (p.policy_plan === '15_days' || Boolean(p.policy_15_day) || p.priority_status === 'top_priority'));
       } else if (statusFilter === 'External') {
         items = items.filter((p: any) => (p.status === 'available' || p.status === 'reserved' || p.status === 'under_negotiation') && Boolean(p.is_external));
       } else if (statusFilter === 'Rented') {
