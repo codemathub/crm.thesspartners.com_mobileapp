@@ -29,7 +29,7 @@ interface HomeScreenProps {
   currentUser?: any;
   onNavigateTab: (tab: 'Inventory' | 'Enquiries' | 'Schedule' | 'Visits' | 'More', subTab?: string) => void;
   onOpenQuickAction: (action: string) => void;
-  onOpenTasks?: () => void;
+  onOpenTasks?: (taskId?: string, taskObj?: MobileTask) => void;
   onOpenMeetings?: () => void;
 }
 
@@ -138,28 +138,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           .filter(Boolean)
       );
       const enqItems = enqRes.items || [];
+      const currentUserId = String(currentUser?.id || currentUser?._id || '').trim();
       const closedStatuses = new Set(['deal_closed', 'fulfilled', 'aborted', 'not_interested', 'cancelled']);
-      // Assigned = freshly assigned (claimed/assigned, status === 'new', no visit/meeting/followup)
-      // Open = unclaimed (Open Claim pool)
-      // Active = claimed/assigned enquiries that moved beyond 'new' or have a visit/meeting/followup
+      const isUntouchedNew = (e: any) => {
+        const st = String(e.status || 'new').toLowerCase();
+        if (closedStatuses.has(st)) return false;
+        const eid = String(e.enquiry_id || '').trim();
+        return st === 'new' && !enqWithVisits.has(eid) && !enqWithFollowups.has(eid) && !Boolean(e.has_active_meeting);
+      };
+      const isClaimedOrAssigned = (e: any) =>
+        Boolean(e.claimed_by) || Boolean(e.assigned_to) || Boolean(e.responsible_employee_id);
+      const isAssignedToMe = (e: any) => {
+        const owners = [e.claimed_by, e.assigned_to, e.responsible_employee_id]
+          .map((x: any) => String(x || '').trim())
+          .filter(Boolean);
+        return currentUserId ? owners.includes(currentUserId) : owners.length > 0;
+      };
+      // New = all unclaimed, non-closed enquiries (must claim first before moving to In Progress)
+      // Assigned = claimed/assigned to the logged-in user & untouched (status === 'new', no visit/meeting/followup)
+      // In Progress = claimed/assigned enquiries that have been touched (status !== 'new' or has visit/meeting/followup)
       const isInProgressEnq = (e: any) => {
         const st = String(e.status || 'new').toLowerCase();
         if (closedStatuses.has(st)) return false;
-        const isAssignedOrClaimed = Boolean(e.claimed_by) || Boolean(e.assigned_to);
-        if (!isAssignedOrClaimed) return false;
-        const eid = String(e.enquiry_id || '').trim();
-        return st !== 'new' || enqWithVisits.has(eid) || enqWithFollowups.has(eid) || Boolean(e.has_active_meeting);
+        return isClaimedOrAssigned(e) && !isUntouchedNew(e);
       };
       const openCount = enqItems.filter((e: any) => {
         const st = String(e.status || 'new').toLowerCase();
-        return !closedStatuses.has(st) && !e.claimed_by && !e.assigned_to;
+        return !closedStatuses.has(st) && !isClaimedOrAssigned(e);
       }).length;
-      const assignedNewCount = enqItems.filter((e: any) => {
-        const st = String(e.status || 'new').toLowerCase();
-        if (closedStatuses.has(st)) return false;
-        const isAssignedOrClaimed = Boolean(e.claimed_by) || Boolean(e.assigned_to);
-        return isAssignedOrClaimed && !isInProgressEnq(e);
-      }).length;
+      const assignedNewCount = enqItems.filter((e: any) => isClaimedOrAssigned(e) && isAssignedToMe(e) && isUntouchedNew(e)).length;
       const inProgCount = enqItems.filter(isInProgressEnq).length;
       setNewEnquiriesCount(assignedNewCount);
       setOpenClaimEnquiriesCount(openCount);
@@ -191,9 +198,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       );
 
       // Split pending tasks into Today's Tasks and Previous Pending Tasks
-      const pendingTasks = (tasksRes.items || []).filter(
-        (t) => t.status !== 'completed' && t.status !== 'cancelled'
-      );
+      const pendingTasks = (tasksRes.items || []).filter((t) => {
+        const st = String(t.status || '').trim().toLowerCase();
+        return st !== 'completed' && st !== 'done' && st !== 'cancelled' && !t.completed_at;
+      });
       const startOfToday = new Date();
       startOfToday.setHours(0, 0, 0, 0);
       const endOfToday = new Date();
@@ -332,17 +340,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
                 </View>
                 <View style={{ flexDirection: 'row', gap: 4, marginTop: 10 }}>
+                  <View style={{ flex: 1, backgroundColor: '#EFF6FF', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#1D4ED8' }}>{openClaimEnquiriesCount}</Text>
+                    <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#1E40AF', marginTop: 1 }} numberOfLines={1}>New</Text>
+                  </View>
                   <View style={{ flex: 1, backgroundColor: '#F0FDFA', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center' }}>
                     <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F766E' }}>{newEnquiriesCount}</Text>
                     <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#115E59', marginTop: 1 }} numberOfLines={1}>Assigned</Text>
                   </View>
-                  <View style={{ flex: 1, backgroundColor: '#EFF6FF', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center' }}>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#1D4ED8' }}>{openClaimEnquiriesCount}</Text>
-                    <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#1E40AF', marginTop: 1 }} numberOfLines={1}>Open</Text>
-                  </View>
                   <View style={{ flex: 1, backgroundColor: '#FFFBEB', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center' }}>
                     <Text style={{ fontSize: 15, fontWeight: '800', color: '#D97706' }}>{inProgressEnquiriesCount}</Text>
-                    <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#92400E', marginTop: 1 }} numberOfLines={1}>Active</Text>
+                    <Text style={{ fontSize: 8.5, fontWeight: '700', color: '#92400E', marginTop: 1 }} numberOfLines={1}>In Prog</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -477,7 +485,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {previousPendingTasks.map((task, idx) => (
                 <TouchableOpacity
                   key={task.task_id || task.id}
-                  onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
+                  onPress={() => (onOpenTasks ? onOpenTasks(task.task_id || task.id, task) : onNavigateTab('More'))}
                   style={{
                     padding: 14,
                     flexDirection: 'row',
@@ -568,7 +576,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               todayTasks.map((task, idx) => (
                 <TouchableOpacity
                   key={task.task_id || task.id}
-                  onPress={() => (onOpenTasks ? onOpenTasks() : onNavigateTab('More'))}
+                  onPress={() => (onOpenTasks ? onOpenTasks(task.task_id || task.id, task) : onNavigateTab('More'))}
                   style={{
                     padding: 14,
                     flexDirection: 'row',

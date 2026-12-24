@@ -55,6 +55,7 @@ interface EnquiriesScreenProps {
   targetEnquiryId?: string;
   onClearTargetEnquiryId?: () => void;
   userRole?: string;
+  currentUserId?: string;
   onOpenMeetings?: () => void;
 }
 
@@ -68,6 +69,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   targetEnquiryId,
   onClearTargetEnquiryId,
   userRole,
+  currentUserId,
   onOpenMeetings,
 }) => {
   const canCreateEnquiry = ['super_admin', 'admin'].includes((userRole || '').toLowerCase());
@@ -611,18 +613,26 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     return acc;
   }, {});
 
-  const isNewAssignedEnq = (e: any) => {
+  const myUserId = String(currentUserId || '').trim();
+  const isUntouchedNew = (e: any) => {
     if (isClosedStatus(e.status)) return false;
-    const isClaimedOrAssigned = Boolean(e.claimed_by) || Boolean(e.assigned_to);
-    if (!isClaimedOrAssigned) return false;
     const st = String(e.status || 'new').toLowerCase();
     const eid = String(e.enquiry_id || '').trim();
     const hasVisitOrMeeting = (visitStatsByEnq[eid]?.total || 0) > 0 || (meetingStatsByEnq[eid]?.total || 0) > 0 || followupEnqIds.has(eid) || Boolean(e.has_active_meeting);
     return st === 'new' && !hasVisitOrMeeting;
   };
-  const unclaimedCount = enquiries.filter((e: any) => !e.claimed_by && !e.assigned_to && !isClosedStatus(e.status)).length;
+  const isClaimedOrAssigned = (e: any) =>
+    Boolean(e.claimed_by) || Boolean(e.assigned_to) || Boolean(e.responsible_employee_id);
+  const isAssignedToMe = (e: any) => {
+    const owners = [e.claimed_by, e.assigned_to, e.responsible_employee_id]
+      .map((x: any) => String(x || '').trim())
+      .filter(Boolean);
+    return myUserId ? owners.includes(myUserId) : owners.length > 0;
+  };
+  const isNewAssignedEnq = (e: any) => isClaimedOrAssigned(e) && isAssignedToMe(e) && isUntouchedNew(e);
+  const unclaimedCount = enquiries.filter((e: any) => !isClosedStatus(e.status) && !isClaimedOrAssigned(e)).length;
   const newAssignedCount = enquiries.filter(isNewAssignedEnq).length;
-  const activeCustomerCount = enquiries.filter((e: any) => (Boolean(e.claimed_by) || Boolean(e.assigned_to)) && !isClosedStatus(e.status) && !isNewAssignedEnq(e)).length;
+  const activeCustomerCount = enquiries.filter((e: any) => !isClosedStatus(e.status) && isClaimedOrAssigned(e) && !isUntouchedNew(e)).length;
   const dealClosedCount = enquiries.filter((e: any) => isDealClosedStatus(e.status)).length;
   const dealAbortedCount = enquiries.filter((e: any) => isDealAbortedStatus(e.status)).length;
 
@@ -633,12 +643,12 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       } else if (activeChip === 'Aborted') {
         if (!isDealAbortedStatus(e.status)) return false;
       } else if (activeChip === 'Unclaimed') {
-        if (isClosedStatus(e.status) || e.claimed_by || e.assigned_to) return false;
+        if (isClosedStatus(e.status) || isClaimedOrAssigned(e)) return false;
       } else if (activeChip === 'NewAssigned') {
         if (!isNewAssignedEnq(e)) return false;
       } else {
-        // 'All' (Active — claimed/assigned and already in progress, separate from New Assigned & Open Claim)
-        if (isClosedStatus(e.status) || (!e.claimed_by && !e.assigned_to) || isNewAssignedEnq(e)) return false;
+        // 'All' (In Progress — claimed/assigned AND touched; unclaimed stays in New until claimed)
+        if (isClosedStatus(e.status) || !isClaimedOrAssigned(e) || isUntouchedNew(e)) return false;
       }
 
       if (filterBhkList.length > 0) {
@@ -664,9 +674,20 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         if (!filterTransactions.includes(tt)) return false;
       }
       if (filterFurnishings.length > 0) {
-        const furn = (e.furnishing || '').toLowerCase();
-        const furnPrefs: string[] = Array.isArray(e.furnishing_preferences) ? e.furnishing_preferences.map((x: string) => x.toLowerCase()) : [];
-        const matchFurn = filterFurnishings.some((f) => furn === f.toLowerCase() || furnPrefs.includes(f.toLowerCase()));
+        const normFurn = (v: string) => {
+          const s = String(v || '').toLowerCase().replace(/[-_\s]+/g, '');
+          if (s === 'furnished' || s === 'fullyfurnished') return 'fullyfurnished';
+          if (s === 'semifurnished' || s === 'semi') return 'semifurnished';
+          return s;
+        };
+        const furnPrefs: string[] = [
+          ...(Array.isArray(e.furnishing_preferences) ? e.furnishing_preferences : []),
+          ...(Array.isArray(e.furnishing_options) ? e.furnishing_options : []),
+          ...(e.furnishing ? String(e.furnishing).split(',') : []),
+        ]
+          .map((x: string) => normFurn(x))
+          .filter(Boolean);
+        const matchFurn = filterFurnishings.some((f) => furnPrefs.includes(normFurn(f)));
         if (!matchFurn) return false;
       }
       if (filterPriorities.length > 0) {
@@ -851,13 +872,13 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         </View>
       )}
 
-      {/* 5 Core Tabs: Active, New Assigned, Open Claim, Deal Closed, Deal Abort */}
+      {/* 5 Core Tabs: New, Assigned, In Progress, Deal Closed, Deal Abort */}
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {[
-            { id: 'All', label: `Active (${activeCustomerCount})` },
+            { id: 'Unclaimed', label: `New (${unclaimedCount})` },
             { id: 'NewAssigned', label: `Assigned (${newAssignedCount})` },
-            { id: 'Unclaimed', label: `Open Claim (${unclaimedCount})` },
+            { id: 'All', label: `In Progress (${activeCustomerCount})` },
             { id: 'Closed', label: `Deal Closed (${dealClosedCount})` },
             { id: 'Aborted', label: `Deal Abort (${dealAbortedCount})` },
           ].map((chip) => (
@@ -898,10 +919,10 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   : activeChip === 'Aborted'
                   ? 'No aborted deals'
                   : activeChip === 'Unclaimed'
-                  ? 'No enquiries in open claim'
+                  ? 'No new enquiries'
                   : activeChip === 'NewAssigned'
-                  ? 'No newly assigned enquiries'
-                  : 'No active enquiries'
+                  ? 'No assigned enquiries'
+                  : 'No in-progress enquiries'
               }
               description={
                 activeChip === 'All'
@@ -916,6 +937,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               const livePriority = String(enq.priority || cust.priority || 'flexible').toLowerCase();
               const isImm = livePriority === 'immediate' || livePriority === 'hot';
               const isUrg = livePriority === 'urgent' || livePriority === 'warm';
+              const hasFollowup = followupEnqIds.has(String(enq.enquiry_id || '').trim());
               const statusLabel =
                 enq.status === 'visit_scheduled'
                   ? 'Visit Scheduled'
@@ -930,7 +952,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           : enq.status === 'not_interested'
                             ? 'Not Interested'
                             : enq.status === 'new'
-                                ? 'New'
+                                ? (hasFollowup ? 'Follow-up' : 'New')
                               : String(enq.status || 'Active').replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
 
               const isClosed = enq.status === 'deal_closed' || enq.status === 'fulfilled';
@@ -1023,11 +1045,12 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     {configLine}
                   </Text>
 
-                  {/* 5-Step Deal Progress Strip */}
+                  {/* 6-Step Deal Progress Strip: Enq → Follow-up → Visit → Meeting → Closing → Closed */}
                   {!isAborted && (() => {
                     const eid = String(enq.enquiry_id || '').trim();
                     const vStat = visitStatsByEnq[eid] || { total: 0, completed: 0, active: 0 };
                     const mStat = meetingStatsByEnq[eid] || { total: 0, completed: 0, active: 0 };
+                    const hasFu = followupEnqIds.has(eid);
                     const enqSt = String(enq.status || '').toLowerCase();
                     const isClosingSt = enqSt === 'closing' || enqSt === 'closing_initiated';
                     const isClosedSt = enqSt === 'deal_closed' || enqSt === 'fulfilled';
@@ -1036,6 +1059,12 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       vStat.completed > 0 || mStat.total > 0 || enqSt === 'meeting_scheduled' || isClosingSt || isClosedSt
                         ? 'done'
                         : vStat.active > 0 || enqSt === 'visit_scheduled'
+                          ? 'active'
+                          : 'pending';
+                    const followupState: 'done' | 'active' | 'pending' =
+                      hasFu || visitState !== 'pending' || mStat.total > 0 || isClosingSt || isClosedSt
+                        ? 'done'
+                        : enqSt === 'follow_up' || enqSt === 'contacted'
                           ? 'active'
                           : 'pending';
                     const meetingState: 'done' | 'active' | 'pending' =
@@ -1051,6 +1080,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
                     const steps = [
                       { key: 'enq', label: 'Enq', state: 'done' as const },
+                      { key: 'followup', label: 'Follow-up', state: followupState },
                       { key: 'visit', label: vStat.total > 1 ? `Visit ×${vStat.total}` : 'Visit', state: visitState },
                       { key: 'meet', label: mStat.total > 1 ? `Meet ×${mStat.total}` : 'Meeting', state: meetingState },
                       { key: 'closing', label: 'Closing', state: closingState },
@@ -1066,12 +1096,12 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           const lineColor = isDone ? '#16A34A' : '#E2E8F0';
                           return (
                             <React.Fragment key={st.key}>
-                              <View style={{ alignItems: 'center', minWidth: 40 }}>
+                              <View style={{ alignItems: 'center', minWidth: 34 }}>
                                 <View
                                   style={{
-                                    width: 16,
-                                    height: 16,
-                                    borderRadius: 8,
+                                    width: 15,
+                                    height: 15,
+                                    borderRadius: 7.5,
                                     backgroundColor: isDone ? '#DCFCE7' : isAct ? '#DBEAFE' : '#F8FAFC',
                                     borderWidth: 1.5,
                                     borderColor: dotColor,
@@ -1080,14 +1110,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                                   }}
                                 >
                                   {isDone ? (
-                                    <Ionicons name="checkmark" size={10} color="#16A34A" />
+                                    <Ionicons name="checkmark" size={9} color="#16A34A" />
                                   ) : isAct ? (
-                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#1D4ED8' }} />
+                                    <View style={{ width: 5.5, height: 5.5, borderRadius: 3, backgroundColor: '#1D4ED8' }} />
                                   ) : null}
                                 </View>
                                 <Text
                                   style={{
-                                    fontSize: 9.5,
+                                    fontSize: 8.5,
                                     fontWeight: isDone || isAct ? '700' : '500',
                                     color: isDone ? '#166534' : isAct ? '#1D4ED8' : '#94A3B8',
                                     marginTop: 2,
@@ -1098,7 +1128,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                                 </Text>
                               </View>
                               {sIdx < steps.length - 1 && (
-                                <View style={{ flex: 1, height: 2, backgroundColor: lineColor, marginBottom: 12, marginHorizontal: -4 }} />
+                                <View style={{ flex: 1, height: 2, backgroundColor: lineColor, marginBottom: 11, marginHorizontal: -3 }} />
                               )}
                             </React.Fragment>
                           );
@@ -1106,6 +1136,16 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       </View>
                     );
                   })()}
+
+                  {/* Abort Reason Callout */}
+                  {isAborted && (enq as any).abort_reason ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, marginTop: 5 }}>
+                      <Ionicons name="close-circle-outline" size={13} color="#DC2626" />
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#991B1B', flex: 1 }} numberOfLines={2}>
+                        Abort Reason: {(enq as any).abort_reason}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   {/* Hairline Footer */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, marginTop: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>

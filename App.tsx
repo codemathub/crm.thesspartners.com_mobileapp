@@ -66,20 +66,20 @@ const FloatingNavTab: React.FC<{
   <TouchableOpacity
     style={styles.navItem}
     onPress={onPress}
-    activeOpacity={0.78}
+    activeOpacity={0.85}
     accessibilityRole="tab"
     accessibilityState={{ selected: active }}
   >
-    <View style={[styles.navIconCircle, active && styles.navIconCircleActive]}>
+    <View style={active ? styles.navActiveSquircle : styles.navInactiveWrap}>
       <Ionicons
         name={active ? (activeIcon || icon) : icon}
-        size={18}
-        color={active ? '#1D4ED8' : '#64748B'}
+        size={active ? 22 : 21}
+        color={active ? '#FFFFFF' : '#334155'}
       />
+      <Text style={[styles.navLabel, active && styles.navLabelActive]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
-    <Text style={[styles.navLabel, active && styles.navLabelActive]} numberOfLines={1}>
-      {label}
-    </Text>
   </TouchableOpacity>
 );
 
@@ -127,6 +127,7 @@ export default function App() {
   const [targetVisitPropertyId, setTargetVisitPropertyId] = useState<string | null>(null);
   const [targetVisitId, setTargetVisitId] = useState<string | null>(null);
   const [targetTaskId, setTargetTaskId] = useState<string | null>(null);
+  const [targetTaskObj, setTargetTaskObj] = useState<any | null>(null);
 
   // Live Notification Synchronization & Heads-up Pop-up
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
@@ -621,7 +622,11 @@ export default function App() {
             currentUser={currentUser}
             onNavigateTab={handleNavigateTab}
             onOpenQuickAction={handleQuickAction}
-            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenTasks={(taskId?: string, taskObj?: any) => {
+              if (taskId) setTargetTaskId(taskId);
+              if (taskObj) setTargetTaskObj(taskObj);
+              setTasksModalVisible(true);
+            }}
             onOpenMeetings={() => setMeetingsModalVisible(true)}
           />
         );
@@ -648,6 +653,7 @@ export default function App() {
             initialAction={enquiryAction || undefined}
             onActionHandled={() => setEnquiryAction(null)}
             userRole={currentUser?.role}
+            currentUserId={currentUser?.id || currentUser?._id}
             onOpenMeetings={() => setMeetingsModalVisible(true)}
             targetCustomerId={targetCustomerId || undefined}
             onClearTargetCustomerId={() => setTargetCustomerId(null)}
@@ -689,7 +695,11 @@ export default function App() {
             currentUser={currentUser}
             onNavigateTab={handleNavigateTab}
             onOpenQuickAction={handleQuickAction}
-            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenTasks={(taskId?: string, taskObj?: any) => {
+              if (taskId) setTargetTaskId(taskId);
+              if (taskObj) setTargetTaskObj(taskObj);
+              setTasksModalVisible(true);
+            }}
             onOpenMeetings={() => setMeetingsModalVisible(true)}
           />
         );
@@ -936,15 +946,18 @@ export default function App() {
       />
 
       {/* Operational Directives & Assigned Tasks Screen matching Stitch Image 8 */}
-      <Modal visible={tasksModalVisible} animationType="slide" onRequestClose={() => { setTargetTaskId(null); setTasksModalVisible(false); }}>
+      {tasksModalVisible && (
+      <Modal visible={tasksModalVisible} animationType="slide" onRequestClose={() => { setTargetTaskId(null); setTargetTaskObj(null); setTasksModalVisible(false); }}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
           <TasksScreen
             userRole={currentUser?.role}
             currentUserId={currentUser?.id || currentUser?._id}
             initialTaskId={targetTaskId || undefined}
-            onClearInitialTaskId={() => setTargetTaskId(null)}
+            initialTask={targetTaskObj}
+            onClearInitialTaskId={() => { setTargetTaskId(null); setTargetTaskObj(null); }}
             onClose={() => {
               setTargetTaskId(null);
+              setTargetTaskObj(null);
               setTasksModalVisible(false);
             }}
             onNavigateTab={(tab) => {
@@ -952,6 +965,9 @@ export default function App() {
               setActiveTab(tab as TabType);
             }}
           />
+        </SafeAreaView>
+      </Modal>
+      )}
           {/* Direct Overlay Modal for Burger Drawer Submodules (never opens full-screen More page) */}
       {moreOverlayModal && (
         <View style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
@@ -967,8 +983,6 @@ export default function App() {
           />
         </View>
       )}
-    </SafeAreaView>
-      </Modal>
 
       <Modal visible={meetingsModalVisible} animationType="slide" onRequestClose={() => setMeetingsModalVisible(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
@@ -1387,52 +1401,66 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
-    paddingBottom: Platform.OS === 'ios' ? 74 : 66,
+    paddingBottom: Platform.OS === 'ios' ? 76 : 62,
   },
   bottomNav: {
     position: 'absolute',
-    left: 32,
-    right: 32,
-    bottom: Platform.OS === 'ios' ? 14 : 10,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: Platform.OS === 'ios' ? 76 : 60,
+    paddingBottom: Platform.OS === 'ios' ? 14 : 4,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    elevation: 10,
+    justifyContent: 'space-around',
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    elevation: 14,
     shadowColor: '#0F172A',
-    shadowOpacity: 0.1,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: -4 },
     shadowRadius: 12,
+    overflow: 'visible',
     zIndex: 100,
   },
   navItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
   },
-  navIconCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  navInactiveWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 1,
+    paddingVertical: 4,
+    gap: 2,
   },
-  navIconCircleActive: {
-    backgroundColor: '#DBEAFE',
+  navActiveSquircle: {
+    width: 68,
+    height: 62,
+    borderRadius: 20,
+    backgroundColor: '#4338CA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -20,
+    gap: 2,
+    elevation: 10,
+    shadowColor: '#4338CA',
+    shadowOpacity: 0.35,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 10,
   },
   navLabel: {
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: '600',
-    color: '#64748B',
+    color: '#334155',
+    letterSpacing: 0.15,
   },
   navLabelActive: {
-    color: '#1D4ED8',
-    fontWeight: '800',
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   toastBanner: {
     position: 'absolute',

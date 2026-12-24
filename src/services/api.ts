@@ -1017,8 +1017,8 @@ export const mobileApi = {
     request<{ status: string; task_id: string }>(`/tasks/${taskId}`, { method: 'DELETE' }),
   acknowledgeTask: (taskId: string) =>
     request<MobileTask>(`/tasks/${taskId}/acknowledge`, { method: 'POST' }),
-  completeTask: (taskId: string, remarks?: string) =>
-    request<MobileTask>(`/tasks/${taskId}/complete`, { method: 'POST', body: JSON.stringify({ remarks }) }),
+  completeTask: (taskId: string, remarks?: string, proofImageUrl?: string) =>
+    request<MobileTask>(`/tasks/${taskId}/complete`, { method: 'POST', body: JSON.stringify({ remarks, proof_image_url: proofImageUrl || undefined }) }),
   getAnnouncements: () =>
     request<MobileAnnouncement[]>('/tasks/announcements/active'),
   updateAnnouncement: (id: string, data: { title?: string; body?: string; audience?: string; priority?: string }) =>

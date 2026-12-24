@@ -34,6 +34,7 @@ interface TasksScreenProps {
   onClose?: () => void;
   onNavigateTab?: (tab: string) => void;
   initialTaskId?: string;
+  initialTask?: MobileTask | null;
   onClearInitialTaskId?: () => void;
   userRole?: string;
   currentUserId?: string;
@@ -43,13 +44,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   onClose,
   onNavigateTab,
   initialTaskId,
+  initialTask,
   onClearInitialTaskId,
   userRole = 'executive',
   currentUserId,
 }) => {
   const isAdminOrSuper = userRole === 'super_admin' || userRole === 'admin';
   const [effectiveUserId, setEffectiveUserId] = useState<string>(currentUserId || '');
-  const [activeTab, setActiveTab] = useState<'TASKS'>('TASKS');
+  const [activeTab, setActiveTab] = useState<'new' | 'in_progress' | 'completed'>('new');
   const [tasks, setTasks] = useState<MobileTask[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -81,10 +83,11 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   // Complete modal
   const [completingTask, setCompletingTask] = useState<MobileTask | null>(null);
   const [completionRemarks, setCompletionRemarks] = useState('');
+  const [completionProofUrl, setCompletionProofUrl] = useState('');
   const [submittingComplete, setSubmittingComplete] = useState(false);
 
   // Detail view modal
-  const [viewingTask, setViewingTask] = useState<MobileTask | null>(null);
+  const [viewingTask, setViewingTask] = useState<MobileTask | null>(initialTask || null);
 
   const loadData = async () => {
     setLoading(true);
@@ -99,7 +102,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       setTasks(tasksRes.items || []);
       if (isAdminOrSuper) {
         mobileApi.getUsers().then((u) => {
-          setStaffUsers((u || []).filter((x: any) => ['executive', 'field_executive'].includes(x.role) && x.account_status === 'active'));
+          setStaffUsers((u || []).filter((x: any) => ['super_admin', 'admin', 'executive', 'field_executive'].includes(x.role) && x.account_status === 'active'));
         }).catch(() => {});
       }
     } catch (err: any) {
@@ -123,43 +126,65 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   }, []);
 
   useEffect(() => {
+    if (initialTask) {
+      const st = String(initialTask.status || 'pending').toLowerCase();
+      setActiveTab(st === 'completed' ? 'completed' : (st === 'acknowledged' || st === 'in_progress') ? 'in_progress' : 'new');
+      handleOpenTaskDetail(initialTask);
+      return;
+    }
     if (initialTaskId && tasks.length > 0) {
       const cleanTarget = String(initialTaskId).trim();
       const found = tasks.find(
         (t) => String(t.task_id) === cleanTarget || String(t.id || (t as any)._id) === cleanTarget
       );
       if (found) {
-        setActiveTab('TASKS');
-        setViewingTask(found);
+        const st = String(found.status || 'pending').toLowerCase();
+        setActiveTab(st === 'completed' ? 'completed' : (st === 'acknowledged' || st === 'in_progress') ? 'in_progress' : 'new');
+        handleOpenTaskDetail(found);
         onClearInitialTaskId?.();
       }
     }
-  }, [initialTaskId, tasks]);
+  }, [initialTask, initialTaskId, tasks]);
 
   const handleRefresh = () => {
     setRefreshing(true);
     loadData();
   };
 
-  const handleAcknowledge = async (task: MobileTask) => {
-    try {
-      const updated = await mobileApi.acknowledgeTask(task.task_id);
-      showToast('Task Accepted', `Task #${task.task_id} is now in progress.`, 'success');
-      setTasks((prev) => prev.map((t) => (t.task_id === task.task_id ? updated : t)));
-    } catch (err: any) {
-      showToast('Error', err?.message || 'Could not accept task.', 'error');
+  const handleOpenTaskDetail = async (task: MobileTask) => {
+    setViewingTask(task);
+    const st = String(task.status || '').toLowerCase();
+    const isAssignedToMe = Boolean(effectiveUserId && String(task.assigned_to || '') === String(effectiveUserId));
+    if (st === 'pending' && (isAssignedToMe || isAdminOrSuper)) {
+      try {
+        const updated = await mobileApi.acknowledgeTask(task.task_id);
+        setTasks((prev) => prev.map((t) => (t.task_id === task.task_id ? updated : t)));
+        setViewingTask(updated);
+      } catch {
+        // Non-blocking if already moved
+      }
     }
   };
 
   const handleConfirmComplete = async () => {
     if (!completingTask) return;
+    if (!isAdminOrSuper && !completionRemarks.trim() && !completionProofUrl.trim()) {
+      showToast('Proof Required', 'Please enter completion notes or proof image link.', 'error');
+      return;
+    }
     setSubmittingComplete(true);
     try {
-      const updated = await mobileApi.completeTask(completingTask.task_id, completionRemarks.trim() || undefined);
+      const updated = await mobileApi.completeTask(
+        completingTask.task_id,
+        completionRemarks.trim() || undefined,
+        completionProofUrl.trim() || undefined
+      );
       showToast('Task Completed', `Task #${completingTask.task_id} marked as done.`, 'success');
       setTasks((prev) => prev.map((t) => (t.task_id === completingTask.task_id ? updated : t)));
+      if (viewingTask?.task_id === completingTask.task_id) setViewingTask(updated);
       setCompletingTask(null);
       setCompletionRemarks('');
+      setCompletionProofUrl('');
     } catch (err: any) {
       showToast('Error', err?.message || 'Could not complete task.', 'error');
     } finally {
@@ -167,7 +192,15 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     }
   };
 
-  const pendingTasksCount = tasks.filter((t) => t.status === 'pending' || t.status === 'acknowledged').length;
+  const newTasksCount = tasks.filter((t) => t.status === 'pending').length;
+  const inProgressTasksCount = tasks.filter((t) => t.status === 'acknowledged' || t.status === 'in_progress').length;
+  const completedTasksCount = tasks.filter((t) => t.status === 'completed').length;
+  const filteredTasks = tasks.filter((t) => {
+    const st = String(t.status || 'pending').toLowerCase();
+    if (activeTab === 'new') return st === 'pending';
+    if (activeTab === 'in_progress') return st === 'acknowledged' || st === 'in_progress';
+    return st === 'completed';
+  });
 
   const handleCreateTask = async () => {
     if (!newTitle.trim() || !newAssigneeId) {
@@ -214,6 +247,147 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     }
   };
 
+  if (viewingTask) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+        <ScreenHeader
+          title={`Task #${viewingTask.task_id}`}
+          onBack={() => {
+            if (initialTask && onClose) {
+              onClose();
+            } else {
+              setViewingTask(null);
+            }
+          }}
+        />
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', gap: 10 }}>
+            <Text style={styles.modalTaskTitle}>{viewingTask.title}</Text>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Status:</Text>
+              <Text style={[styles.detailVal, { fontWeight: '800', color: viewingTask.status === 'completed' ? '#059669' : '#1D4ED8' }]}>
+                {viewingTask.status === 'pending'
+                  ? 'New'
+                  : viewingTask.status === 'acknowledged' || viewingTask.status === 'in_progress'
+                  ? 'In Progress'
+                  : viewingTask.status === 'completed'
+                  ? 'Completed'
+                  : String(viewingTask.status || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+              </Text>
+            </View>
+            {viewingTask.assigned_name && (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Assigned To:</Text>
+                <Text style={styles.detailVal}>{viewingTask.assigned_name}</Text>
+              </View>
+            )}
+            <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Priority:</Text>
+              <Text style={[styles.detailVal, { textTransform: 'uppercase' }]}>{viewingTask.priority || 'medium'}</Text>
+            </View>
+            {viewingTask.target_client_name && (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Client:</Text>
+                <Text style={styles.detailVal}>{viewingTask.target_client_name}</Text>
+              </View>
+            )}
+            {viewingTask.target_client_phone && (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Phone:</Text>
+                <Text style={styles.detailVal}>{viewingTask.target_client_phone}</Text>
+              </View>
+            )}
+            {viewingTask.property_id && (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Property:</Text>
+                <Text style={styles.detailVal}>#{viewingTask.property_id}</Text>
+              </View>
+            )}
+            {viewingTask.instructions && (
+              <View style={{ marginTop: 4 }}>
+                <Text style={styles.detailKey}>Instructions:</Text>
+                <Text style={[styles.detailVal, { marginTop: 2 }]}>{viewingTask.instructions}</Text>
+              </View>
+            )}
+            {viewingTask.completion_remarks && (
+              <View style={{ marginTop: 4, backgroundColor: '#F0FDF4', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                <Text style={[styles.detailKey, { color: '#166534' }]}>Completion Proof / Notes:</Text>
+                <Text style={[styles.detailVal, { color: '#166534', marginTop: 2 }]}>{viewingTask.completion_remarks}</Text>
+              </View>
+            )}
+            {(viewingTask as any).proof_image_url && (
+              <View style={{ marginTop: 4, backgroundColor: '#EFF6FF', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                <Text style={[styles.detailKey, { color: '#1D4ED8' }]}>Proof Image Link:</Text>
+                <Text style={[styles.detailVal, { color: '#1D4ED8', marginTop: 2 }]}>{(viewingTask as any).proof_image_url}</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={{ gap: 10, marginTop: 16 }}>
+            {viewingTask.status !== 'completed' && (isAdminOrSuper || String(viewingTask.assigned_to || '') === String(effectiveUserId)) && (
+              <TouchableOpacity
+                style={[styles.primaryActionButton, { backgroundColor: '#059669' }]}
+                onPress={() => {
+                  const target = viewingTask;
+                  setViewingTask(null);
+                  setCompletingTask(target);
+                }}
+              >
+                <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+                <Text style={styles.primaryActionText}>Mark Complete</Text>
+              </TouchableOpacity>
+            )}
+            {isAdminOrSuper && (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  style={[styles.secondaryActionButton, { flex: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
+                  onPress={() => {
+                    const target = viewingTask;
+                    setViewingTask(null);
+                    setEditingTask(target);
+                    setEditTaskTitle(target.title || '');
+                    setEditTaskInstructions(target.instructions || '');
+                    setEditTaskPriority((target.priority as any) || 'medium');
+                  }}
+                >
+                  <Ionicons name="create-outline" size={16} color="#1D4ED8" style={{ marginRight: 6 }} />
+                  <Text style={styles.secondaryActionText}>Edit</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.secondaryActionButton, { flex: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                  onPress={() => {
+                    const target = viewingTask;
+                    Alert.alert('Delete Task', `Delete task "${target.title}"?`, [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Delete',
+                        style: 'destructive',
+                        onPress: async () => {
+                          try {
+                            await mobileApi.deleteTask(target.task_id);
+                            setViewingTask(null);
+                            showToast('Task Deleted', 'Task removed.', 'success');
+                            loadData();
+                          } catch (e: any) {
+                            showToast('Error', e?.message || 'Could not delete task', 'error');
+                          }
+                        },
+                      },
+                    ]);
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#DC2626" style={{ marginRight: 6 }} />
+                  <Text style={[styles.secondaryActionText, { color: '#DC2626' }]}>Delete</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+        <ToastHost />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       {/* Top Header */}
@@ -238,18 +412,30 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         )}
       </View>
 
-      {/* Tasks Summary Bar */}
-      <View style={styles.tabsRow}>
-        <View style={[styles.tabPill, styles.tabPillActive]}>
-          <Text style={[styles.tabPillText, styles.tabPillTextActive]}>
-            {isAdminOrSuper ? 'All Assigned Tasks' : 'My Assigned Tasks'}
-          </Text>
-          <View style={[styles.tabCountBadge, styles.tabCountBadgeActive]}>
-            <Text style={[styles.tabCountText, styles.tabCountTextActive]}>
-              {pendingTasksCount}
-            </Text>
-          </View>
-        </View>
+      {/* 3 Stage Tabs: New | In Progress | Completed */}
+      <View style={[styles.tabsRow, { gap: 8 }]}>
+        {[
+          { id: 'new' as const, label: 'New', count: newTasksCount },
+          { id: 'in_progress' as const, label: 'In Progress', count: inProgressTasksCount },
+          { id: 'completed' as const, label: 'Completed', count: completedTasksCount },
+        ].map((tab) => {
+          const isAct = activeTab === tab.id;
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              onPress={() => setActiveTab(tab.id)}
+              style={[styles.tabPill, { flex: 1, justifyContent: 'center' }, isAct && styles.tabPillActive]}
+              activeOpacity={0.82}
+            >
+              <Text style={[styles.tabPillText, isAct && styles.tabPillTextActive]} numberOfLines={1}>
+                {tab.label}
+              </Text>
+              <View style={[styles.tabCountBadge, isAct && styles.tabCountBadgeActive]}>
+                <Text style={[styles.tabCountText, isAct && styles.tabCountTextActive]}>{tab.count}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       <ScrollView
@@ -261,202 +447,88 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           <ActivityIndicator size="small" color={themeTokens.colors.primaryDark} style={{ marginVertical: 20 }} />
         )}
 
-        {/* TAB CONTENT: TASKS */}
-        {activeTab === 'TASKS' && (
-          <View style={{ gap: 14 }}>
-            {/* Section Header */}
-            <View style={styles.sectionHeaderRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.sectionTitle}>ASSIGNED TASKS</Text>
-                <View style={styles.liveDot} />
-              </View>
-              <Text style={styles.slaWatchText}>Assigned Tasks</Text>
+        <View style={{ gap: 10 }}>
+          {filteredTasks.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="checkbox-outline" size={32} color="#9CA3AF" />
+              <Text style={styles.emptyTitle}>
+                {activeTab === 'new' ? 'No New Tasks' : activeTab === 'in_progress' ? 'No Tasks In Progress' : 'No Completed Tasks'}
+              </Text>
+              <Text style={styles.emptySubtitle}>
+                {activeTab === 'new' ? 'New assigned tasks will appear here.' : 'Tasks in this stage will appear here.'}
+              </Text>
             </View>
+          ) : (
+            filteredTasks.map((task) => {
+              const isPending = task.status === 'pending';
+              const isInProg = task.status === 'acknowledged' || task.status === 'in_progress';
+              const isDone = task.status === 'completed';
 
-            {tasks.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="checkbox-outline" size={32} color="#9CA3AF" />
-                <Text style={styles.emptyTitle}>No Tasks Assigned</Text>
-                <Text style={styles.emptySubtitle}>You are all caught up with your assigned tasks.</Text>
-              </View>
-            ) : (
-              tasks.map((task) => {
-                const isPending = task.status === 'pending';
-                const isAck = task.status === 'acknowledged';
-                const isDone = task.status === 'completed';
-                const isAssignedToMe = Boolean(effectiveUserId && String(task.assigned_to || '') === String(effectiveUserId));
+              const pr = String(task.priority || 'medium').toLowerCase();
+              const prBg = pr === 'urgent' ? '#FEE2E2' : pr === 'high' ? '#FEF3C7' : pr === 'low' ? '#F1F5F9' : '#EFF6FF';
+              const prBrd = pr === 'urgent' ? '#FECACA' : pr === 'high' ? '#FDE68A' : pr === 'low' ? '#E2E8F0' : '#BFDBFE';
+              const prCol = pr === 'urgent' ? '#DC2626' : pr === 'high' ? '#B45309' : pr === 'low' ? '#475569' : '#1D4ED8';
 
-                return (
-                  <View key={task.id} style={styles.directiveCard}>
-                    {/* Top Assigned info */}
-                    <View style={styles.directiveTopRow}>
-                      <Ionicons name="checkbox" size={16} color="#1D4ED8" />
-                      <Text style={styles.assignedByText}>
-                        Assigned by {task.assigned_by_name || 'Admin'}
-                      </Text>
-                      <Text style={styles.timestampText}>
-                        {new Date(task.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </Text>
-                    </View>
+              return (
+                <TouchableOpacity
+                  key={task.id}
+                  onPress={() => handleOpenTaskDetail(task)}
+                  activeOpacity={0.85}
+                  style={[styles.directiveCard, { padding: 12, paddingTop: 16, overflow: 'hidden', position: 'relative' }]}
+                >
+                  {/* Top-Center Notch: Priority */}
+                  <View style={{ position: 'absolute', top: 0, alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 2, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, backgroundColor: prBg, borderWidth: 1, borderTopWidth: 0, borderColor: prBrd }}>
+                    <Text style={{ fontSize: 9, fontWeight: '800', color: prCol, textTransform: 'uppercase' }}>{pr}</Text>
+                  </View>
 
-                    {/* Headline */}
-                    <Text style={styles.directiveTitle} numberOfLines={1}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={[styles.directiveTitle, { fontSize: 14, flex: 1, marginBottom: 0 }]} numberOfLines={1}>
                       {task.title}
                     </Text>
-
-                    {/* Status Pill */}
-                    <View style={styles.statusSlaRow}>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        { marginBottom: 0 },
+                        isDone && { backgroundColor: '#DEF7EC' },
+                        isInProg && { backgroundColor: '#DBEAFE' },
+                      ]}
+                    >
                       <View
                         style={[
-                          styles.statusPill,
-                          isDone && { backgroundColor: '#DEF7EC' },
-                          isAck && { backgroundColor: '#E0E7FF' },
+                          styles.statusDot,
+                          isDone && { backgroundColor: '#059669' },
+                          isInProg && { backgroundColor: '#1D4ED8' },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.statusPillText,
+                          isDone && { color: '#03543F' },
+                          isInProg && { color: '#1D4ED8' },
                         ]}
                       >
-                        <View
-                          style={[
-                            styles.statusDot,
-                            isDone && { backgroundColor: '#059669' },
-                            isAck && { backgroundColor: '#4338CA' },
-                          ]}
-                        />
-                        <Text
-                          style={[
-                            styles.statusPillText,
-                            isDone && { color: '#03543F' },
-                            isAck && { color: '#3730A3' },
-                          ]}
-                        >
-                          {isPending
-                            ? 'Pending'
-                            : isAck
-                            ? 'Accepted'
-                            : isDone
-                            ? 'Done'
-                            : task.status}
-                        </Text>
-                      </View>
-                      {task.assigned_name ? (
-                        <Text style={styles.slaLabelText}>
-                          For: {task.assigned_name}
-                        </Text>
-                      ) : null}
-                    </View>
-
-                    {/* Target Client & Budget Table */}
-                    {(task.target_client_name || task.monthly_budget || task.asset_preference) && (
-                      <View style={styles.detailsBox}>
-                        <View style={styles.detailsGrid}>
-                          {task.target_client_name && (
-                            <View style={styles.gridCol}>
-                              <Text style={styles.gridLabel}>Target Client</Text>
-                              <Text style={styles.gridValue}>{task.target_client_name}</Text>
-                            </View>
-                          )}
-                          {task.monthly_budget && (
-                            <View style={styles.gridCol}>
-                              <Text style={styles.gridLabel}>Monthly Budget</Text>
-                              <Text style={styles.gridValue}>{task.monthly_budget}</Text>
-                            </View>
-                          )}
-                        </View>
-
-                        {task.asset_preference && (
-                          <View style={{ marginTop: 8 }}>
-                            <Text style={styles.gridLabel}>Asset Preference</Text>
-                            <Text style={styles.gridValue}>{task.asset_preference}</Text>
-                          </View>
-                        )}
-                      </View>
-                    )}
-
-                    {/* Lockbox Custody Tag if present */}
-                    {task.lockbox_tag && (
-                      <View style={styles.lockboxRow}>
-                        <Ionicons name="key-outline" size={14} color="#1D4ED8" />
-                        <Text style={styles.lockboxText}>Lockbox Tag #{task.lockbox_tag}</Text>
-                      </View>
-                    )}
-
-                    {/* Action Buttons */}
-                    <View style={styles.actionButtonsCol}>
-                      {isAssignedToMe && isPending && (
-                        <TouchableOpacity
-                          style={styles.primaryActionButton}
-                          onPress={() => handleAcknowledge(task)}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="checkmark-circle-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
-                          <Text style={styles.primaryActionText}>Accept Task</Text>
-                        </TouchableOpacity>
-                      )}
-
-                      {isAssignedToMe && isAck && (
-                        <TouchableOpacity
-                          style={[styles.primaryActionButton, { backgroundColor: '#059669' }]}
-                          onPress={() => setCompletingTask(task)}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="checkmark-circle" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
-                          <Text style={styles.primaryActionText}>Mark Done</Text>
-                        </TouchableOpacity>
-                      )}
-
-                      <TouchableOpacity
-                        style={styles.secondaryActionButton}
-                        onPress={() => setViewingTask(task)}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="information-circle-outline" size={17} color="#1D4ED8" style={{ marginRight: 6 }} />
-                        <Text style={styles.secondaryActionText}>View Details</Text>
-                      </TouchableOpacity>
-                      {isAdminOrSuper && (
-                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                          <TouchableOpacity
-                            style={[styles.secondaryActionButton, { flex: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
-                            onPress={() => {
-                              setEditingTask(task);
-                              setEditTaskTitle(task.title || '');
-                              setEditTaskInstructions(task.instructions || '');
-                              setEditTaskPriority((task.priority as any) || 'medium');
-                            }}
-                          >
-                            <Ionicons name="create-outline" size={15} color="#1D4ED8" style={{ marginRight: 4 }} />
-                            <Text style={styles.secondaryActionText}>Edit</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.secondaryActionButton, { flex: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                            onPress={() => {
-                              Alert.alert('Delete Task', `Delete task "${task.title}"?`, [
-                                { text: 'Cancel', style: 'cancel' },
-                                {
-                                  text: 'Delete',
-                                  style: 'destructive',
-                                  onPress: async () => {
-                                    try {
-                                      await mobileApi.deleteTask(task.task_id);
-                                      showToast('Task Deleted', 'Task removed.', 'success');
-                                      loadData();
-                                    } catch (e: any) {
-                                      showToast('Error', e?.message || 'Could not delete task', 'error');
-                                    }
-                                  },
-                                },
-                              ]);
-                            }}
-                          >
-                            <Ionicons name="trash-outline" size={15} color="#DC2626" style={{ marginRight: 4 }} />
-                            <Text style={[styles.secondaryActionText, { color: '#DC2626' }]}>Delete</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
+                        {isPending ? 'New' : isInProg ? 'In Progress' : 'Completed'}
+                      </Text>
                     </View>
                   </View>
-                );
-              })
-            )}
-          </View>
-        )}
+
+                  {(task.assigned_name || task.target_client_name || task.instructions) ? (
+                    <Text style={{ fontSize: 12, color: '#64748B', marginTop: 4 }} numberOfLines={1}>
+                      {[task.assigned_name ? `To: ${task.assigned_name}` : '', task.target_client_name, task.instructions].filter(Boolean).join(' • ')}
+                    </Text>
+                  ) : null}
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                    <Text style={styles.timestampText}>
+                      {new Date(task.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} • {new Date(task.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1D4ED8' }}>Open →</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </View>
       </ScrollView>
 
       {/* FULL-SCREEN: Edit Task (Admin / Super Admin) */}
@@ -538,13 +610,21 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
             <ScreenHeader title={`Complete Task #${completingTask.task_id}`} onBack={() => setCompletingTask(null)} />
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
               <Text style={styles.modalTaskTitle}>{completingTask.title}</Text>
-              <Text style={styles.inputLabel}>Completion Remarks</Text>
+              <Text style={styles.inputLabel}>Completion Proof / Notes {!isAdminOrSuper ? '*' : ''}</Text>
               <TextInput
                 style={[styles.modalTextInput, { minHeight: 96, textAlignVertical: 'top' }]}
                 placeholder="e.g. Keys verified, lead called and visit confirmed."
                 value={completionRemarks}
                 onChangeText={setCompletionRemarks}
                 multiline
+              />
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>Proof Image Link (Optional)</Text>
+              <TextInput
+                style={[styles.modalTextInput, { minHeight: 44 }]}
+                placeholder="Paste image / Drive proof URL (optional)..."
+                value={completionProofUrl}
+                onChangeText={setCompletionProofUrl}
+                autoCapitalize="none"
               />
               <View style={[styles.modalFooter, { marginTop: 18 }]}>
                 <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setCompletingTask(null)}>
@@ -554,78 +634,13 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                   {submittingComplete ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.modalSubmitText} numberOfLines={1}>Confirm Completed</Text>
+                    <Text style={styles.modalSubmitText} numberOfLines={1}>Submit & Complete</Text>
                   )}
                 </TouchableOpacity>
               </View>
             </ScrollView>
             <ToastHost />
           </KeyboardAvoidingView>
-        </Modal>
-      )}
-
-      {/* FULL-SCREEN: View Task Details */}
-      {viewingTask && (
-        <Modal visible={Boolean(viewingTask)} animationType="slide" onRequestClose={() => setViewingTask(null)}>
-          <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
-            <ScreenHeader title={`Task #${viewingTask.task_id}`} onBack={() => setViewingTask(null)} />
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-              <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' }}>
-                <Text style={styles.modalTaskTitle}>{viewingTask.title}</Text>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailKey}>Task Type:</Text>
-                  <Text style={styles.detailVal}>
-                    {String(viewingTask.task_type || 'General Task')
-                      .replace(/_/g, ' ')
-                      .replace(/\b\w/g, (c) => c.toUpperCase())}
-                  </Text>
-                </View>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailKey}>Status:</Text>
-                  <Text style={styles.detailVal}>
-                    {viewingTask.status === 'pending'
-                      ? 'Pending'
-                      : viewingTask.status === 'acknowledged'
-                      ? 'Accepted'
-                      : viewingTask.status === 'completed'
-                      ? 'Done'
-                      : String(viewingTask.status || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
-                  </Text>
-                </View>
-                {viewingTask.target_client_name && (
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailKey}>Target Client:</Text>
-                    <Text style={styles.detailVal}>{viewingTask.target_client_name}</Text>
-                  </View>
-                )}
-                {viewingTask.target_client_phone && (
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailKey}>Client Phone:</Text>
-                    <Text style={styles.detailVal}>{viewingTask.target_client_phone}</Text>
-                  </View>
-                )}
-                {viewingTask.monthly_budget && (
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailKey}>Budget:</Text>
-                    <Text style={styles.detailVal}>{viewingTask.monthly_budget}</Text>
-                  </View>
-                )}
-                {viewingTask.asset_preference && (
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailKey}>Preference:</Text>
-                    <Text style={styles.detailVal}>{viewingTask.asset_preference}</Text>
-                  </View>
-                )}
-                {viewingTask.instructions && (
-                  <View style={{ marginTop: 10 }}>
-                    <Text style={styles.detailKey}>Instructions:</Text>
-                    <Text style={styles.detailVal}>{viewingTask.instructions}</Text>
-                  </View>
-                )}
-              </View>
-            </ScrollView>
-            <ToastHost />
-          </View>
         </Modal>
       )}
 

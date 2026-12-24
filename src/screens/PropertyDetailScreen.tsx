@@ -1350,56 +1350,69 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       {/* Interactive Status Changer Full-Screen Page */}
       {statusModalVisible && (
         <Modal visible={statusModalVisible} animationType="slide" onRequestClose={() => setStatusModalVisible(false)}>
-          <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
-            <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => setStatusModalVisible(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="arrow-back" size={20} color="#0F172A" />
-                <Text style={styles.modalTitle}>Update Property Status</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView contentContainerStyle={{ padding: 16 }}>
-
-              <Text style={{ fontSize: 12, color: '#6B7280', marginBottom: 12 }}>
-                Select new live status for Property #{property.property_id}:
-              </Text>
-
-              <View style={{ gap: 8 }}>
-                {[
-                  { id: 'available', label: 'Available (Live in Inventory)', color: '#16A34A', bg: '#DCFCE7' },
-                  { id: 'under_negotiation', label: 'Under Negotiation', color: '#D97706', bg: '#FEF3C7' },
-                  { id: 'reserved', label: 'Deal in Progress (Token Received)', color: '#7C3AED', bg: '#F3E8FF' },
-                  { id: 'rented', label: 'Rent Out / Closed', color: '#2563EB', bg: '#DBEAFE' },
-                  { id: 'archived', label: 'Unavailable', color: '#6B7280', bg: '#F3F4F6' },
-                ].map((s) => (
-                  <TouchableOpacity
-                    key={s.id}
-                    style={[
-                      styles.statusOptionRow,
-                      property.status === s.id && { borderColor: s.color, borderWidth: 1.5, backgroundColor: s.bg },
-                    ]}
-                    disabled={updatingStatus}
-                    onPress={() => handleStatusChange(s.id)}
-                  >
-                    <View style={[styles.statusDot, { backgroundColor: s.color }]} />
-                    <Text style={[styles.statusOptionText, property.status === s.id && { fontWeight: '800', color: s.color }]}>
-                      {s.label}
-                    </Text>
-                    {property.status === s.id && (
-                      <Ionicons name="checkmark-circle" size={16} color={s.color} style={{ marginLeft: 'auto' }} />
-                    )}
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {updatingStatus && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12 }}>
-                  <ActivityIndicator size="small" color="#1D4ED8" />
-                  <Text style={{ fontSize: 12, color: '#1D4ED8' }}>Saving status change...</Text>
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: Platform.OS === 'android' ? STATUSBAR_HEIGHT + 8 : 10, paddingBottom: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                <TouchableOpacity onPress={() => setStatusModalVisible(false)} style={styles.iconCircleBtn}>
+                  <Ionicons name="arrow-back" size={19} color="#0F172A" />
+                </TouchableOpacity>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle}>Update Property Status</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>#{property.property_id} • {property.society_name}</Text>
                 </View>
-              )}
-            </ScrollView>
-            <ToastHost />
-          </SafeAreaView>
+              </View>
+              <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+                <Text style={styles.formLabel}>Select Live Status</Text>
+
+                <View style={{ gap: 10 }}>
+                  {[
+                    { id: 'available', label: 'Available', sub: 'Live in active inventory & ready for visits', color: '#16A34A', bg: '#F0FDF4', border: '#86EFAC' },
+                    { id: 'under_negotiation', label: 'Under Negotiation', sub: 'Active offer or client discussion underway', color: '#D97706', bg: '#FFFBEB', border: '#FCD34D' },
+                    { id: 'reserved', label: 'Deal in Progress', sub: 'Token received & closing pipeline active', color: '#7C3AED', bg: '#F5F3FF', border: '#C4B5FD' },
+                    { id: 'rented', label: 'Rent Out / Closed', sub: 'Deal finalized and removed from active pool', color: '#2563EB', bg: '#EFF6FF', border: '#93C5FD' },
+                    { id: 'archived', label: 'Unavailable', sub: 'Off market or rented by another broker', color: '#DC2626', bg: '#FEF2F2', border: '#FCA5A5' },
+                  ].map((s) => {
+                    const selected = property.status === s.id;
+                    return (
+                      <TouchableOpacity
+                        key={s.id}
+                        style={[
+                          styles.statusOptionRow,
+                          selected && { borderColor: s.border, borderWidth: 1.5, backgroundColor: s.bg },
+                        ]}
+                        disabled={updatingStatus}
+                        onPress={() => handleStatusChange(s.id)}
+                        activeOpacity={0.8}
+                      >
+                        <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: s.bg, alignItems: 'center', justifyContent: 'center', marginRight: 12, borderWidth: 1, borderColor: s.border }}>
+                          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: s.color }} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.statusOptionText, selected && { fontWeight: '800', color: s.color }]}>
+                            {s.label}
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{s.sub}</Text>
+                        </View>
+                        {selected ? (
+                          <Ionicons name="checkmark-circle" size={20} color={s.color} />
+                        ) : (
+                          <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {updatingStatus && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 18 }}>
+                    <ActivityIndicator size="small" color="#1D4ED8" />
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#1D4ED8' }}>Saving status change...</Text>
+                  </View>
+                )}
+              </ScrollView>
+              <ToastHost />
+            </SafeAreaView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
@@ -1408,30 +1421,37 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
         <Modal visible={archiveModalVisible} animationType="slide" transparent={false} onRequestClose={() => setArchiveModalVisible(false)}>
           <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
-                <TouchableOpacity onPress={() => setArchiveModalVisible(false)} style={{ padding: 4 }}>
-                  <Ionicons name="arrow-back" size={22} color="#0F172A" />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: Platform.OS === 'android' ? STATUSBAR_HEIGHT + 8 : 10, paddingBottom: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                <TouchableOpacity onPress={() => setArchiveModalVisible(false)} style={styles.iconCircleBtn}>
+                  <Ionicons name="arrow-back" size={19} color="#0F172A" />
                 </TouchableOpacity>
-                <View>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>Mark Property Unavailable</Text>
-                  <Text style={{ fontSize: 12, color: '#64748B' }}>#{property.property_id} • Moves to Unavailable</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle}>Mark Property Unavailable</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>#{property.property_id} • Moves to Unavailable</Text>
                 </View>
               </View>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 12, padding: 12, marginBottom: 16 }}>
+                  <Ionicons name="alert-circle" size={20} color="#DC2626" />
+                  <Text style={{ flex: 1, fontSize: 12, color: '#991B1B', lineHeight: 17 }}>
+                    This property will be removed from your Available list and moved to <Text style={{ fontWeight: '800' }}>Unavailable</Text>.
+                  </Text>
+                </View>
                 <Text style={styles.formLabel}>Reason for Marking Unavailable *</Text>
                 <TextInput
-                  style={[styles.modalInput, { height: 110, textAlignVertical: 'top' }]}
+                  style={[styles.modalInput, { height: 120, textAlignVertical: 'top', paddingTop: 12 }]}
                   multiline
-                  placeholder="e.g. Rent out by other broker..."
+                  placeholder="e.g. Rented out by another broker, owner decided not to sell..."
+                  placeholderTextColor="#94A3B8"
                   value={archiveReason}
                   onChangeText={setArchiveReason}
                 />
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+                <View style={styles.modalActionsRow}>
                   <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1 }]} onPress={() => setArchiveModalVisible(false)}>
                     <Text style={styles.modalCancelBtnText}>Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.modalSubmitBtn, { flex: 1.5, marginTop: 0, backgroundColor: '#DC2626' }]}
+                    style={[styles.modalSubmitBtn, { flex: 1.5, backgroundColor: '#DC2626' }]}
                     disabled={updatingStatus}
                     onPress={async () => {
                       if (!archiveReason.trim()) {
@@ -1452,7 +1472,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                       }
                     }}
                   >
-                    <Text style={styles.modalSubmitBtnText}>{updatingStatus ? 'Updating...' : 'Mark Unavailable'}</Text>
+                    <Text style={styles.modalSubmitBtnText}>{updatingStatus ? 'Updating...' : 'Confirm Unavailable'}</Text>
                   </TouchableOpacity>
                 </View>
               </ScrollView>
@@ -1787,16 +1807,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconCircleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   scrollBody: {
     flex: 1,
-    padding: 16,
+    paddingHorizontal: 14,
+    paddingTop: 12,
   },
   statusToastBanner: {
     flexDirection: 'row',
@@ -1805,33 +1828,33 @@ const styles = StyleSheet.create({
     backgroundColor: '#DCFCE7',
     borderWidth: 1,
     borderColor: '#86EFAC',
-    borderRadius: 8,
-    padding: 10,
+    borderRadius: 12,
+    padding: 12,
     marginBottom: 12,
   },
   statusToastText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
     color: '#166534',
   },
   heroCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 18,
     padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 16,
-    elevation: 0,
-    shadowColor: 'transparent',
-    shadowOpacity: 0,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 0,
+    marginBottom: 14,
+    elevation: 2,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 8,
   },
   heroRowTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   idBadgeBox: {
     flexDirection: 'row',
@@ -1839,22 +1862,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFF6FF',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: '#BFDBFE',
   },
   idBadgeText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '800',
     color: '#1D4ED8',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   statusPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
   statusDot: {
     width: 7,
@@ -1863,24 +1886,26 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   statusPillText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
   },
   pricingSection: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    paddingTop: 4,
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   priceSubLabel: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#64748B',
-    letterSpacing: 0.5,
-    marginBottom: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 3,
   },
   priceRow: {
     flexDirection: 'row',
@@ -1889,59 +1914,63 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   priceValue: {
-    fontSize: 24,
+    fontSize: 27,
     fontWeight: '900',
-    color: '#1F2937',
+    color: '#0F172A',
+    letterSpacing: -0.4,
   },
   priceUnit: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#64748B',
     fontWeight: '600',
   },
   negBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginLeft: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginLeft: 2,
   },
   negBadgeText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '700',
   },
   transTypeBox: {
-    backgroundColor: '#1D4ED8',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
+    backgroundColor: '#1E3A8A',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
   },
   transTypeText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   locationContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 11,
   },
   locationIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
     alignItems: 'center',
     justifyContent: 'center',
   },
   societyName: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '800',
-    color: '#1F2937',
+    color: '#0F172A',
   },
   locationAddress: {
     fontSize: 12,
-    color: '#6B7280',
-    marginTop: 1,
+    color: '#64748B',
+    marginTop: 2,
   },
   tabsContainer: {
     flexDirection: 'row',
@@ -1972,35 +2001,43 @@ const styles = StyleSheet.create({
   },
   tabContentCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 16,
+    marginBottom: 14,
+    elevation: 1,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
   },
   sectionHeading: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#64748B',
-    letterSpacing: 0.5,
-    marginBottom: 10,
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+    marginBottom: 12,
   },
   specsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 16,
+    justifyContent: 'space-between',
+    rowGap: 10,
+    marginBottom: 14,
   },
   specItem: {
-    width: '47%',
+    width: '48.3%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
     backgroundColor: '#F8FAFC',
-    padding: 10,
-    borderRadius: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
   },
   specLabel: {
     fontSize: 10,
@@ -2010,34 +2047,37 @@ const styles = StyleSheet.create({
   specValue: {
     fontSize: 12.5,
     fontWeight: '800',
-    color: '#1F2937',
-    marginTop: 1,
+    color: '#0F172A',
+    marginTop: 2,
+    flexShrink: 1,
   },
   notesSection: {
     backgroundColor: '#F8FAFC',
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: 12,
+    padding: 13,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+    borderLeftWidth: 3.5,
+    borderLeftColor: '#1D4ED8',
   },
   notesSectionTitle: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#1D4ED8',
+    fontWeight: '800',
+    color: '#1E3A8A',
   },
   notesBody: {
-    fontSize: 12,
-    color: '#4B5563',
-    lineHeight: 18,
+    fontSize: 12.5,
+    color: '#334155',
+    lineHeight: 19,
   },
   financialList: {
-    gap: 10,
+    gap: 4,
   },
   financialRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: 9,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
@@ -2047,14 +2087,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   finVal: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#1F2937',
+    color: '#0F172A',
   },
   finValBold: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#1F2937',
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0F172A',
   },
   chargeRow: {
     flexDirection: 'row',
@@ -2322,31 +2362,31 @@ const styles = StyleSheet.create({
   statusOptionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
     backgroundColor: '#FFFFFF',
   },
   statusOptionText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#374151',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
   },
   logOwnerNoteBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingVertical: 10,
-    marginTop: 10,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    paddingVertical: 11,
+    marginTop: 12,
   },
   logOwnerNoteBtnText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
     color: '#1D4ED8',
   },
@@ -2355,99 +2395,101 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 8,
-    padding: 12,
+    borderLeftWidth: 3.5,
+    borderLeftColor: '#1D4ED8',
+    borderRadius: 12,
+    padding: 13,
   },
   ownerNotesHistoryTitle: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#334155',
+    fontWeight: '800',
+    color: '#0F172A',
   },
   addOwnerNoteLink: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#1D4ED8',
   },
   ownerNotesHistoryText: {
-    fontSize: 11.5,
-    color: '#475569',
-    lineHeight: 18,
+    fontSize: 12,
+    color: '#334155',
+    lineHeight: 19,
   },
   formLabel: {
     fontSize: 11,
     fontWeight: '700',
     color: '#475569',
-    marginBottom: 6,
+    marginBottom: 7,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   modalInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 12.5,
-    color: '#1E293B',
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 13.5,
+    color: '#0F172A',
     marginBottom: 10,
   },
   catChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
   catChipActive: {
-    backgroundColor: '#EDE9FE',
-    borderColor: '#7C3AED',
+    backgroundColor: '#EFF6FF',
+    borderColor: '#2563EB',
   },
   catChipText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
     color: '#475569',
   },
   catChipTextActive: {
-    color: '#7C3AED',
+    color: '#1D4ED8',
     fontWeight: '700',
   },
   modalActionsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
     marginTop: 14,
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    paddingTop: 12,
+    paddingTop: 14,
   },
   modalCancelBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 46,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalCancelBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
   },
   modalSubmitBtn: {
     flex: 2,
-    minHeight: 44,
+    minHeight: 46,
     paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    borderRadius: 12,
     backgroundColor: '#1D4ED8',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalSubmitBtnText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
   },

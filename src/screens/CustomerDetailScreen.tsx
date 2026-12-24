@@ -1193,6 +1193,16 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                     {enq.looking_for} ({enq.transaction_type ? enq.transaction_type.toUpperCase() : 'RENT'})
                   </Text>
 
+                  {['aborted', 'not_interested', 'cancelled'].includes(String(enq.status || '').toLowerCase()) && (enq as any).abort_reason ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 10, padding: 10, marginVertical: 6 }}>
+                      <Ionicons name="close-circle-outline" size={16} color="#DC2626" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#DC2626', textTransform: 'uppercase' }}>Abort Reason</Text>
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#991B1B', marginTop: 1 }}>{(enq as any).abort_reason}</Text>
+                      </View>
+                    </View>
+                  ) : null}
+
                   <View style={styles.budgetRow}>
                     <Text style={styles.budgetLabel}>Budget Range:</Text>
                     <Text style={styles.budgetValue}>

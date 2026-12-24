@@ -279,9 +279,21 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         });
       }
       if (filterFurnishings.length > 0) {
-        items = items.filter((p) =>
-          filterFurnishings.some((f) => ((p as any).furnishing || '').toLowerCase() === f.toLowerCase())
-        );
+        const normFurn = (v: string) => {
+          const s = String(v || '').toLowerCase().replace(/[-_\s]+/g, '');
+          if (s === 'furnished' || s === 'fullyfurnished') return 'fullyfurnished';
+          if (s === 'semifurnished' || s === 'semi') return 'semifurnished';
+          return s;
+        };
+        items = items.filter((p) => {
+          const pFurns: string[] = [
+            ...(Array.isArray((p as any).furnishing_options) ? (p as any).furnishing_options : []),
+            ...((p as any).furnishing ? String((p as any).furnishing).split(',') : []),
+          ]
+            .map((x: string) => normFurn(x))
+            .filter(Boolean);
+          return filterFurnishings.some((f) => pFurns.includes(normFurn(f)));
+        });
       }
 
       // Sort (keep 15-Day Policy / Top Priority at top by default for Admin)
