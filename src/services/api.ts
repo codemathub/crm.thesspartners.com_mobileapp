@@ -223,7 +223,7 @@ function toFriendlyErrorMessage(raw: string, statusCode?: number, endpoint?: str
     return 'Incorrect email or password. Please try again.';
   }
   if (statusCode === 401 || lower.includes('invalid token') || lower.includes('token expired') || lower.includes('unauthorized') || lower.includes('session expired')) {
-    return 'Your session has expired. Please log in again.';
+    return 'Unable to authorize this request. Please try again.';
   }
   if (statusCode === 403 || lower.includes('forbidden') || lower.includes('permission')) {
     return s && !lower.includes('forbidden') && !lower.includes('http 403')
@@ -303,12 +303,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
             ? toFriendlyErrorMessage(rawDetail.trim(), 401, endpoint)
             : 'Incorrect email or password. Please try again.';
       } else {
-        msg = 'Your session has expired. Please log in again.';
-        if (authToken && sessionExpiredHandler && Date.now() - lastSessionExpiredAt > 3000) {
-          lastSessionExpiredAt = Date.now();
-          authToken = null;
-          setTimeout(() => sessionExpiredHandler?.(), 0);
-        }
+        msg = typeof rawDetail === 'string' && rawDetail.trim()
+          ? toFriendlyErrorMessage(rawDetail.trim(), 401, endpoint)
+          : 'Unable to authorize this request. Please try again.';
       }
     } else if (typeof rawDetail === 'string' && rawDetail.trim()) {
       msg = toFriendlyErrorMessage(rawDetail.trim(), response.status, endpoint);

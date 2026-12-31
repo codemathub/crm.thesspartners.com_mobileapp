@@ -29,6 +29,7 @@ import { scheduleActivityReminder } from '../services/notifications';
 import { useLockRootTabSwipe } from '../utils/useTabSwipe';
 import { FadeSlideIn } from '../components/FadeSlideIn';
 import { SkeletonDetail } from '../components/ui/Skeleton';
+import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
 
 const safeLocale = (val: any): string => {
   if (val === null || val === undefined || isNaN(Number(val))) return '0';
@@ -242,6 +243,10 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
   const [reqBudgetMin, setReqBudgetMin] = useState('5000');
   const [reqBudgetMax, setReqBudgetMax] = useState('');
   const [reqTenantPref, setReqTenantPref] = useState('Family Only');
+  const [reqLeadSource, setReqLeadSource] = useState('');
+  const [reqLeadOtherName, setReqLeadOtherName] = useState('');
+  const [reqLeadOtherPhone, setReqLeadOtherPhone] = useState('');
+  const [reqLeadOtherDetails, setReqLeadOtherDetails] = useState('');
   const [reqPriority, setReqPriority] = useState<'immediate' | 'urgent' | 'flexible'>('urgent');
   const [reqMoveInDate, setReqMoveInDate] = useState('');
   const [reqNotes, setReqNotes] = useState('');
@@ -619,6 +624,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           budget_min: bMin,
           budget_max: bMax,
           move_in_by: reqMoveInDate ? reqMoveInDate.slice(0, 10) : undefined,
+          ...(reqLeadSource.trim() ? { lead_source: reqLeadSource.trim() } : {}),
+          ...(reqLeadSource.trim() === 'Reference' ? {
+            lead_source_other: {
+              name: reqLeadOtherName.trim() || undefined,
+              phone: reqLeadOtherPhone.trim() || undefined,
+              details: reqLeadOtherDetails.trim() || undefined,
+            },
+          } : { lead_source_other: null }),
           notes: finalNotes || undefined,
         });
         showToast('Enquiry Updated', `Enquiry #${editingEnquiry.enquiry_id} saved.`, 'success');
@@ -636,6 +649,14 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
           budget_min: bMin,
           budget_max: bMax,
           move_in_by: reqMoveInDate ? reqMoveInDate.slice(0, 10) : undefined,
+          ...(reqLeadSource.trim() ? { lead_source: reqLeadSource.trim() } : {}),
+          ...(reqLeadSource.trim() === 'Reference' ? {
+            lead_source_other: {
+              name: reqLeadOtherName.trim() || undefined,
+              phone: reqLeadOtherPhone.trim() || undefined,
+              details: reqLeadOtherDetails.trim() || undefined,
+            },
+          } : {}),
           notes: finalNotes || undefined,
           status: 'new',
         });
@@ -682,6 +703,12 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
     setReqTenantPref((enq as any).tenant_type || 'Family');
     setReqPriority(((enq as any).priority as any) || 'urgent');
     setReqMoveInDate((enq as any).move_in_by || '');
+    const src = String((enq as any).lead_source || '');
+    setReqLeadSource(src.startsWith('Reference (') ? 'Reference' : src);
+    const lso = (enq as any).lead_source_other || {};
+    setReqLeadOtherName(lso.name || '');
+    setReqLeadOtherPhone(lso.phone || '');
+    setReqLeadOtherDetails(lso.details || '');
     setReqNotes(enq.notes || '');
     setAddReqModalVisible(true);
   };
@@ -2285,6 +2312,68 @@ export const CustomerDetailScreen: React.FC<CustomerDetailScreenProps> = ({
                       Flexible
                     </Text>
                   </TouchableOpacity>
+                </View>
+
+                {/* Generated Via (Lead Source) */}
+                <View style={{ marginBottom: 12 }}>
+                  <SearchableSelectDropdown
+                    label="Generated Via (Lead Source)"
+                    placeholder="Select Generated Via..."
+                    value={reqLeadSource}
+                    options={[
+                      '99acres',
+                      'MagicBricks',
+                      'NoBroker',
+                      'YouTube',
+                      'Facebook Marketplace',
+                      'Facebook Page',
+                      'Insta',
+                      'Phone Call',
+                      'WhatsApp',
+                      'Forum NBH',
+                      'Forum MyGate',
+                      'Website',
+                      'Walk-in',
+                      'Reference',
+                    ].map((src) => ({ value: src, label: src }))}
+                    searchPlaceholder="Search lead source..."
+                    onSelect={(src) => {
+                      setReqLeadSource(src);
+                      if (src !== 'Reference') {
+                        setReqLeadOtherName('');
+                        setReqLeadOtherPhone('');
+                        setReqLeadOtherDetails('');
+                      }
+                    }}
+                  />
+                  {reqLeadSource === 'Reference' && (
+                    <View style={{ marginTop: 8, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Reference Details</Text>
+                      <TextInput
+                        style={styles.modalInput}
+                        placeholder="Reference Name *"
+                        placeholderTextColor="#9CA3AF"
+                        value={reqLeadOtherName}
+                        onChangeText={setReqLeadOtherName}
+                      />
+                      <TextInput
+                        style={styles.modalInput}
+                        placeholder="Contact Number"
+                        placeholderTextColor="#9CA3AF"
+                        keyboardType="phone-pad"
+                        value={reqLeadOtherPhone}
+                        onChangeText={setReqLeadOtherPhone}
+                      />
+                      <TextInput
+                        style={[styles.modalInput, { height: 60, textAlignVertical: 'top' }]}
+                        placeholder="Full Details / Notes"
+                        placeholderTextColor="#9CA3AF"
+                        multiline
+                        value={reqLeadOtherDetails}
+                        onChangeText={setReqLeadOtherDetails}
+                      />
+                    </View>
+                  )}
                 </View>
 
                 {/* Target Move-In Date */}

@@ -87,12 +87,14 @@ export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<TabType>('Home');
-  const [visitsInitialTab, setVisitsInitialTab] = useState<'today' | 'followups' | 'claim' | 'all' | 'history'>('today');
+  const [visitsInitialTab, setVisitsInitialTab] = useState<'today' | 'upcoming' | 'completed' | 'followups' | 'claim' | 'all' | 'history'>('today');
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [tasksModalVisible, setTasksModalVisible] = useState(false);
   const [meetingsModalVisible, setMeetingsModalVisible] = useState(false);
   const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [targetPropertyTab, setTargetPropertyTab] = useState<'specs' | 'owner' | 'followups' | 'verification' | 'timeline' | undefined>(undefined);
+  const [targetEnquiryTab, setTargetEnquiryTab] = useState<'requirements' | 'visits' | 'meetings' | 'notes' | 'timeline' | undefined>(undefined);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const drawerSlideAnim = React.useRef(new Animated.Value(300)).current;
 
@@ -182,8 +184,8 @@ export default function App() {
         return;
       } else if (subTab === 'claim') {
         setVisitsInitialTab('claim');
-      } else if (subTab === 'history') {
-        setVisitsInitialTab('history');
+      } else if (subTab === 'completed' || subTab === 'history') {
+        setVisitsInitialTab('completed');
       } else if (subTab === 'all') {
         setVisitsInitialTab('all');
       } else {
@@ -216,6 +218,14 @@ export default function App() {
       }
       if (profileModalVisible) {
         setProfileModalVisible(false);
+        return true;
+      }
+      if (moreOverlayModal) {
+        setMoreOverlayModal(null);
+        return true;
+      }
+      if (moreMenuOpen) {
+        setMoreMenuOpen(false);
         return true;
       }
       if (activeTab !== 'Home') {
@@ -257,7 +267,7 @@ export default function App() {
         const isFieldExec = currentUser?.role === 'field_executive';
 
         // 0. Meetings
-        if (rawEntity === 'meeting' || rawNotifType.includes('meeting')) {
+        if ((rawEntity === 'meeting' || rawNotifType.includes('meeting')) && !isFieldExec) {
           setMeetingsModalVisible(true);
           return;
         }
@@ -348,7 +358,7 @@ export default function App() {
         }
 
         // Fallback text-hint matching
-        if (textHint.includes('meeting')) {
+        if (textHint.includes('meeting') && !isFieldExec) {
           setMeetingsModalVisible(true);
         } else if ((textHint.includes('callback') || textHint.includes('follow-up') || textHint.includes('followup')) && !isFieldExec) {
           handleNavigateTab('More', 'FOLLOWUPS');
@@ -491,15 +501,7 @@ export default function App() {
   }, []);
 
   React.useEffect(() => {
-    setSessionExpiredHandler(() => {
-      handleLogout();
-      setInAppToast({
-        id: `session-expired-${Date.now()}`,
-        title: 'Session Expired',
-        body: 'Your session has expired. Please sign in again.',
-        toastType: 'error',
-      });
-    });
+    setSessionExpiredHandler(null);
     return () => setSessionExpiredHandler(null);
   }, [handleLogout]);
 
@@ -628,6 +630,16 @@ export default function App() {
               setTasksModalVisible(true);
             }}
             onOpenMeetings={() => setMeetingsModalVisible(true)}
+            onOpenProperty={(propId: string, tab?: 'specs' | 'owner' | 'followups' | 'verification' | 'timeline') => {
+              setTargetPropertyTab(tab);
+              setTargetPropertyId(propId);
+              setActiveTab('Inventory');
+            }}
+            onOpenEnquiry={(enqId: string, tab?: 'requirements' | 'visits' | 'meetings' | 'notes' | 'timeline') => {
+              setTargetEnquiryTab(tab);
+              setTargetEnquiryId(enqId);
+              setActiveTab('Enquiries');
+            }}
           />
         );
       case 'Inventory':
@@ -637,7 +649,11 @@ export default function App() {
             onActionHandled={() => setInventoryAction(null)}
             userRole={currentUser?.role}
             targetPropertyId={targetPropertyId || undefined}
-            onClearTargetPropertyId={() => setTargetPropertyId(null)}
+            targetPropertyTab={targetPropertyTab}
+            onClearTargetPropertyId={() => {
+              setTargetPropertyId(null);
+              setTargetPropertyTab(undefined);
+            }}
             onScheduleVisitForProperty={(propId) => {
               setTargetVisitEnquiryId(null);
               setTargetVisitPropertyId(propId);
@@ -658,7 +674,11 @@ export default function App() {
             targetCustomerId={targetCustomerId || undefined}
             onClearTargetCustomerId={() => setTargetCustomerId(null)}
             targetEnquiryId={targetEnquiryId || undefined}
-            onClearTargetEnquiryId={() => setTargetEnquiryId(null)}
+            targetEnquiryTab={targetEnquiryTab}
+            onClearTargetEnquiryId={() => {
+              setTargetEnquiryId(null);
+              setTargetEnquiryTab(undefined);
+            }}
             onSelectEnquiry={(enqId, propId) => {
               setTargetVisitEnquiryId(enqId);
               setTargetVisitPropertyId(propId || null);
@@ -691,16 +711,15 @@ export default function App() {
         return <MeetingsScreen userRole={currentUser?.role} />;
       case 'More':
         return (
-          <HomeScreen
+          <MoreScreen
             currentUser={currentUser}
+            initialModal={moreInitialModal}
+            onCloseModal={() => setMoreInitialModal(null)}
             onNavigateTab={handleNavigateTab}
+            onLogout={handleLogout}
+            onOpenTasks={() => setTasksModalVisible(true)}
+            onOpenNotifications={() => setNotifModalVisible(true)}
             onOpenQuickAction={handleQuickAction}
-            onOpenTasks={(taskId?: string, taskObj?: any) => {
-              if (taskId) setTargetTaskId(taskId);
-              if (taskObj) setTargetTaskObj(taskObj);
-              setTasksModalVisible(true);
-            }}
-            onOpenMeetings={() => setMeetingsModalVisible(true)}
           />
         );
     }
@@ -781,15 +800,17 @@ export default function App() {
         </View>
 
         <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={styles.headerCircleBtn}
-            onPress={() => setSearchModalVisible(true)}
-            activeOpacity={0.88}
-            accessibilityLabel="Search properties and customers"
-            accessibilityRole="button"
-          >
-            <Ionicons name="search-outline" size={17} color={themeTokens.colors.primaryDark} />
-          </TouchableOpacity>
+          {currentUser?.role !== 'field_executive' && (
+            <TouchableOpacity
+              style={styles.headerCircleBtn}
+              onPress={() => setSearchModalVisible(true)}
+              activeOpacity={0.88}
+              accessibilityLabel="Search properties and customers"
+              accessibilityRole="button"
+            >
+              <Ionicons name="search-outline" size={17} color={themeTokens.colors.primaryDark} />
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={styles.headerCircleBtn}
@@ -937,7 +958,9 @@ export default function App() {
         }}
         onOpenMeetings={() => {
           setNotifModalVisible(false);
-          setMeetingsModalVisible(true);
+          if (currentUser?.role !== 'field_executive') {
+            setMeetingsModalVisible(true);
+          }
         }}
         onOpenFollowUps={() => {
           setNotifModalVisible(false);
@@ -968,40 +991,10 @@ export default function App() {
         </SafeAreaView>
       </Modal>
       )}
-          {/* Direct Overlay Modal for Burger Drawer Submodules (never opens full-screen More page) */}
-      {moreOverlayModal && (
-        <View style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
-          <MoreScreen
-            currentUser={currentUser}
-            initialModal={moreOverlayModal}
-            onCloseModal={() => setMoreOverlayModal(null)}
-            onNavigateTab={handleNavigateTab}
-            onLogout={handleLogout}
-            onOpenTasks={() => setTasksModalVisible(true)}
-            onOpenNotifications={() => setNotifModalVisible(true)}
-            onOpenQuickAction={handleQuickAction}
-          />
-        </View>
-      )}
 
       <Modal visible={meetingsModalVisible} animationType="slide" onRequestClose={() => setMeetingsModalVisible(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
           <MeetingsScreen userRole={currentUser?.role} onClose={() => setMeetingsModalVisible(false)} />
-          {/* Direct Overlay Modal for Burger Drawer Submodules (never opens full-screen More page) */}
-      {moreOverlayModal && (
-        <View style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
-          <MoreScreen
-            currentUser={currentUser}
-            initialModal={moreOverlayModal}
-            onCloseModal={() => setMoreOverlayModal(null)}
-            onNavigateTab={handleNavigateTab}
-            onLogout={handleLogout}
-            onOpenTasks={() => setTasksModalVisible(true)}
-            onOpenNotifications={() => setNotifModalVisible(true)}
-            onOpenQuickAction={handleQuickAction}
-          />
-        </View>
-      )}
     </SafeAreaView>
       </Modal>
 
@@ -1200,23 +1193,6 @@ export default function App() {
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Tasks</Text>
                     <Text style={{ fontSize: 11, color: '#64748B' }}>Assigned directives</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC' }}
-                  onPress={() => closeBurgerDrawer(() => {
-                    setMoreOverlayModal('VISIT_HISTORY');
-                  })}
-                  activeOpacity={0.75}
-                >
-                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}>
-                    <Ionicons name="time-outline" size={18} color="#475569" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Visit History</Text>
-                    <Text style={{ fontSize: 11, color: '#64748B' }}>All past visits</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
                 </TouchableOpacity>
