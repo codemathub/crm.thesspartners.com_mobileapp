@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { ToastHost } from '../components/ToastHost';
+import { SkeletonCardList } from '../components/ui/Skeleton';
 import { showToast } from '../utils/toast';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -27,6 +28,7 @@ import { mobileApi, MobileVisit, MobileFollowUp, onDataMutated } from '../servic
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
 import { SearchableSelectDropdown } from '../components/SearchableSelectDropdown';
 import { formatRoleLabel } from '../utils/terminology';
+import { formatActivityEvent } from '../utils/activityFormatter';
 import { DateTimePickerField, DateTimePickerModal } from '../components/DateTimePickerModal';
 import { parseUtcDate, formatDateTime } from '../utils/dateUtils';
 import { scheduleActivityReminder, cancelActivityReminder } from '../services/notifications';
@@ -69,7 +71,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     if (!currentUserId) {
       mobileApi.me().then((u: any) => {
         if (u?.id || u?._id) setEffectiveUserId(String(u.id || u._id));
-      }).catch(() => {});
+      }).catch(() => { });
     } else {
       setEffectiveUserId(currentUserId);
     }
@@ -103,7 +105,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         ['field_executive', 'executive', 'admin'].includes(String(u.role || '').toLowerCase()) &&
         String(u.account_status || 'active').toLowerCase() === 'active'
       ));
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -116,6 +118,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     }
   }, [initialEnquiryId, initialPropertyId]);
 
+  const [allVisits, setAllVisits] = useState<MobileVisit[]>([]);
   const [visits, setVisits] = useState<MobileVisit[]>([]);
   const [openClaims, setOpenClaims] = useState<MobileVisit[]>([]);
   const [followups, setFollowups] = useState<MobileFollowUp[]>([]);
@@ -191,7 +194,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   // Complete Modal
   const [completeModalItem, setCompleteModalItem] = useState<MobileVisit | null>(null);
-  const [outcome, setOutcome] = useState('Ready for Meeting');
+  const [outcome, setOutcome] = useState('Schedule Meeting');
   const [dealAmount, setDealAmount] = useState('');
   const [tokenAmountDirect, setTokenAmountDirect] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -240,89 +243,89 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     return days;
   };
 
+  const computeFilteredVisits = (
+    sourceVisits: MobileVisit[],
+    tab: typeof activeTab,
+    dateFilter: string | null,
+    searchQ: string
+  ): MobileVisit[] => {
+    const todayStr = formatLocalDate(new Date());
+    if (dateFilter) {
+      const targetDateStr = dateFilter.includes('T') ? formatLocalDate(parseUtcDate(dateFilter)) : dateFilter;
+      return sourceVisits.filter((v) => v.scheduled_at && formatLocalDate(parseUtcDate(v.scheduled_at)) === targetDateStr);
+    }
+    if (tab === 'today') {
+      return sourceVisits.filter(
+        (v) =>
+          v.status !== 'completed' &&
+          v.status !== 'cancelled' &&
+          v.scheduled_at &&
+          formatLocalDate(parseUtcDate(v.scheduled_at)) === todayStr
+      );
+    }
+    if (tab === 'upcoming') {
+      return sourceVisits.filter(
+        (v) =>
+          v.status !== 'completed' &&
+          v.status !== 'cancelled' &&
+          v.scheduled_at &&
+          formatLocalDate(parseUtcDate(v.scheduled_at)) > todayStr
+      );
+    }
+    if (tab === 'completed') {
+      return sourceVisits
+        .filter((v) => v.status === 'completed')
+        .sort((a: any, b: any) => {
+          const aTs = new Date(a.completed_at || a.updated_at || a.scheduled_at || 0).getTime();
+          const bTs = new Date(b.completed_at || b.updated_at || b.scheduled_at || 0).getTime();
+          return bTs - aTs;
+        });
+    }
+    if (tab === 'history') {
+      const q = searchQ.trim().toLowerCase();
+      if (!q) return sourceVisits;
+      return sourceVisits.filter((v) =>
+        `${v.visit_id} ${v.customer_name || ''} ${v.enquiry_id || ''} ${v.property_id || ''} ${v.property_society || ''}`
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+    return sourceVisits;
+  };
+
+  useEffect(() => {
+    setVisits(computeFilteredVisits(allVisits, activeTab, filterDate, historySearch));
+  }, [activeTab, filterDate, historySearch, allVisits]);
+
   const fetchVisits = async () => {
     try {
       const todayStr = formatLocalDate(new Date());
-      const params: any = {};
-      let targetDateStr: string | null = null;
-      if (filterDate) {
-        targetDateStr = filterDate.includes('T') ? formatLocalDate(parseUtcDate(filterDate)) : filterDate;
-        params.date = targetDateStr;
-        params.status = 'all'; // return all visits on this date: completed, scheduled, rescheduled!
-      } else if (activeTab === 'today') {
-        targetDateStr = todayStr;
-        params.date = todayStr;
-        params.tab = 'today';
-      } else if (activeTab === 'upcoming') {
-        params.tab = 'upcoming';
-      } else if (activeTab === 'completed') {
-        params.tab = 'completed';
-      } else if (activeTab === 'history') {
-        params.tab = 'history';
-        if (historySearch.trim()) params.search = historySearch.trim();
-      } else if (activeTab === 'all') {
-        params.tab = 'total';
-      }
-
-      const [allRes, claimRes, followupRes, fullVisitsRes] = await Promise.all([
-        mobileApi.getVisits(params),
+      const [fullVisitsRes, claimRes] = await Promise.all([
+        mobileApi.getVisits(userRole === 'field_executive' ? { status: 'all', my_visits: true } : { status: 'all' }),
         mobileApi.getVisits({ open_claims_only: true }),
-        mobileApi.getFollowUps({
-          range: filterDate ? 'all' : (activeTab === 'today' ? 'today' : 'all'),
-          entity_type: followupScope,
-        }),
-        mobileApi.getVisits({ status: 'all' }),
       ]);
-      const rawVisits = allRes.items || [];
-      let filteredVisits = targetDateStr
-        ? rawVisits.filter((v) => v.scheduled_at && formatLocalDate(parseUtcDate(v.scheduled_at)) === targetDateStr)
-        : rawVisits;
-      if (!targetDateStr) {
-        if (activeTab === 'upcoming') {
-          filteredVisits = filteredVisits.filter(
-            (v) =>
-              v.status !== 'completed' &&
-              v.status !== 'cancelled' &&
-              v.scheduled_at &&
-              formatLocalDate(parseUtcDate(v.scheduled_at)) > todayStr
-          );
-        } else if (activeTab === 'completed') {
-          filteredVisits = filteredVisits.filter((v) => v.status === 'completed');
-        } else if (activeTab === 'today') {
-          filteredVisits = filteredVisits.filter(
-            (v) =>
-              v.status !== 'completed' &&
-              v.status !== 'cancelled' &&
-              v.scheduled_at &&
-              formatLocalDate(parseUtcDate(v.scheduled_at)) === todayStr
-          );
-        }
-      }
-      setVisits(filteredVisits);
+      const fullList = fullVisitsRes.items || [];
+      setAllVisits(fullList);
+      setVisits(computeFilteredVisits(fullList, activeTab, filterDate, historySearch));
       setOpenClaims(claimRes.items);
-      setTodayCount(
-        targetDateStr === todayStr
-          ? filteredVisits.filter((v) => v.status !== 'completed' && v.status !== 'cancelled').length
-          : allRes.today_visits_count
-      );
+      const todayActiveCount = fullList.filter(
+        (v) =>
+          v.status !== 'completed' &&
+          v.status !== 'cancelled' &&
+          v.scheduled_at &&
+          formatLocalDate(parseUtcDate(v.scheduled_at)) === todayStr
+      ).length;
+      setTodayCount(todayActiveCount);
       setOpenClaimsCount(claimRes.open_claims_count);
 
       // Track ALL dates that have scheduled visits across the calendar
       const scheduledSet = new Set<string>();
-      (fullVisitsRes.items || []).forEach((v) => {
+      fullList.forEach((v) => {
         if (v.scheduled_at && v.status !== 'cancelled') {
           scheduledSet.add(formatLocalDate(parseUtcDate(v.scheduled_at)));
         }
       });
       setCalendarScheduledDates(scheduledSet);
-
-      let fuItems = followupRes.items;
-      if (targetDateStr) {
-        fuItems = fuItems.filter((f) => f.scheduled_at && formatLocalDate(parseUtcDate(f.scheduled_at)) === targetDateStr);
-      }
-      setFollowups(fuItems);
-      setFollowupCount(followupRes.total);
-      setOverdueCount(followupRes.overdue_count);
     } catch {
       // offline fallback
     } finally {
@@ -358,13 +361,13 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setChainNextFollowup(false);
       fetchVisits();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not complete follow-up.');
+      showToast('Error', err.message || 'Could not complete follow-up.', 'error');
     }
   };
 
   const handleRescheduleFollowup = async () => {
     if (!rescheduleFollowupModalItem || !followupRescheduleReason.trim()) {
-      Alert.alert('Validation Error', 'Reschedule reason is mandatory.');
+      showToast('Reason Required', 'Please enter a reason for rescheduling.', 'error');
       return;
     }
     try {
@@ -383,7 +386,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setFollowupRescheduleReason('');
       fetchVisits();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not reschedule follow-up.');
+      showToast('Error', err.message || 'Could not reschedule follow-up.', 'error');
     }
   };
 
@@ -395,10 +398,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       const res = isProp && (f as any).property_id
         ? await mobileApi.getFollowUps({ entity_type: 'property', property_id: (f as any).property_id, range: 'all' })
         : f.enquiry_id
-        ? await mobileApi.getFollowUps({ enquiry_id: f.enquiry_id, range: 'all' })
-        : f.customer_id
-        ? await mobileApi.getFollowUps({ customer_id: f.customer_id, range: 'all' })
-        : { items: [f] };
+          ? await mobileApi.getFollowUps({ enquiry_id: f.enquiry_id, range: 'all' })
+          : f.customer_id
+            ? await mobileApi.getFollowUps({ customer_id: f.customer_id, range: 'all' })
+            : { items: [f] };
       setFollowupHistory(res.items && res.items.length > 0 ? res.items : [f]);
     } catch {
       setFollowupHistory([f]);
@@ -409,7 +412,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   const handleCreateNextTouch = async () => {
     if (!selectedFollowupDetail || !nextTouchDate.trim() || !nextTouchNotes.trim()) {
-      Alert.alert('Validation Error', 'Scheduled Date/Time and Agenda Notes are required.');
+      showToast('Missing Date & Notes', 'Please choose a date/time and enter agenda notes.', 'error');
       return;
     }
     setSavingNextTouch(true);
@@ -429,7 +432,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       openFollowupDetail(selectedFollowupDetail);
       fetchVisits();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not schedule next follow-up.');
+      showToast('Error', err.message || 'Could not schedule next follow-up.', 'error');
     } finally {
       setSavingNextTouch(false);
     }
@@ -448,13 +451,13 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
     });
     const timer = setInterval(() => {
       fetchVisitsRef.current();
-    }, 15000);
+    }, 5000);
     return () => {
       unsubMutation();
       sub.remove();
       clearInterval(timer);
     };
-  }, [activeTab, filterDate, followupScope]);
+  }, []);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -471,7 +474,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setActiveTab('all');
       fetchVisits();
     } catch (err: any) {
-      Alert.alert('Claim Failed', err.message || 'Visit was already claimed by another executive.');
+      showToast('Claim Failed', err.message || 'Visit was already claimed by another executive.', 'error');
     }
   };
 
@@ -490,7 +493,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
         );
       } else if (outcome === 'Close Deal Directly' && userRole !== 'field_executive') {
         if (!dealAmount.trim() || !tokenAmountDirect.trim() || remarks.trim().length < 3) {
-          Alert.alert('Required', 'Please enter Final Price, Token / Full Payment amount, and closing notes (min 3 characters).');
+          showToast('Required', 'Please enter Final Price, Token / Full Payment amount, and closing notes (min 3 characters).', 'error');
           setSubmittingComplete(false);
           return;
         }
@@ -516,7 +519,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setRemarks('');
       fetchVisits();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not complete visit.');
+      showToast('Error', err.message || 'Could not complete visit.', 'error');
     } finally {
       setSubmittingComplete(false);
     }
@@ -524,7 +527,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   const handleReschedule = async () => {
     if (!rescheduleModalItem || !rescheduleReason.trim()) {
-      Alert.alert('Validation Error', 'Reschedule reason is mandatory.');
+      showToast('Reason Required', 'Please enter a reason for rescheduling.', 'error');
       return;
     }
     try {
@@ -544,18 +547,18 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       setRescheduleReason('');
       fetchVisits();
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not reschedule visit.');
+      showToast('Error', err.message || 'Could not reschedule visit.', 'error');
     }
   };
 
   const handleScheduleVisit = async () => {
     const targetPropId = propertyId.trim().toUpperCase();
     if (!enquiryId.trim() || !targetPropId) {
-      Alert.alert('Validation Error', isOtherProperty ? 'Please search and select an External Property or tap Other to add one.' : 'Enquiry ID and Property are required.');
+      showToast('Missing Details', isOtherProperty ? 'Please search and select an External Property or tap Other to add one.' : 'Please select both Enquiry ID and Property.', 'error');
       return;
     }
     if (visitMode === 'assign' && !assignedFieldAgentId) {
-      Alert.alert('Validation Error', 'Please select a Field Executive or Executive to assign.');
+      showToast('Assignee Required', 'Please select a Field Executive or Executive to assign.', 'error');
       return;
     }
     setSavingVisit(true);
@@ -614,14 +617,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
   useLockRootTabSwipe(
     scheduleModalVisible ||
-      Boolean(completeModalItem) ||
-      Boolean(detailVisit) ||
-      Boolean(rescheduleModalItem) ||
-      Boolean(completeFollowupModalItem) ||
-      addFollowupModalVisible ||
-      Boolean(rescheduleFollowupModalItem) ||
-      Boolean(selectedFollowupDetail) ||
-      showAddNextTouchModal
+    Boolean(completeModalItem) ||
+    Boolean(detailVisit) ||
+    Boolean(rescheduleModalItem) ||
+    Boolean(completeFollowupModalItem) ||
+    addFollowupModalVisible ||
+    Boolean(rescheduleFollowupModalItem) ||
+    Boolean(selectedFollowupDetail) ||
+    showAddNextTouchModal
   );
 
   return (
@@ -874,10 +877,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
 
       {/* Main Content Area */}
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={themeTokens.colors.primary} />
-          <Text style={styles.loadingText}>Loading operational visits...</Text>
-        </View>
+        <SkeletonCardList count={4} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -911,11 +911,11 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.claimPropMeta}>
-                          #{claim.property_id} • {claim.property_society}
+                          Property #{claim.property_id} • {claim.property_society || 'Property'}
                         </Text>
-                        <Text style={styles.claimClientName}>Client: {claim.customer_name}</Text>
+                        <Text style={styles.claimClientName}>Enquiry #{claim.enquiry_id}</Text>
                         <Text style={styles.claimReqText}>
-                          {claim.property_bhk || 'Residential'} • ₹{safeLocale(claim.property_amount)} ({claim.property_transaction_type?.toUpperCase() || 'RENT'})
+                          Visit #{claim.visit_id} • Claim to view full client &amp; property details
                         </Text>
                       </View>
                     </View>
@@ -951,14 +951,14 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   {filterDate
                     ? `Visits on ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
                     : activeTab === 'today'
-                    ? "Today's Visits"
-                    : activeTab === 'upcoming'
-                    ? 'Upcoming Visits'
-                    : activeTab === 'history'
-                    ? 'Total Visit History'
-                    : activeTab === 'completed'
-                    ? 'Completed Visits'
-                    : 'All Scheduled Visits'}
+                      ? "Today's Visits"
+                      : activeTab === 'upcoming'
+                        ? 'Upcoming Visits'
+                        : activeTab === 'history'
+                          ? 'Total Visit History'
+                          : activeTab === 'completed'
+                            ? 'Completed Visits'
+                            : 'All Scheduled Visits'}
                 </Text>
                 <Text style={styles.sectionMeta}>{visits.length} visits</Text>
               </View>
@@ -989,20 +989,20 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     filterDate
                       ? `No visits were recorded or scheduled for ${new Date(filterDate).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}.`
                       : activeTab === 'completed'
-                      ? 'No visits have been marked completed yet.'
-                      : userRole === 'field_executive'
-                      ? 'No visits assigned to you here. Check available visits to accept one.'
-                      : 'No visits scheduled here. You can schedule a new visit or check available visits.'
+                        ? 'No visits have been marked completed yet.'
+                        : userRole === 'field_executive'
+                          ? 'No visits assigned to you here. Check available visits to accept one.'
+                          : 'No visits scheduled here. You can schedule a new visit or check available visits.'
                   }
                   actionLabel={userRole !== 'field_executive' ? 'Schedule Visit' : undefined}
                   onAction={
                     userRole !== 'field_executive'
                       ? () => {
-                          if (filterDate) {
-                            setScheduledDate(filterDate);
-                          }
-                          setScheduleModalVisible(true);
+                        if (filterDate) {
+                          setScheduledDate(filterDate);
                         }
+                        setScheduleModalVisible(true);
+                      }
                       : undefined
                   }
                   iconName={filterDate ? 'calendar-outline' : activeTab === 'completed' ? 'trophy-outline' : 'calendar-outline'}
@@ -1020,16 +1020,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                     <TouchableOpacity
                       key={item.visit_id}
                       style={[styles.visitCard, { padding: 10, paddingTop: 14, marginBottom: 10, overflow: 'hidden', position: 'relative' }]}
-                      activeOpacity={0.9}
-                      onPress={async () => {
-                        setDetailVisit(item);
-                        try {
-                          const tl = await mobileApi.getVisitTimeline(item.visit_id);
-                          setDetailVisitTimeline(tl.items || []);
-                        } catch {
-                          setDetailVisitTimeline([]);
-                        }
-                      }}
+                      activeOpacity={1}
                     >
                       {/* Top-Center Phone-Style Notch: Visit Status */}
                       <View
@@ -1045,20 +1036,20 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                             item.status === 'completed'
                               ? '#DCFCE7'
                               : item.status === 'rescheduled'
-                              ? '#FEF3C7'
-                              : item.status === 'cancelled'
-                              ? '#FEE2E2'
-                              : '#EFF6FF',
+                                ? '#FEF3C7'
+                                : item.status === 'cancelled'
+                                  ? '#FEE2E2'
+                                  : '#EFF6FF',
                           borderWidth: 1,
                           borderTopWidth: 0,
                           borderColor:
                             item.status === 'completed'
                               ? '#BBF7D0'
                               : item.status === 'rescheduled'
-                              ? '#FDE68A'
-                              : item.status === 'cancelled'
-                              ? '#FECACA'
-                              : '#BFDBFE',
+                                ? '#FDE68A'
+                                : item.status === 'cancelled'
+                                  ? '#FECACA'
+                                  : '#BFDBFE',
                         }}
                       >
                         <Text
@@ -1069,10 +1060,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               item.status === 'completed'
                                 ? '#16A34A'
                                 : item.status === 'rescheduled'
-                                ? '#B45309'
-                                : item.status === 'cancelled'
-                                ? '#DC2626'
-                                : '#1D4ED8',
+                                  ? '#B45309'
+                                  : item.status === 'cancelled'
+                                    ? '#DC2626'
+                                    : '#1D4ED8',
                           }}
                         >
                           {String(item.status || 'scheduled').toUpperCase()}
@@ -1102,9 +1093,10 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                     onPress: async () => {
                                       try {
                                         await mobileApi.deleteVisit(item.visit_id);
+                                        cancelActivityReminder('visit', item.visit_id);
                                         fetchVisits();
                                       } catch (e: any) {
-                                        Alert.alert('Error', e?.message || 'Could not delete visit');
+                                        showToast('Error', e?.message || 'Could not delete visit', 'error');
                                       }
                                     },
                                   },
@@ -1126,7 +1118,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                             <TouchableOpacity
                               style={[styles.directCallBtn, { paddingHorizontal: 8, paddingVertical: 4 }]}
-                              onPress={() => Linking.openURL(`tel:${item.customer_phone}`).catch(() => {})}
+                              onPress={() => Linking.openURL(`tel:${item.customer_phone}`).catch(() => { })}
                             >
                               <Ionicons name="call" size={11} color="#FFFFFF" />
                               <Text style={styles.directCallBtnText}>Call</Text>
@@ -1135,7 +1127,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                               style={[styles.directWaBtn, { paddingHorizontal: 8, paddingVertical: 4 }]}
                               onPress={() => {
                                 const cleanPhone = (item.customer_phone || '').replace(/[^0-9]/g, '');
-                                Linking.openURL(`https://wa.me/91${cleanPhone}`).catch(() => {});
+                                Linking.openURL(`https://wa.me/91${cleanPhone}`).catch(() => { });
                               }}
                             >
                               <Ionicons name="logo-whatsapp" size={11} color="#FFFFFF" />
@@ -1198,7 +1190,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                 });
                                 fetchVisits();
                               } catch (e: any) {
-                                Alert.alert('Error', e?.message || 'Could not update visibility');
+                                showToast('Error', e?.message || 'Could not update visibility', 'error');
                               }
                             }}
                             style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: ((item as any).allow_external_owner_mobile ?? true) ? '#DCFCE7' : '#F1F5F9' }}
@@ -1306,7 +1298,8 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                     style={styles.primaryActionBtn}
                                     onPress={() => {
                                       setCompleteModalItem(item);
-                                      setOutcome('Ready for Meeting');
+                                      setOutcome('Schedule Meeting');
+                                      setTokenAmountDirect('');
                                       setDealAmount(item.property_amount ? String(item.property_amount) : '');
                                       setRemarks('');
                                     }}
@@ -1363,7 +1356,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                                       Alert.alert('Meeting Scheduled', `Meeting scheduled for ${item.customer_name} on ${item.property_id}!`);
                                       fetchVisits();
                                     } catch (err: any) {
-                                      Alert.alert('Meeting Info', err.message || 'Could not schedule meeting');
+                                      showToast('Meeting Info', err.message || 'Could not schedule meeting', 'error');
                                     }
                                   }}
                                 >
@@ -1590,119 +1583,119 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               onBack={() => setCompleteModalItem(null)}
             />
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                {/* Property Context Card */}
-                <View style={styles.modalPropSummaryCard}>
-                  <Ionicons name="business" size={16} color="#1D4ED8" />
-                  <Text style={styles.modalPropSummaryText}>
-                    #{completeModalItem.property_id} • {completeModalItem.property_society || 'Property'} • ₹{safeLocale(completeModalItem.property_amount)} ({completeModalItem.property_transaction_type?.toUpperCase() || 'RENT'})
-                  </Text>
-                </View>
-
-                {/* Outcome Quick Selection Chips */}
-                <Text style={styles.formLabel}>Select Visit Outcome *</Text>
-                <View style={styles.outcomeChipsContainer}>
-                  {[
-                    { label: 'Schedule Meeting', value: 'Schedule Meeting', activeColor: '#2563EB', activeBg: '#DBEAFE' },
-                    { label: 'Need Another Option', value: 'Need Another Option', activeColor: '#D97706', activeBg: '#FEF3C7' },
-                    ...(userRole === 'field_executive'
-                      ? [{ label: 'Tell Executive to Close Deal Directly', value: 'Tell Executive to Close Deal Directly', activeColor: '#16A34A', activeBg: '#DCFCE7' }]
-                      : [
-                          { label: 'Close Deal Directly', value: 'Close Deal Directly', activeColor: '#16A34A', activeBg: '#DCFCE7' },
-                          { label: 'Not Interested', value: 'Disliked / Not Interested', activeColor: '#DC2626', activeBg: '#FEE2E2' },
-                        ]),
-                  ].map((chip) => {
-                    const isSelected = outcome === chip.value;
-                    return (
-                      <TouchableOpacity
-                        key={chip.value}
-                        style={[
-                          styles.outcomeChip,
-                          isSelected && { backgroundColor: chip.activeBg, borderColor: chip.activeColor, borderWidth: 1.5 },
-                        ]}
-                        onPress={() => setOutcome(chip.value)}
-                        activeOpacity={0.8}
-                      >
-                        <Text
-                          style={[
-                            styles.outcomeChipText,
-                            isSelected && { color: chip.activeColor, fontWeight: '700' },
-                          ]}
-                        >
-                          {chip.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                {/* Dual Deal Sync Banner */}
-                {(outcome.includes('Deal Closed') || outcome.includes('Booked')) && (
-                  <View style={styles.dualSyncNoticeBox}>
-                    <Ionicons name="flash" size={16} color="#16A34A" />
-                    <View style={{ flex: 1, marginLeft: 6 }}>
-                      <Text style={styles.dualSyncNoticeTitle}>⚡ Dual Deal Sync Activated</Text>
-                      <Text style={styles.dualSyncNoticeBody}>
-                        Submitting will automatically mark Property #{completeModalItem.property_id} as {completeModalItem.property_transaction_type === 'rent' ? 'RENTED' : 'SOLD'} and Enquiry #{completeModalItem.enquiry_id} as DEAL CLOSED.
-                      </Text>
-                    </View>
-                  </View>
-                )}
-
-                {/* Deal Amount & Token input for Close Deal Directly */}
-                {(outcome === 'Close Deal Directly' || outcome.includes('Deal Closed') || outcome.includes('Booked')) && userRole !== 'field_executive' && (
-                  <View style={{ marginTop: 8, gap: 8 }}>
-                    <View>
-                      <Text style={styles.formLabel}>Final Agreed Price (₹) *</Text>
-                      <TextInput
-                        style={styles.formInput}
-                        keyboardType="numeric"
-                        placeholder={`e.g. ${completeModalItem.property_amount || 25000}`}
-                        value={dealAmount}
-                        onChangeText={setDealAmount}
-                        placeholderTextColor={themeTokens.colors.textSecondary}
-                      />
-                    </View>
-                    <View>
-                      <Text style={styles.formLabel}>Token / Full Payment (₹) *</Text>
-                      <TextInput
-                        style={styles.formInput}
-                        keyboardType="numeric"
-                        placeholder="Enter token or full payment amount"
-                        value={tokenAmountDirect}
-                        onChangeText={setTokenAmountDirect}
-                        placeholderTextColor={themeTokens.colors.textSecondary}
-                      />
-                    </View>
-                  </View>
-                )}
-
-                <Text style={styles.formLabel}>Remarks & Client Feedback</Text>
-                <TextInput
-                  style={[styles.formInput, { height: 70 }]}
-                  multiline
-                  value={remarks}
-                  onChangeText={setRemarks}
-                  placeholder="Client feedback, terms discussed, advance token..."
-                  placeholderTextColor={themeTokens.colors.textSecondary}
-                />
-              </ScrollView>
-
-              <View style={styles.modalFooter}>
-                <Button
-                  label="Cancel"
-                  variant="outline"
-                  onPress={() => setCompleteModalItem(null)}
-                  disabled={submittingComplete}
-                  style={{ flex: 1, marginRight: 8 }}
-                />
-                <Button
-                  label={submittingComplete ? 'Saving...' : (outcome.includes('Deal Closed') || outcome.includes('Booked')) ? 'Close & Sync Deal' : 'Complete Visit'}
-                  variant="primary"
-                  onPress={handleComplete}
-                  disabled={submittingComplete}
-                  style={{ flex: 1 }}
-                />
+              {/* Property Context Card */}
+              <View style={styles.modalPropSummaryCard}>
+                <Ionicons name="business" size={16} color="#1D4ED8" />
+                <Text style={styles.modalPropSummaryText}>
+                  #{completeModalItem.property_id} • {completeModalItem.property_society || 'Property'} • ₹{safeLocale(completeModalItem.property_amount)} ({completeModalItem.property_transaction_type?.toUpperCase() || 'RENT'})
+                </Text>
               </View>
+
+              {/* Outcome Quick Selection Chips */}
+              <Text style={styles.formLabel}>Select Visit Outcome *</Text>
+              <View style={styles.outcomeChipsContainer}>
+                {[
+                  { label: 'Schedule Meeting', value: 'Schedule Meeting', activeColor: '#2563EB', activeBg: '#DBEAFE' },
+                  { label: 'Need Another Option', value: 'Need Another Option', activeColor: '#D97706', activeBg: '#FEF3C7' },
+                  ...(userRole === 'field_executive'
+                    ? [{ label: 'Tell Executive to Close Deal Directly', value: 'Tell Executive to Close Deal Directly', activeColor: '#16A34A', activeBg: '#DCFCE7' }]
+                    : [
+                      { label: 'Close Deal Directly', value: 'Close Deal Directly', activeColor: '#16A34A', activeBg: '#DCFCE7' },
+                      { label: 'Not Interested', value: 'Disliked / Not Interested', activeColor: '#DC2626', activeBg: '#FEE2E2' },
+                    ]),
+                ].map((chip) => {
+                  const isSelected = outcome === chip.value;
+                  return (
+                    <TouchableOpacity
+                      key={chip.value}
+                      style={[
+                        styles.outcomeChip,
+                        isSelected && { backgroundColor: chip.activeBg, borderColor: chip.activeColor, borderWidth: 1.5 },
+                      ]}
+                      onPress={() => setOutcome(chip.value)}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.outcomeChipText,
+                          isSelected && { color: chip.activeColor, fontWeight: '700' },
+                        ]}
+                      >
+                        {chip.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Dual Deal Sync Banner */}
+              {(outcome === 'Close Deal Directly' || outcome.includes('Deal Closed') || outcome.includes('Booked')) && (
+                <View style={styles.dualSyncNoticeBox}>
+                  <Ionicons name="flash" size={16} color="#16A34A" />
+                  <View style={{ flex: 1, marginLeft: 6 }}>
+                    <Text style={styles.dualSyncNoticeTitle}>⚡ Dual Deal Sync Activated</Text>
+                    <Text style={styles.dualSyncNoticeBody}>
+                      Submitting will automatically mark Property #{completeModalItem.property_id} as {completeModalItem.property_transaction_type === 'rent' ? 'RENTED' : 'SOLD'} and Enquiry #{completeModalItem.enquiry_id} as DEAL CLOSED.
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {/* Deal Amount & Token input for Close Deal Directly */}
+              {(outcome === 'Close Deal Directly' || outcome.includes('Deal Closed') || outcome.includes('Booked')) && userRole !== 'field_executive' && (
+                <View style={{ marginTop: 8, gap: 8 }}>
+                  <View>
+                    <Text style={styles.formLabel}>Final Agreed Price (₹) *</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      keyboardType="numeric"
+                      placeholder={`e.g. ${completeModalItem.property_amount || 25000}`}
+                      value={dealAmount}
+                      onChangeText={setDealAmount}
+                      placeholderTextColor={themeTokens.colors.textSecondary}
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.formLabel}>Token / Full Payment (₹) *</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      keyboardType="numeric"
+                      placeholder="Enter token or full payment amount"
+                      value={tokenAmountDirect}
+                      onChangeText={setTokenAmountDirect}
+                      placeholderTextColor={themeTokens.colors.textSecondary}
+                    />
+                  </View>
+                </View>
+              )}
+
+              <Text style={styles.formLabel}>Remarks & Client Feedback</Text>
+              <TextInput
+                style={[styles.formInput, { height: 70, color: '#0F172A' }]}
+                multiline
+                value={remarks}
+                onChangeText={setRemarks}
+                placeholder="Client feedback, terms discussed, advance token..."
+                placeholderTextColor="#475569"
+              />
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <Button
+                label="Cancel"
+                variant="outline"
+                onPress={() => setCompleteModalItem(null)}
+                disabled={submittingComplete}
+                style={{ flex: 1, marginRight: 8 }}
+              />
+              <Button
+                label={submittingComplete ? 'Saving...' : (outcome.includes('Deal Closed') || outcome.includes('Booked')) ? 'Close & Sync Deal' : 'Complete Visit'}
+                variant="primary"
+                onPress={handleComplete}
+                disabled={submittingComplete}
+                style={{ flex: 1 }}
+              />
+            </View>
             <ToastHost />
           </KeyboardAvoidingView>
         </Modal>
@@ -1718,39 +1711,48 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               onBack={() => setDetailVisit(null)}
             />
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-                <View style={{ padding: 12, backgroundColor: '#F8FAFC', borderRadius: 10, gap: 4 }}>
-                  <Text style={{ fontWeight: '700', fontSize: 14 }}>
-                    {detailVisit.customer_name} ({detailVisit.customer_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
+              <View style={{ padding: 12, backgroundColor: '#F8FAFC', borderRadius: 10, gap: 4 }}>
+                <Text style={{ fontWeight: '700', fontSize: 14 }}>
+                  {detailVisit.customer_name} ({detailVisit.customer_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>Enquiry: {detailVisit.enquiry_id}</Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  Assigned Executive / Agent: {detailVisit.assigned_name || 'Open Pool'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#475569' }}>Property: {detailVisit.property_id} • {detailVisit.property_society}</Text>
+                {detailVisit.property_id !== 'OTHER' && (detailVisit.property_owner_name || detailVisit.property_owner_phone) && (
+                  <Text style={{ fontSize: 12, color: '#166534' }}>
+                    Owner Contact: {detailVisit.property_owner_name || 'Owner'} ({detailVisit.property_owner_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
                   </Text>
-                  <Text style={{ fontSize: 12, color: '#475569' }}>Enquiry: {detailVisit.enquiry_id}</Text>
-                  <Text style={{ fontSize: 12, color: '#475569' }}>
-                    Assigned Executive / Agent: {detailVisit.assigned_name || 'Open Pool'}
+                )}
+                {detailVisit.external_property_source && (
+                  <Text style={{ fontSize: 12, color: '#1D4ED8' }}>
+                    Outside: {detailVisit.external_property_source} (ID: {detailVisit.external_property_id || '—'}) — {detailVisit.external_property_details}
                   </Text>
-                  <Text style={{ fontSize: 12, color: '#475569' }}>Property: {detailVisit.property_id} • {detailVisit.property_society}</Text>
-                  {detailVisit.property_id !== 'OTHER' && (detailVisit.property_owner_name || detailVisit.property_owner_phone) && (
-                    <Text style={{ fontSize: 12, color: '#166534' }}>
-                      Owner Contact: {detailVisit.property_owner_name || 'Owner'} ({detailVisit.property_owner_phone || (userRole === 'field_executive' ? 'Hidden by Admin' : '—')})
+                )}
+                <Text style={{ fontSize: 12, color: '#475569' }}>Scheduled: {formatDateTime(detailVisit.scheduled_at)}</Text>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Status: {detailVisit.status?.toUpperCase()}</Text>
+                {detailVisit.outcome && <Text style={{ fontSize: 12, color: '#166534' }}>Outcome: {detailVisit.outcome}</Text>}
+                {detailVisit.remarks && <Text style={{ fontSize: 12, color: '#334155' }}>Remarks: {detailVisit.remarks}</Text>}
+                {detailVisit.reschedule_reason && <Text style={{ fontSize: 12, color: '#92400E' }}>Reschedule: {detailVisit.reschedule_reason}</Text>}
+              </View>
+              <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6 }}>Activity Log ({detailVisitTimeline.length})</Text>
+              {detailVisitTimeline.map((ev) => {
+                const formatted = formatActivityEvent(ev);
+                return (
+                  <View key={ev.id} style={{ padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', marginBottom: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{formatted.title}</Text>
+                    {!!formatted.description && (
+                      <Text style={{ fontSize: 11, color: '#334155', marginTop: 2, lineHeight: 16 }}>{formatted.description}</Text>
+                    )}
+                    <Text style={{ fontSize: 10, color: '#64748B', marginTop: 4 }}>
+                      {formatted.actorText ? `${formatted.actorText} • ` : ''}{formatDateTime(ev.created_at || ev.timestamp)}
                     </Text>
-                  )}
-                  {detailVisit.external_property_source && (
-                    <Text style={{ fontSize: 12, color: '#1D4ED8' }}>
-                      Outside: {detailVisit.external_property_source} (ID: {detailVisit.external_property_id || '—'}) — {detailVisit.external_property_details}
-                    </Text>
-                  )}
-                  <Text style={{ fontSize: 12, color: '#475569' }}>Scheduled: {new Date(detailVisit.scheduled_at).toLocaleString()}</Text>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Status: {detailVisit.status?.toUpperCase()}</Text>
-                  {detailVisit.outcome && <Text style={{ fontSize: 12, color: '#166534' }}>Outcome: {detailVisit.outcome}</Text>}
-                  {detailVisit.remarks && <Text style={{ fontSize: 12, color: '#334155' }}>Remarks: {detailVisit.remarks}</Text>}
-                  {detailVisit.reschedule_reason && <Text style={{ fontSize: 12, color: '#92400E' }}>Reschedule: {detailVisit.reschedule_reason}</Text>}
-                </View>
-                <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6 }}>Activity Log ({detailVisitTimeline.length})</Text>
-                {detailVisitTimeline.map((ev) => (
-                  <View key={ev.id} style={{ padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 6 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700' }}>{ev.event_type}</Text>
-                    <Text style={{ fontSize: 11, color: '#64748B' }}>By {ev.actor_name} • {new Date(ev.created_at).toLocaleString()}</Text>
                   </View>
-                ))}
-              </ScrollView>
+                );
+              })}
+            </ScrollView>
+            <ToastHost />
           </View>
         </Modal>
       )}
@@ -1765,69 +1767,69 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
               onBack={() => setRescheduleModalItem(null)}
             />
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                <DateTimePickerField
-                  label="New Date & Showing Time"
-                  value={newDate}
-                  onChangeValue={setNewDate}
-                  placeholder="Pick rescheduled date & clock..."
-                  required
-                />
+              <DateTimePickerField
+                label="New Date & Showing Time"
+                value={newDate}
+                onChangeValue={setNewDate}
+                placeholder="Pick rescheduled date & clock..."
+                required
+              />
 
-                <Text style={styles.formLabel}>Quick Reasons</Text>
-                <View style={styles.reasonChipsContainer}>
-                  {[
-                    'Visit did not happen / No-show',
-                    'Client requested next day',
-                    'Client running late / traffic',
-                    'Keys / Owner unavailable',
-                    'Client requested weekend',
-                    'Weather / Rain delay',
-                  ].map((r) => (
-                    <TouchableOpacity
-                      key={r}
+              <Text style={styles.formLabel}>Quick Reasons</Text>
+              <View style={styles.reasonChipsContainer}>
+                {[
+                  'Visit did not happen / No-show',
+                  'Client requested next day',
+                  'Client running late / traffic',
+                  'Keys / Owner unavailable',
+                  'Client requested weekend',
+                  'Weather / Rain delay',
+                ].map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    style={[
+                      styles.reasonChip,
+                      rescheduleReason === r && styles.reasonChipActive,
+                    ]}
+                    onPress={() => setRescheduleReason(r)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
                       style={[
-                        styles.reasonChip,
-                        rescheduleReason === r && styles.reasonChipActive,
+                        styles.reasonChipText,
+                        rescheduleReason === r && styles.reasonChipTextActive,
                       ]}
-                      onPress={() => setRescheduleReason(r)}
-                      activeOpacity={0.8}
                     >
-                      <Text
-                        style={[
-                          styles.reasonChipText,
-                          rescheduleReason === r && styles.reasonChipTextActive,
-                        ]}
-                      >
-                        {r}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <Text style={styles.formLabel}>Mandatory Reschedule Reason *</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="e.g. Client requested morning slot"
-                  value={rescheduleReason}
-                  onChangeText={setRescheduleReason}
-                  placeholderTextColor={themeTokens.colors.textSecondary}
-                />
-              </ScrollView>
-
-              <View style={styles.modalFooter}>
-                <Button
-                  label="Cancel"
-                  variant="outline"
-                  onPress={() => setRescheduleModalItem(null)}
-                  style={{ flex: 1, marginRight: 8 }}
-                />
-                <Button
-                  label="Confirm Reschedule"
-                  variant="primary"
-                  onPress={handleReschedule}
-                  style={{ flex: 1 }}
-                />
+                      {r}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
+
+              <Text style={styles.formLabel}>Mandatory Reschedule Reason *</Text>
+              <TextInput
+                style={styles.formInput}
+                placeholder="e.g. Client requested morning slot"
+                value={rescheduleReason}
+                onChangeText={setRescheduleReason}
+                placeholderTextColor={themeTokens.colors.textSecondary}
+              />
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <Button
+                label="Cancel"
+                variant="outline"
+                onPress={() => setRescheduleModalItem(null)}
+                style={{ flex: 1, marginRight: 8 }}
+              />
+              <Button
+                label="Confirm Reschedule"
+                variant="primary"
+                onPress={handleReschedule}
+                style={{ flex: 1 }}
+              />
+            </View>
             <ToastHost />
           </KeyboardAvoidingView>
         </Modal>
@@ -1836,90 +1838,90 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       {/* Complete Follow-up Modal */}
       {completeFollowupModalItem && (
         <Modal visible={true} animationType="fade" transparent onRequestClose={() => setCompleteFollowupModalItem(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Complete Follow-up</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    #{completeFollowupModalItem.followup_id} • {completeFollowupModalItem.customer_name}
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <Text style={styles.modalTitle}>Complete Follow-up</Text>
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
+                      #{completeFollowupModalItem.followup_id} • {completeFollowupModalItem.customer_name}
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setCompleteFollowupModalItem(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.formLabel}>Call / Meeting Outcome *</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={followupOutcome}
+                  onChangeText={setFollowupOutcome}
+                  placeholder="e.g. Client Requested Callback"
+                  placeholderTextColor={themeTokens.colors.textSecondary}
+                />
+
+                <Text style={styles.formLabel}>Conversation Remarks</Text>
+                <TextInput
+                  style={[styles.formInput, { height: 60 }]}
+                  placeholder="Client comments, preferences, feedback..."
+                  multiline
+                  value={followupRemarks}
+                  onChangeText={setFollowupRemarks}
+                  placeholderTextColor={themeTokens.colors.textSecondary}
+                />
+
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 10, gap: 8 }}
+                  onPress={() => setChainNextFollowup(!chainNextFollowup)}
+                >
+                  <Ionicons
+                    name={chainNextFollowup ? 'checkbox' : 'square-outline'}
+                    size={18}
+                    color={themeTokens.colors.primaryDark}
+                  />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: themeTokens.colors.textPrimary }}>
+                    Schedule Next Follow-up in Chain
                   </Text>
-                </View>
-                <TouchableOpacity onPress={() => setCompleteFollowupModalItem(null)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
                 </TouchableOpacity>
-              </View>
 
-              <Text style={styles.formLabel}>Call / Meeting Outcome *</Text>
-              <TextInput
-                style={styles.formInput}
-                value={followupOutcome}
-                onChangeText={setFollowupOutcome}
-                placeholder="e.g. Client Requested Callback"
-                placeholderTextColor={themeTokens.colors.textSecondary}
-              />
+                {chainNextFollowup && (
+                  <View style={{ gap: 6 }}>
+                    <DateTimePickerField
+                      label="Next Scheduled Date & Time"
+                      value={nextFollowupDate}
+                      onChangeValue={setNextFollowupDate}
+                      placeholder="Pick next follow-up date..."
+                    />
+                    <Text style={styles.formLabel}>Next Call Objective</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="e.g. Confirm site visit"
+                      value={nextFollowupNotes}
+                      onChangeText={setNextFollowupNotes}
+                      placeholderTextColor={themeTokens.colors.textSecondary}
+                    />
+                  </View>
+                )}
 
-              <Text style={styles.formLabel}>Conversation Remarks</Text>
-              <TextInput
-                style={[styles.formInput, { height: 60 }]}
-                placeholder="Client comments, preferences, feedback..."
-                multiline
-                value={followupRemarks}
-                onChangeText={setFollowupRemarks}
-                placeholderTextColor={themeTokens.colors.textSecondary}
-              />
-
-              <TouchableOpacity
-                style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 10, gap: 8 }}
-                onPress={() => setChainNextFollowup(!chainNextFollowup)}
-              >
-                <Ionicons
-                  name={chainNextFollowup ? 'checkbox' : 'square-outline'}
-                  size={18}
-                  color={themeTokens.colors.primaryDark}
-                />
-                <Text style={{ fontSize: 12, fontWeight: '600', color: themeTokens.colors.textPrimary }}>
-                  Schedule Next Follow-up in Chain
-                </Text>
-              </TouchableOpacity>
-
-              {chainNextFollowup && (
-                <View style={{ gap: 6 }}>
-                  <DateTimePickerField
-                    label="Next Scheduled Date & Time"
-                    value={nextFollowupDate}
-                    onChangeValue={setNextFollowupDate}
-                    placeholder="Pick next follow-up date..."
+                <View style={styles.modalFooter}>
+                  <Button
+                    label="Cancel"
+                    variant="outline"
+                    onPress={() => setCompleteFollowupModalItem(null)}
+                    style={{ flex: 1, marginRight: 8 }}
                   />
-                  <Text style={styles.formLabel}>Next Call Objective</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="e.g. Confirm site visit"
-                    value={nextFollowupNotes}
-                    onChangeText={setNextFollowupNotes}
-                    placeholderTextColor={themeTokens.colors.textSecondary}
+                  <Button
+                    label="Record Outcome"
+                    variant="primary"
+                    onPress={handleCompleteFollowup}
+                    style={{ flex: 1 }}
                   />
                 </View>
-              )}
-
-              <View style={styles.modalFooter}>
-                <Button
-                  label="Cancel"
-                  variant="outline"
-                  onPress={() => setCompleteFollowupModalItem(null)}
-                  style={{ flex: 1, marginRight: 8 }}
-                />
-                <Button
-                  label="Record Outcome"
-                  variant="primary"
-                  onPress={handleCompleteFollowup}
-                  style={{ flex: 1 }}
-                />
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
@@ -1956,7 +1958,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                   variant="primary"
                   onPress={async () => {
                     if (!newFollowupTargetId.trim() || !newFollowupNotes.trim()) {
-                      Alert.alert('Required', 'Please enter Target ID and notes.');
+                      showToast('Required', 'Please enter Target ID and notes.', 'error');
                       return;
                     }
                     try {
@@ -1972,7 +1974,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
                       setNewFollowupNotes('');
                       fetchVisits();
                     } catch (err: any) {
-                      Alert.alert('Error', err.message || 'Could not schedule follow-up');
+                      showToast('Error', err.message || 'Could not schedule follow-up', 'error');
                     }
                   }}
                   style={{ flex: 1 }}
@@ -1984,346 +1986,346 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
       )}
       {rescheduleFollowupModalItem && (
         <Modal visible={true} animationType="fade" transparent onRequestClose={() => setRescheduleFollowupModalItem(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Reschedule Follow-up</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    #{rescheduleFollowupModalItem.followup_id} • {rescheduleFollowupModalItem.customer_name}
-                  </Text>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <Text style={styles.modalTitle}>Reschedule Follow-up</Text>
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
+                      #{rescheduleFollowupModalItem.followup_id} • {rescheduleFollowupModalItem.customer_name}
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setRescheduleFollowupModalItem(null)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity onPress={() => setRescheduleFollowupModalItem(null)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
 
-              <DateTimePickerField
-                label="New Date & Showing Time"
-                value={followupNewDate}
-                onChangeValue={setFollowupNewDate}
-                placeholder="Pick date & clock..."
-                required
-              />
-
-              <Text style={styles.formLabel}>Mandatory Reason *</Text>
-              <TextInput
-                style={styles.formInput}
-                placeholder="e.g. Client requested evening call"
-                value={followupRescheduleReason}
-                onChangeText={setFollowupRescheduleReason}
-                placeholderTextColor={themeTokens.colors.textSecondary}
-              />
-
-              <View style={styles.modalFooter}>
-                <Button
-                  label="Cancel"
-                  variant="outline"
-                  onPress={() => setRescheduleFollowupModalItem(null)}
-                  style={{ flex: 1, marginRight: 8 }}
+                <DateTimePickerField
+                  label="New Date & Showing Time"
+                  value={followupNewDate}
+                  onChangeValue={setFollowupNewDate}
+                  placeholder="Pick date & clock..."
+                  required
                 />
-                <Button
-                  label="Confirm"
-                  variant="primary"
-                  onPress={handleRescheduleFollowup}
-                  style={{ flex: 1 }}
+
+                <Text style={styles.formLabel}>Mandatory Reason *</Text>
+                <TextInput
+                  style={styles.formInput}
+                  placeholder="e.g. Client requested evening call"
+                  value={followupRescheduleReason}
+                  onChangeText={setFollowupRescheduleReason}
+                  placeholderTextColor={themeTokens.colors.textSecondary}
                 />
+
+                <View style={styles.modalFooter}>
+                  <Button
+                    label="Cancel"
+                    variant="outline"
+                    onPress={() => setRescheduleFollowupModalItem(null)}
+                    style={{ flex: 1, marginRight: 8 }}
+                  />
+                  <Button
+                    label="Confirm"
+                    variant="primary"
+                    onPress={handleRescheduleFollowup}
+                    style={{ flex: 1 }}
+                  />
+                </View>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Full Follow-up Details & Customer Touch History */}
       {selectedFollowupDetail && (
         <Modal visible={true} animationType="slide" transparent onRequestClose={() => setSelectedFollowupDetail(null)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { maxHeight: '90%', width: '94%' }]}>
-              {/* Header */}
-              <View style={styles.modalHeader}>
-                <View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={styles.modalTitle}>#{selectedFollowupDetail.followup_id}</Text>
-                    <Badge
-                      label={selectedFollowupDetail.status.toUpperCase()}
-                      variant={selectedFollowupDetail.status === 'completed' ? 'success' : selectedFollowupDetail.status === 'due' ? 'danger' : 'primary'}
-                    />
-                  </View>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
-                    Follow-up Details
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => setSelectedFollowupDetail(null)}>
-                  <Ionicons name="close" size={22} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={{ maxHeight: 480 }} showsVerticalScrollIndicator={false}>
-                {/* Section 1: Customer & Communication Card */}
-                <View style={[styles.clientNotesBox, { backgroundColor: '#F8F9FC', padding: 12, borderRadius: 8, marginVertical: 8 }]}>
-                  <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.primaryDark, letterSpacing: 0.6 }}>
-                    CUSTOMER IDENTITY
-                  </Text>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: themeTokens.colors.textPrimary, marginTop: 2 }}>
-                    {selectedFollowupDetail.customer_name || (selectedFollowupDetail as any).property_label || 'Contact'}
-                  </Text>
-                  <Text style={{ fontSize: 13, color: themeTokens.colors.textSecondary }}>
-                    Phone: {selectedFollowupDetail.customer_phone || 'Not provided'}
-                  </Text>
-                  {selectedFollowupDetail.customer_phone ? (
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                      <TouchableOpacity
-                        style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#EFF6FF', borderRadius: 6 }]}
-                        onPress={() => Linking.openURL(`tel:${selectedFollowupDetail.customer_phone}`).catch(() => {})}
-                      >
-                        <Ionicons name="call" size={14} color={themeTokens.colors.primaryDark} />
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: themeTokens.colors.primaryDark }}>Call Contact</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#E4F3ED', borderRadius: 6 }]}
-                        onPress={() => Linking.openURL(`https://wa.me/${(selectedFollowupDetail.customer_phone || '').replace(/\D/g, '')}`).catch(() => {})}
-                      >
-                        <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#03543F' }}>WhatsApp</Text>
-                      </TouchableOpacity>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalContent, { maxHeight: '90%', width: '94%' }]}>
+                {/* Header */}
+                <View style={styles.modalHeader}>
+                  <View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.modalTitle}>#{selectedFollowupDetail.followup_id}</Text>
+                      <Badge
+                        label={selectedFollowupDetail.status.toUpperCase()}
+                        variant={selectedFollowupDetail.status === 'completed' ? 'success' : selectedFollowupDetail.status === 'due' ? 'danger' : 'primary'}
+                      />
                     </View>
-                  ) : null}
-                </View>
-
-                {/* Section 2: Property or Enquiry Context */}
-                <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, marginBottom: 10 }}>
-                  <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.textSecondary, letterSpacing: 0.6 }}>
-                    {(selectedFollowupDetail as any).entity_type === 'property' ? 'INVENTORY PROPERTY CONTEXT' : 'ENQUIRY CONTEXT'}
-                  </Text>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: themeTokens.colors.primaryDark, marginTop: 2 }}>
-                    {(selectedFollowupDetail as any).entity_type === 'property'
-                      ? `Property Ref: ${(selectedFollowupDetail as any).property_id || '—'} • ${(selectedFollowupDetail as any).property_label || ''}`
-                      : `Enquiry Ref: ${selectedFollowupDetail.enquiry_id || '—'}`}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: themeTokens.colors.textPrimary, marginTop: 2 }}>
-                    {(selectedFollowupDetail as any).entity_type === 'property' ? 'Configuration' : 'Requirement'}: {selectedFollowupDetail.enquiry_requirement || 'General'}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 4 }}>
-                    Assigned Executive: <Text style={{ fontWeight: '700', color: themeTokens.colors.textPrimary }}>{selectedFollowupDetail.responsible_name || 'Staff'}</Text>
-                  </Text>
-                </View>
-
-                {/* Section 3: This Follow-up's Agenda & Outcome */}
-                <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, marginBottom: 12 }}>
-                  <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.textSecondary, letterSpacing: 0.6 }}>
-                    FOLLOW-UP SCHEDULE & NOTES
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                    <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} />
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: themeTokens.colors.textPrimary }}>
-                      {formatDateTime(selectedFollowupDetail.scheduled_at)}
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
+                      Follow-up Details
                     </Text>
                   </View>
-
-                  <View style={{ marginTop: 8, padding: 8, backgroundColor: '#F9FAFB', borderRadius: 6 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: themeTokens.colors.textSecondary }}>AGENDA / OBJECTIVE:</Text>
-                    <Text style={{ fontSize: 12, color: themeTokens.colors.textPrimary, marginTop: 2 }}>
-                      {selectedFollowupDetail.notes || 'No specific agenda recorded.'}
-                    </Text>
-                  </View>
-
-                  {selectedFollowupDetail.status === 'completed' && (
-                    <View style={{ marginTop: 8, padding: 8, backgroundColor: '#DEF7EC', borderRadius: 6 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#03543F' }}>COMPLETED OUTCOME:</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#03543F', marginTop: 2 }}>
-                        {selectedFollowupDetail.outcome || 'Completed'}
-                      </Text>
-                      {selectedFollowupDetail.remarks && (
-                        <Text style={{ fontSize: 12, color: '#1E429F', marginTop: 4 }}>
-                          Remarks: "{selectedFollowupDetail.remarks}"
-                        </Text>
-                      )}
-                    </View>
-                  )}
-
-                  {selectedFollowupDetail.reschedule_reason && (
-                    <View style={{ marginTop: 8, padding: 8, backgroundColor: '#FEF08A', borderRadius: 6 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#854D0E' }}>RESCHEDULE REASON:</Text>
-                      <Text style={{ fontSize: 12, color: '#854D0E', marginTop: 2 }}>
-                        {selectedFollowupDetail.reschedule_reason}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* Section 4: Chronological History Trail for this Customer */}
-                <View style={{ marginBottom: 12 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: themeTokens.colors.primaryDark, letterSpacing: 0.5 }}>
-                      FOLLOW-UP HISTORY ({followupHistory.length})
-                    </Text>
-                    {loadingHistory && <ActivityIndicator size="small" color={themeTokens.colors.primaryDark} />}
-                  </View>
-
-                  {followupHistory.length === 0 ? (
-                    <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, fontStyle: 'italic', padding: 8 }}>
-                      This is the first recorded follow-up.
-                    </Text>
-                  ) : (
-                    followupHistory.map((h, idx) => {
-                      const hDate = parseUtcDate(h.scheduled_at);
-                      const isCurrent = h.followup_id === selectedFollowupDetail.followup_id;
-                      return (
-                        <View
-                          key={h.id || h.followup_id}
-                          style={{
-                            padding: 10,
-                            borderRadius: 8,
-                            borderWidth: 1,
-                            borderColor: isCurrent ? themeTokens.colors.primaryDark : '#E5E7EB',
-                            backgroundColor: isCurrent ? '#EFF6FF' : '#FFFFFF',
-                            marginBottom: 8,
-                          }}
-                        >
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={{ fontSize: 12, fontWeight: '800', color: themeTokens.colors.textPrimary }}>
-                                Follow-up #{idx + 1} • {h.followup_id}
-                              </Text>
-                              {isCurrent && (
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: themeTokens.colors.primaryDark, backgroundColor: '#FFFFFF', paddingHorizontal: 4, borderRadius: 4 }}>
-                                  Viewing Now
-                                </Text>
-                              )}
-                            </View>
-                            <Badge
-                              label={h.status.toUpperCase()}
-                              variant={h.status === 'completed' ? 'success' : 'primary'}
-                            />
-                          </View>
-                          <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
-                            {hDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} at {hDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} • Executive: {h.responsible_name || 'Agent'}
-                          </Text>
-                          <Text style={{ fontSize: 12, color: themeTokens.colors.textPrimary, marginTop: 4 }}>
-                            Notes: "{h.notes}"
-                          </Text>
-                          {h.outcome && (
-                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#03543F', marginTop: 2 }}>
-                              Outcome: {h.outcome} {h.remarks ? `— "${h.remarks}"` : ''}
-                            </Text>
-                          )}
-                        </View>
-                      );
-                    })
-                  )}
-                </View>
-              </ScrollView>
-
-              {/* Action Bar Footer */}
-              <View style={{ flexDirection: 'row', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
-                {selectedFollowupDetail.status !== 'completed' && selectedFollowupDetail.status !== 'cancelled' ? (
-                  <>
-                    <TouchableOpacity
-                      style={[styles.primaryActionBtn, { flex: 1 }]}
-                      onPress={() => {
-                        setCompleteFollowupModalItem(selectedFollowupDetail);
-                        setFollowupOutcome('Client Interested - Requested Callback');
-                        setFollowupRemarks('');
-                        setChainNextFollowup(false);
-                      }}
-                    >
-                      <Ionicons name="checkmark" size={15} color="#FFFFFF" style={{ marginRight: 4 }} />
-                      <Text style={styles.primaryActionBtnText}>Complete</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.secondaryActionBtn, { flex: 1 }]}
-                      onPress={() => {
-                        setRescheduleFollowupModalItem(selectedFollowupDetail);
-                        setFollowupNewDate('');
-                        setFollowupRescheduleReason('');
-                      }}
-                    >
-                      <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
-                      <Text style={styles.secondaryActionBtnText}>Reschedule</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : (
-                  <TouchableOpacity
-                    style={[styles.primaryActionBtn, { flex: 1, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: themeTokens.colors.primaryDark }]}
-                    onPress={() => {
-                      setShowAddNextTouchModal(true);
-                      setNextTouchDate(new Date(Date.now() + 86400000).toISOString());
-                      setNextTouchNotes('');
-                    }}
-                  >
-                    <Text style={styles.primaryActionBtnText} numberOfLines={1}>Next Follow-up</Text>
+                  <TouchableOpacity onPress={() => setSelectedFollowupDetail(null)}>
+                    <Ionicons name="close" size={22} color={themeTokens.colors.textPrimary} />
                   </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  style={[styles.secondaryActionBtn, { paddingHorizontal: 16, justifyContent: 'center' }]}
-                  onPress={() => setSelectedFollowupDetail(null)}
-                >
-                  <Text style={styles.secondaryActionBtnText} numberOfLines={1}>Close</Text>
-                </TouchableOpacity>
+                </View>
+
+                <ScrollView style={{ maxHeight: 480 }} showsVerticalScrollIndicator={false}>
+                  {/* Section 1: Customer & Communication Card */}
+                  <View style={[styles.clientNotesBox, { backgroundColor: '#F8F9FC', padding: 12, borderRadius: 8, marginVertical: 8 }]}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.primaryDark, letterSpacing: 0.6 }}>
+                      CUSTOMER IDENTITY
+                    </Text>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: themeTokens.colors.textPrimary, marginTop: 2 }}>
+                      {selectedFollowupDetail.customer_name || (selectedFollowupDetail as any).property_label || 'Contact'}
+                    </Text>
+                    <Text style={{ fontSize: 13, color: themeTokens.colors.textSecondary }}>
+                      Phone: {selectedFollowupDetail.customer_phone || 'Not provided'}
+                    </Text>
+                    {selectedFollowupDetail.customer_phone ? (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                        <TouchableOpacity
+                          style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#EFF6FF', borderRadius: 6 }]}
+                          onPress={() => Linking.openURL(`tel:${selectedFollowupDetail.customer_phone}`).catch(() => { })}
+                        >
+                          <Ionicons name="call" size={14} color={themeTokens.colors.primaryDark} />
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: themeTokens.colors.primaryDark }}>Call Contact</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.contactPillBtn, { flex: 1, flexDirection: 'row', gap: 6, paddingVertical: 8, backgroundColor: '#E4F3ED', borderRadius: 6 }]}
+                          onPress={() => Linking.openURL(`https://wa.me/${(selectedFollowupDetail.customer_phone || '').replace(/\D/g, '')}`).catch(() => { })}
+                        >
+                          <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#03543F' }}>WhatsApp</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {/* Section 2: Property or Enquiry Context */}
+                  <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.textSecondary, letterSpacing: 0.6 }}>
+                      {(selectedFollowupDetail as any).entity_type === 'property' ? 'INVENTORY PROPERTY CONTEXT' : 'ENQUIRY CONTEXT'}
+                    </Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: themeTokens.colors.primaryDark, marginTop: 2 }}>
+                      {(selectedFollowupDetail as any).entity_type === 'property'
+                        ? `Property Ref: ${(selectedFollowupDetail as any).property_id || '—'} • ${(selectedFollowupDetail as any).property_label || ''}`
+                        : `Enquiry Ref: ${selectedFollowupDetail.enquiry_id || '—'}`}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: themeTokens.colors.textPrimary, marginTop: 2 }}>
+                      {(selectedFollowupDetail as any).entity_type === 'property' ? 'Configuration' : 'Requirement'}: {selectedFollowupDetail.enquiry_requirement || 'General'}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, marginTop: 4 }}>
+                      Assigned Executive: <Text style={{ fontWeight: '700', color: themeTokens.colors.textPrimary }}>{selectedFollowupDetail.responsible_name || 'Staff'}</Text>
+                    </Text>
+                  </View>
+
+                  {/* Section 3: This Follow-up's Agenda & Outcome */}
+                  <View style={{ padding: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, marginBottom: 12 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: themeTokens.colors.textSecondary, letterSpacing: 0.6 }}>
+                      FOLLOW-UP SCHEDULE & NOTES
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} />
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: themeTokens.colors.textPrimary }}>
+                        {formatDateTime(selectedFollowupDetail.scheduled_at)}
+                      </Text>
+                    </View>
+
+                    <View style={{ marginTop: 8, padding: 8, backgroundColor: '#F9FAFB', borderRadius: 6 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: themeTokens.colors.textSecondary }}>AGENDA / OBJECTIVE:</Text>
+                      <Text style={{ fontSize: 12, color: themeTokens.colors.textPrimary, marginTop: 2 }}>
+                        {selectedFollowupDetail.notes || 'No specific agenda recorded.'}
+                      </Text>
+                    </View>
+
+                    {selectedFollowupDetail.status === 'completed' && (
+                      <View style={{ marginTop: 8, padding: 8, backgroundColor: '#DEF7EC', borderRadius: 6 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#03543F' }}>COMPLETED OUTCOME:</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#03543F', marginTop: 2 }}>
+                          {selectedFollowupDetail.outcome || 'Completed'}
+                        </Text>
+                        {selectedFollowupDetail.remarks && (
+                          <Text style={{ fontSize: 12, color: '#1E429F', marginTop: 4 }}>
+                            Remarks: "{selectedFollowupDetail.remarks}"
+                          </Text>
+                        )}
+                      </View>
+                    )}
+
+                    {selectedFollowupDetail.reschedule_reason && (
+                      <View style={{ marginTop: 8, padding: 8, backgroundColor: '#FEF08A', borderRadius: 6 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#854D0E' }}>RESCHEDULE REASON:</Text>
+                        <Text style={{ fontSize: 12, color: '#854D0E', marginTop: 2 }}>
+                          {selectedFollowupDetail.reschedule_reason}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Section 4: Chronological History Trail for this Customer */}
+                  <View style={{ marginBottom: 12 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: themeTokens.colors.primaryDark, letterSpacing: 0.5 }}>
+                        FOLLOW-UP HISTORY ({followupHistory.length})
+                      </Text>
+                      {loadingHistory && <ActivityIndicator size="small" color={themeTokens.colors.primaryDark} />}
+                    </View>
+
+                    {followupHistory.length === 0 ? (
+                      <Text style={{ fontSize: 12, color: themeTokens.colors.textSecondary, fontStyle: 'italic', padding: 8 }}>
+                        This is the first recorded follow-up.
+                      </Text>
+                    ) : (
+                      followupHistory.map((h, idx) => {
+                        const hDate = parseUtcDate(h.scheduled_at);
+                        const isCurrent = h.followup_id === selectedFollowupDetail.followup_id;
+                        return (
+                          <View
+                            key={h.id || h.followup_id}
+                            style={{
+                              padding: 10,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: isCurrent ? themeTokens.colors.primaryDark : '#E5E7EB',
+                              backgroundColor: isCurrent ? '#EFF6FF' : '#FFFFFF',
+                              marginBottom: 8,
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '800', color: themeTokens.colors.textPrimary }}>
+                                  Follow-up #{idx + 1} • {h.followup_id}
+                                </Text>
+                                {isCurrent && (
+                                  <Text style={{ fontSize: 10, fontWeight: '700', color: themeTokens.colors.primaryDark, backgroundColor: '#FFFFFF', paddingHorizontal: 4, borderRadius: 4 }}>
+                                    Viewing Now
+                                  </Text>
+                                )}
+                              </View>
+                              <Badge
+                                label={h.status.toUpperCase()}
+                                variant={h.status === 'completed' ? 'success' : 'primary'}
+                              />
+                            </View>
+                            <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
+                              {hDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} at {hDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} • Executive: {h.responsible_name || 'Agent'}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: themeTokens.colors.textPrimary, marginTop: 4 }}>
+                              Notes: "{h.notes}"
+                            </Text>
+                            {h.outcome && (
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: '#03543F', marginTop: 2 }}>
+                                Outcome: {h.outcome} {h.remarks ? `— "${h.remarks}"` : ''}
+                              </Text>
+                            )}
+                          </View>
+                        );
+                      })
+                    )}
+                  </View>
+                </ScrollView>
+
+                {/* Action Bar Footer */}
+                <View style={{ flexDirection: 'row', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
+                  {selectedFollowupDetail.status !== 'completed' && selectedFollowupDetail.status !== 'cancelled' ? (
+                    <>
+                      <TouchableOpacity
+                        style={[styles.primaryActionBtn, { flex: 1 }]}
+                        onPress={() => {
+                          setCompleteFollowupModalItem(selectedFollowupDetail);
+                          setFollowupOutcome('Client Interested - Requested Callback');
+                          setFollowupRemarks('');
+                          setChainNextFollowup(false);
+                        }}
+                      >
+                        <Ionicons name="checkmark" size={15} color="#FFFFFF" style={{ marginRight: 4 }} />
+                        <Text style={styles.primaryActionBtnText}>Complete</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.secondaryActionBtn, { flex: 1 }]}
+                        onPress={() => {
+                          setRescheduleFollowupModalItem(selectedFollowupDetail);
+                          setFollowupNewDate('');
+                          setFollowupRescheduleReason('');
+                        }}
+                      >
+                        <Ionicons name="calendar-outline" size={14} color={themeTokens.colors.primaryDark} style={{ marginRight: 4 }} />
+                        <Text style={styles.secondaryActionBtnText}>Reschedule</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <TouchableOpacity
+                      style={[styles.primaryActionBtn, { flex: 1, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: themeTokens.colors.primaryDark }]}
+                      onPress={() => {
+                        setShowAddNextTouchModal(true);
+                        setNextTouchDate(new Date(Date.now() + 86400000).toISOString());
+                        setNextTouchNotes('');
+                      }}
+                    >
+                      <Text style={styles.primaryActionBtnText} numberOfLines={1}>Next Follow-up</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={[styles.secondaryActionBtn, { paddingHorizontal: 16, justifyContent: 'center' }]}
+                    onPress={() => setSelectedFollowupDetail(null)}
+                  >
+                    <Text style={styles.secondaryActionBtnText} numberOfLines={1}>Close</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
 
       {/* Modal: Schedule Additional Customer Touchpoint */}
       {showAddNextTouchModal && selectedFollowupDetail && (
         <Modal visible={true} animationType="fade" transparent onRequestClose={() => setShowAddNextTouchModal(false)}>
-          <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={styles.modalTitle}>Schedule Next Follow-up</Text>
-                  <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    For {selectedFollowupDetail.customer_name || (selectedFollowupDetail as any).property_label || 'Contact'} ({(selectedFollowupDetail as any).property_id || selectedFollowupDetail.enquiry_id || ''})
-                  </Text>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <Text style={styles.modalTitle}>Schedule Next Follow-up</Text>
+                    <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
+                      For {selectedFollowupDetail.customer_name || (selectedFollowupDetail as any).property_label || 'Contact'} ({(selectedFollowupDetail as any).property_id || selectedFollowupDetail.enquiry_id || ''})
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setShowAddNextTouchModal(false)}>
+                    <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity onPress={() => setShowAddNextTouchModal(false)}>
-                  <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
-                </TouchableOpacity>
-              </View>
 
-              <DateTimePickerField
-                label="Scheduled Date & Time"
-                value={nextTouchDate}
-                onChangeValue={setNextTouchDate}
-                placeholder="Pick appointment date & time..."
-                required
-              />
-
-              <Text style={styles.formLabel}>Follow-up Agenda & Instructions *</Text>
-              <TextInput
-                style={[styles.formInput, { height: 70 }]}
-                multiline
-                placeholder="e.g. Follow up on counter-offer from owner, confirm site visit"
-                value={nextTouchNotes}
-                onChangeText={setNextTouchNotes}
-                placeholderTextColor={themeTokens.colors.textSecondary}
-              />
-
-              <View style={styles.modalFooter}>
-                <Button
-                  label="Cancel"
-                  variant="outline"
-                  onPress={() => setShowAddNextTouchModal(false)}
-                  style={{ flex: 1, marginRight: 8 }}
+                <DateTimePickerField
+                  label="Scheduled Date & Time"
+                  value={nextTouchDate}
+                  onChangeValue={setNextTouchDate}
+                  placeholder="Pick appointment date & time..."
+                  required
                 />
-                <Button
-                  label={savingNextTouch ? 'Saving...' : 'Confirm Follow-up'}
-                  variant="primary"
-                  onPress={handleCreateNextTouch}
-                  disabled={savingNextTouch}
-                  style={{ flex: 1 }}
+
+                <Text style={styles.formLabel}>Follow-up Agenda & Instructions *</Text>
+                <TextInput
+                  style={[styles.formInput, { height: 70 }]}
+                  multiline
+                  placeholder="e.g. Follow up on counter-offer from owner, confirm site visit"
+                  value={nextTouchNotes}
+                  onChangeText={setNextTouchNotes}
+                  placeholderTextColor={themeTokens.colors.textSecondary}
                 />
+
+                <View style={styles.modalFooter}>
+                  <Button
+                    label="Cancel"
+                    variant="outline"
+                    onPress={() => setShowAddNextTouchModal(false)}
+                    style={{ flex: 1, marginRight: 8 }}
+                  />
+                  <Button
+                    label={savingNextTouch ? 'Saving...' : 'Confirm Follow-up'}
+                    variant="primary"
+                    onPress={handleCreateNextTouch}
+                    disabled={savingNextTouch}
+                    style={{ flex: 1 }}
+                  />
+                </View>
               </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       )}
       {/* Calendar Filter Modal */}
@@ -2347,6 +2349,7 @@ export const VisitsScreen: React.FC<VisitsScreenProps> = ({
           <InventoryScreen
             userRole={userRole}
             defaultIsExternal={true}
+            lockPropertyVia={true}
             forceOpenAddModal={true}
             onCloseAddModal={() => setAddExternalPropOpen(false)}
             onPropertyCreated={(created) => {

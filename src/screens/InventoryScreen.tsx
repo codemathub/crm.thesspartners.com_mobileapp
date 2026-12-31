@@ -21,6 +21,7 @@ import { showToast } from '../utils/toast';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { ToastHost } from '../components/ToastHost';
 import { EmptyState } from '../components/ui/EmptyState';
+import { SkeletonCardList } from '../components/ui/Skeleton';
 import {
   mobileApi,
   MobileProperty,
@@ -43,10 +44,12 @@ interface InventoryScreenProps {
   initialAction?: string;
   onActionHandled?: () => void;
   targetPropertyId?: string;
+  targetPropertyTab?: 'specs' | 'owner' | 'followups' | 'verification' | 'timeline';
   onClearTargetPropertyId?: () => void;
   onScheduleVisitForProperty?: (propertyId: string) => void;
   userRole?: string;
   defaultIsExternal?: boolean;
+  lockPropertyVia?: boolean;
   forceOpenAddModal?: boolean;
   onCloseAddModal?: () => void;
   onPropertyCreated?: (prop: MobileProperty) => void;
@@ -56,10 +59,12 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   initialAction,
   onActionHandled,
   targetPropertyId,
+  targetPropertyTab,
   onClearTargetPropertyId,
   onScheduleVisitForProperty,
   userRole,
   defaultIsExternal = false,
+  lockPropertyVia = false,
   forceOpenAddModal = false,
   onCloseAddModal,
   onPropertyCreated,
@@ -93,9 +98,11 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   // Form State
   const [formTransaction, setFormTransaction] = useState<'rent' | 'sale'>('rent');
+  const [formPropertyVia, setFormPropertyVia] = useState<'owner' | 'broker'>(defaultIsExternal ? 'broker' : 'owner');
   const [formPropertyType, setFormPropertyType] = useState('3 BHK');
   const [formPropertyTypes, setFormPropertyTypes] = useState<string[]>(['3 BHK']);
   const [formFloor, setFormFloor] = useState('');
+  const [formTower, setFormTower] = useState('');
   const [formSocietyId, setFormSocietyId] = useState('');
   const [formSocietyName, setFormSocietyName] = useState('');
   const [formLocation, setFormLocation] = useState('');
@@ -105,7 +112,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [formMaintenanceMode, setFormMaintenanceMode] = useState<'included' | 'extra'>('extra');
   const [formMaintenanceAmount, setFormMaintenanceAmount] = useState('');
   const [formSecurityDeposit, setFormSecurityDeposit] = useState('');
-  const [formTenantType, setFormTenantType] = useState('Family Only');
+  const [formTenantType, setFormTenantType] = useState('Family');
+  const [formTenantTypes, setFormTenantTypes] = useState<string[]>(['Family']);
   const [formOwnerName, setFormOwnerName] = useState('');
   const [formOwnerPhone, setFormOwnerPhone] = useState('');
   const [formAgentName, setFormAgentName] = useState('');
@@ -126,9 +134,18 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     Array<{ name: string; amount: string; frequency: 'one_time' | 'monthly' }>
   >([]);
   const [showAddChargeModal, setShowAddChargeModal] = useState(false);
-  const [newChargeName, setNewChargeName] = useState('');
-  const [newChargeAmount, setNewChargeAmount] = useState('');
-  const [newChargeFrequency, setNewChargeFrequency] = useState<'one_time' | 'monthly'>('monthly');
+  const [newChargeType, setNewChargeType] = useState<'Move-in' | 'Document' | 'Club Charge' | 'Other'>('Move-in');
+  const [chargeDrafts, setChargeDrafts] = useState<{
+    'Move-in': { amount: string; frequency: 'one_time' | 'monthly' };
+    'Document': { amount: string; frequency: 'one_time' | 'monthly' };
+    'Club Charge': { amount: string; frequency: 'one_time' | 'monthly' };
+    'Other': { name: string; amount: string; frequency: 'one_time' | 'monthly' };
+  }>({
+    'Move-in': { amount: '', frequency: 'one_time' },
+    'Document': { amount: '', frequency: 'one_time' },
+    'Club Charge': { amount: '', frequency: 'monthly' },
+    'Other': { name: '', amount: '', frequency: 'one_time' },
+  });
   const [societyModalVisible, setSocietyModalVisible] = useState(false);
   const [societySearch, setSocietySearch] = useState('');
   const [addingOtherSociety, setAddingOtherSociety] = useState(false);
@@ -138,6 +155,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   // Detail Modal State
   const [detailProperty, setDetailProperty] = useState<MobileProperty | null>(null);
+  const [pendingDetailTab, setPendingDetailTab] = useState<'specs' | 'owner' | 'followups' | 'verification' | 'timeline' | undefined>(undefined);
   useLockRootTabSwipe(
     Boolean(detailProperty) || addModalVisible || societyModalVisible || showAddChargeModal || filterModalVisible || sortModalVisible
   );
@@ -151,6 +169,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   useEffect(() => {
     if (targetPropertyId) {
+      setPendingDetailTab(targetPropertyTab);
       const targetUpper = targetPropertyId.trim().toUpperCase();
       const found = properties.find((p) => p.property_id.toUpperCase() === targetUpper || p.id === targetPropertyId);
       if (found) {
@@ -162,8 +181,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           console.warn('Could not load target property:', err);
         });
       }
+      if (onClearTargetPropertyId) onClearTargetPropertyId();
     }
-  }, [targetPropertyId, properties]);
+  }, [targetPropertyId]);
 
   const handleSearchTextChange = (text: string) => {
     setSearchQuery(text);
@@ -362,7 +382,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     });
     const timer = setInterval(() => {
       fetchPropertiesRef.current();
-    }, 15000);
+    }, 5000);
     return () => {
       unsubMutation();
       sub.remove();
@@ -394,20 +414,42 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   };
 
   const handleAddChargeItem = () => {
-    if (!newChargeName.trim() || !newChargeAmount.trim()) {
-      showToast('Charge Details', 'Please enter charge name and amount.', 'error');
+    const toAdd: Array<{ name: string; amount: string; frequency: 'one_time' | 'monthly' }> = [];
+    (['Move-in', 'Document', 'Club Charge'] as const).forEach((k) => {
+      const amt = chargeDrafts[k].amount.trim();
+      if (amt && !isNaN(Number(amt)) && Number(amt) > 0) {
+        toAdd.push({ name: k, amount: amt, frequency: chargeDrafts[k].frequency });
+      }
+    });
+    const otherName = chargeDrafts['Other'].name.trim();
+    const otherAmt = chargeDrafts['Other'].amount.trim();
+    if (otherAmt && !isNaN(Number(otherAmt)) && Number(otherAmt) > 0) {
+      if (!otherName) {
+        showToast('Other Charge Name', 'Please enter a name for Other charge.', 'error');
+        return;
+      }
+      toAdd.push({ name: otherName, amount: otherAmt, frequency: chargeDrafts['Other'].frequency });
+    }
+    if (toAdd.length === 0) {
+      showToast('Charge Details', 'Please enter an amount for at least one charge.', 'error');
       return;
     }
-    setFormAdditionalCharges([
-      ...formAdditionalCharges,
-      {
-        name: newChargeName.trim(),
-        amount: newChargeAmount.trim(),
-        frequency: newChargeFrequency,
-      },
-    ]);
-    setNewChargeName('');
-    setNewChargeAmount('');
+    setFormAdditionalCharges((prev) => {
+      const next = [...prev];
+      toAdd.forEach((item) => {
+        const idx = next.findIndex((x) => x.name.toLowerCase() === item.name.toLowerCase());
+        if (idx >= 0) next[idx] = item;
+        else next.push(item);
+      });
+      return next;
+    });
+    setNewChargeType('Move-in');
+    setChargeDrafts({
+      'Move-in': { amount: '', frequency: 'one_time' },
+      'Document': { amount: '', frequency: 'one_time' },
+      'Club Charge': { amount: '', frequency: 'monthly' },
+      'Other': { name: '', amount: '', frequency: 'one_time' },
+    });
     setShowAddChargeModal(false);
   };
 
@@ -419,7 +461,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     const cleanPrice = formPrice.trim();
     const cleanOwnerName = formOwnerName.trim();
     const cleanOwnerPhone = formOwnerPhone.trim();
-    const isExtCreate = Boolean(defaultIsExternal || statusFilter === 'External');
+    const cleanAgentName = formAgentName.trim();
+    const cleanAgentPhone = formAgentPhone.trim();
+    const isExtCreate = formPropertyVia === 'broker';
 
     if (!cleanPrice) {
       showToast('Required Field', 'Please fill expected price/rent amount.', 'error');
@@ -437,33 +481,28 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         showToast('Compulsory Mobile Number', ownerPhoneVal.error, 'error');
         return;
       }
-    } else if (cleanOwnerPhone) {
-      const ownerPhoneVal = validateMobileNumber(cleanOwnerPhone, 'Property Owner Mobile Number');
-      if (!ownerPhoneVal.valid) {
-        showToast('Invalid Mobile Number', ownerPhoneVal.error, 'error');
+    } else {
+      if (!cleanAgentName || cleanAgentName.length < 2) {
+        showToast('Required Field', 'Broker Name is compulsory (min 2 characters).', 'error');
         return;
       }
-    }
-
-    if (formAgentPhone.trim()) {
-      const agentPhoneVal = validateMobileNumber(formAgentPhone.trim(), 'Agent Mobile Number');
-      if (!agentPhoneVal.valid) {
-        showToast('Invalid Agent Phone', agentPhoneVal.error, 'error');
+      const brokerPhoneVal = validateMobileNumber(cleanAgentPhone, 'Broker Mobile Number');
+      if (!brokerPhoneVal.valid) {
+        showToast('Compulsory Mobile Number', brokerPhoneVal.error, 'error');
         return;
+      }
+      if (cleanOwnerPhone) {
+        const ownerPhoneVal = validateMobileNumber(cleanOwnerPhone, 'Property Owner Mobile Number');
+        if (!ownerPhoneVal.valid) {
+          showToast('Invalid Mobile Number', ownerPhoneVal.error, 'error');
+          return;
+        }
       }
     }
 
     setSavingProperty(true);
     try {
-      let finalNotes = formNotes.trim();
-      if (formAvailableDate) {
-        const availStr = new Date(formAvailableDate).toLocaleDateString('en-IN', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        });
-        finalNotes = finalNotes ? `${finalNotes} | Available From: ${availStr}` : `Available From: ${availStr}`;
-      }
+      const finalNotes = formNotes.trim();
 
       const resolvedLocation = formLocation === 'OTHER' ? formLocationOther.trim() : formLocation.trim();
       if (!resolvedLocation) {
@@ -476,6 +515,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         transaction_type: formTransaction,
         property_type: formPropertyType,
         floor: formFloor.trim() || undefined,
+        tower: formTower.trim() || undefined,
         society_id: formSocietyId || (societies[0]?.society_id || 'SOC0001'),
         location: resolvedLocation,
         expected_amount: parseFloat(cleanPrice),
@@ -483,12 +523,12 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         maintenance_mode: formMaintenanceMode,
         owner_name: cleanOwnerName,
         owner_phone: cleanOwnerPhone,
-        tenant_type: formTenantType,
+        tenant_type: formTenantTypes.length > 0 ? formTenantTypes.join(', ') : formTenantType,
         area_sqft: formAreaSqft ? parseFloat(formAreaSqft) : undefined,
         furnishing: formFurnishingOptions[0] || formFurnishing,
         furnishing_options: formFurnishingOptions.length > 0 ? formFurnishingOptions : [formFurnishing],
         generated_via: isExtCreate ? undefined : formGeneratedVia,
-        generated_via_other: (!isExtCreate && formGeneratedVia === 'Other') ? {
+        generated_via_other: (!isExtCreate && formGeneratedVia === 'Reference') ? {
           name: formGeneratedViaOtherName.trim() || undefined,
           phone: formGeneratedViaOtherPhone.trim() || undefined,
           details: formGeneratedViaOtherDetails.trim() || undefined,
@@ -513,8 +553,12 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         }
       }
 
-      if (formAgentName.trim()) payload.agent_name = formAgentName.trim();
-      if (formAgentPhone.trim()) payload.agent_phone = formAgentPhone.trim();
+      if (!isExtCreate) {
+        // Owner property: do not send agent fields
+      } else {
+        if (cleanAgentName) payload.agent_name = cleanAgentName;
+        if (cleanAgentPhone) payload.agent_phone = cleanAgentPhone;
+      }
 
       if (formAdditionalCharges.length > 0) {
         payload.additional_charges = formAdditionalCharges.map((c) => ({
@@ -524,9 +568,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         }));
       }
 
-      if (defaultIsExternal || statusFilter === 'External') {
-        payload.is_external = true;
-      }
+      payload.is_external = isExtCreate;
       if (formLocation === 'OTHER' && resolvedLocation) {
         try {
           await mobileApi.createMasterDataOption('location', resolvedLocation);
@@ -754,10 +796,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
       {/* Property Cards List */}
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={themeTokens.colors.primaryDark} />
-          <Text style={styles.loadingText}>Loading inventory portfolio...</Text>
-        </View>
+        <SkeletonCardList count={4} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.cardsScroll}
@@ -786,15 +825,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               const isVerified = Boolean(photosDone && videoDone);
               const areaStr = (item as any).area_sqft ? `${(item as any).area_sqft} Sq.ft` : null;
               const floorStr = (item as any).floor ? `Floor - ${(item as any).floor}` : null;
+              const towerStr = (item as any).tower ? `Tower - ${(item as any).tower}` : null;
               const furnStr = (item as any).furnishing
                 ? String((item as any).furnishing).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
                 : null;
-              const specChips = [furnStr, floorStr, areaStr, item.location].filter(Boolean) as string[];
+              const specChips = [furnStr, floorStr, towerStr, areaStr, item.location].filter(Boolean) as string[];
 
               return (
                 <TouchableOpacity
                   key={item.property_id}
-                  style={[styles.propertyCard, { padding: 10, paddingTop: 11, marginBottom: 9, overflow: 'hidden', position: 'relative' }]}
+                  style={[styles.propertyCard, { paddingHorizontal: 13, paddingBottom: 12, paddingTop: 22, marginBottom: 10, overflow: 'hidden', position: 'relative' }]}
                   onPress={() => setDetailProperty(item)}
                   activeOpacity={0.88}
                 >
@@ -842,35 +882,38 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                             : '#DC2626',
                       }}
                     >
-                      {is15Day ? '15-Day • ' : ''}
-                      {item.status === 'archived' || item.status === 'unavailable'
-                        ? 'Unavailable'
-                        : item.status === 'rented' || item.status === 'sold'
-                        ? 'Rent Out / Closed'
-                        : item.status === 'reserved'
-                        ? 'Deal in Progress'
-                        : item.status === 'under_negotiation'
-                        ? 'Under Negotiation'
-                        : item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                      {[
+                        item.is_external ? 'Broker' : 'Owner',
+                        item.status === 'archived' || item.status === 'unavailable'
+                          ? 'Unavailable'
+                          : item.status === 'rented' || item.status === 'sold'
+                          ? 'Rent Out / Closed'
+                          : item.status === 'reserved'
+                          ? 'Deal in Progress'
+                          : item.status === 'under_negotiation'
+                          ? 'Under Negotiation'
+                          : 'Available',
+                        !item.is_external && is15Day ? '15D' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' | ')}
                     </Text>
                   </View>
 
                   {/* Row 1: Top-Left #ID | Top-Right Price */}
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1 }}>
-                      <Text style={styles.propIdText}>#{item.property_id}</Text>
-                    </View>
+                    <Text style={styles.propIdText}>#{item.property_id}</Text>
                     <Text style={styles.priceValue}>{formatPrice(item)}</Text>
                   </View>
 
                   {/* Row 2: Society Name & Config */}
-                  <Text style={[styles.propertyTitle, { marginTop: 3, fontSize: 14 }]} numberOfLines={1}>
+                  <Text style={[styles.propertyTitle, { marginTop: 6, fontSize: 14, lineHeight: 19 }]} numberOfLines={1}>
                     {item.society_name} · {item.property_type}
                   </Text>
 
                   {/* Row 3: Scannable Spec Chips */}
                   {specChips.length > 0 && (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 5 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
                       {specChips.map((chip, cIdx) => (
                         <View
                           key={`${chip}-${cIdx}`}
@@ -878,8 +921,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                             backgroundColor: '#F8FAFC',
                             borderWidth: 1,
                             borderColor: '#E2E8F0',
-                            paddingHorizontal: 7,
-                            paddingVertical: 2,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
                             borderRadius: 6,
                           }}
                         >
@@ -986,12 +1029,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             userRole={userRole}
             propertyId={detailProperty.property_id}
             initialProperty={detailProperty}
+            initialTab={pendingDetailTab || targetPropertyTab}
             onClose={() => {
               setDetailProperty(null);
+              setPendingDetailTab(undefined);
               if (onClearTargetPropertyId) onClearTargetPropertyId();
             }}
             onScheduleVisit={(propId) => {
               setDetailProperty(null);
+              if (onClearTargetPropertyId) onClearTargetPropertyId();
               if (onScheduleVisitForProperty) {
                 onScheduleVisitForProperty(propId);
               }
@@ -1018,14 +1064,44 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   <Ionicons name="arrow-back" size={22} color={themeTokens.colors.textPrimary} />
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle}>{defaultIsExternal || statusFilter === 'External' ? 'Add External Property' : 'Add Property'}</Text>
+                  <Text style={styles.modalTitle}>{formPropertyVia === 'broker' ? 'Add Broker Property' : 'Add Property'}</Text>
                   <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary }}>
-                    {defaultIsExternal || statusFilter === 'External' ? 'Saved to External Properties tab' : 'Direct unit provisioning into active portfolio'}
+                    {formPropertyVia === 'broker' ? 'Saved to External Properties' : 'Direct unit provisioning into active portfolio'}
                   </Text>
                 </View>
               </View>
 
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+                {/* TOP: Property Via Selector */}
+                <View style={[styles.formRow, { marginBottom: 14 }]}>
+                  <Text style={styles.formLabel}>
+                    Property Via *{(lockPropertyVia || (forceOpenAddModal && defaultIsExternal)) ? ' (Locked to Broker)' : ''}
+                  </Text>
+                  <View style={styles.segmentRow}>
+                    <TouchableOpacity
+                      disabled={Boolean(lockPropertyVia || (forceOpenAddModal && defaultIsExternal))}
+                      style={[
+                        styles.segmentBtn,
+                        formPropertyVia === 'owner' && styles.segmentBtnActive,
+                        Boolean(lockPropertyVia || (forceOpenAddModal && defaultIsExternal)) && { opacity: 0.4 },
+                      ]}
+                      onPress={() => setFormPropertyVia('owner')}
+                    >
+                      <Text style={[styles.segmentBtnText, formPropertyVia === 'owner' && styles.segmentBtnTextActive]}>
+                        Owner
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.segmentBtn, formPropertyVia === 'broker' && styles.segmentBtnActive]}
+                      onPress={() => setFormPropertyVia('broker')}
+                    >
+                      <Text style={[styles.segmentBtnText, formPropertyVia === 'broker' && styles.segmentBtnTextActive]}>
+                        Broker
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
                 {/* SECTION 1: Identification & Classification */}
                 <Text style={styles.sectionHeadingText}>1. Identification & Classification</Text>
 
@@ -1235,10 +1311,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
                 {/* SECTION 3: Owner & Contact Details */}
                 <Text style={[styles.sectionHeadingText, { marginTop: 16 }]}>
-                  {defaultIsExternal || statusFilter === 'External' ? '3. Broker / Contact Details (Owner Optional Now)' : '3. Owner & Contact Details'}
+                  {formPropertyVia === 'broker' ? '3. Broker & Owner Details' : '3. Owner Details'}
                 </Text>
 
-                {!(defaultIsExternal || statusFilter === 'External') && (
+                {formPropertyVia === 'owner' ? (
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.formLabel}>Owner Name *</Text>
@@ -1251,7 +1327,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.formLabel}>Owner Phone *</Text>
+                      <Text style={styles.formLabel}>Owner Mobile *</Text>
                       <TextInput
                         style={styles.formInput}
                         placeholder="+91 98111 22334"
@@ -1262,125 +1338,93 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       />
                     </View>
                   </View>
+                ) : (
+                  <>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.formLabel}>Broker Name *</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="e.g. Deepak Realties"
+                          value={formAgentName}
+                          onChangeText={setFormAgentName}
+                          placeholderTextColor="#9CA3AF"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.formLabel}>Broker Mobile *</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="+91 98222 33445"
+                          value={formAgentPhone}
+                          onChangeText={setFormAgentPhone}
+                          keyboardType="phone-pad"
+                          placeholderTextColor="#9CA3AF"
+                        />
+                      </View>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 2 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.formLabel}>Owner Name (Optional)</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="Optional"
+                          value={formOwnerName}
+                          onChangeText={setFormOwnerName}
+                          placeholderTextColor="#9CA3AF"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.formLabel}>Owner Mobile (Optional)</Text>
+                        <TextInput
+                          style={styles.formInput}
+                          placeholder="Optional"
+                          value={formOwnerPhone}
+                          onChangeText={setFormOwnerPhone}
+                          keyboardType="phone-pad"
+                          placeholderTextColor="#9CA3AF"
+                        />
+                      </View>
+                    </View>
+                  </>
                 )}
 
-                {/* Channel Partner / Agent / Broker Details */}
-                <View style={{ flexDirection: 'row', gap: 10 }}>
+                {/* Floor | Tower | Area in Sqft */}
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>
-                      {defaultIsExternal || statusFilter === 'External' ? 'Broker / CP Name' : 'Agent / CP Name'}
-                    </Text>
+                    <Text style={styles.formLabel}>Floor</Text>
                     <TextInput
                       style={styles.formInput}
-                      placeholder="e.g. Deepak Realties"
-                      value={formAgentName}
-                      onChangeText={setFormAgentName}
+                      placeholder="e.g. 4"
+                      keyboardType="number-pad"
+                      value={formFloor}
+                      onChangeText={(t) => setFormFloor(t.replace(/[^0-9]/g, ''))}
                       placeholderTextColor="#9CA3AF"
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formLabel}>
-                      {defaultIsExternal || statusFilter === 'External' ? 'Broker / CP Phone' : 'Agent Phone'}
-                    </Text>
+                    <Text style={styles.formLabel}>Tower</Text>
                     <TextInput
                       style={styles.formInput}
-                      placeholder="+91 98222 33445"
-                      value={formAgentPhone}
-                      onChangeText={setFormAgentPhone}
-                      keyboardType="phone-pad"
+                      placeholder="e.g. T1, A2"
+                      value={formTower}
+                      onChangeText={setFormTower}
+                      placeholderTextColor="#9CA3AF"
+                    />
+                  </View>
+                  <View style={{ flex: 1.2 }}>
+                    <Text style={styles.formLabel}>Area (Sqft)</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="e.g. 1450"
+                      keyboardType="numeric"
+                      value={formAreaSqft}
+                      onChangeText={(t) => setFormAreaSqft(t.replace(/[^0-9.]/g, ''))}
                       placeholderTextColor="#9CA3AF"
                     />
                   </View>
                 </View>
-
-                {(defaultIsExternal || statusFilter === 'External') && (
-                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 2 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.formLabel}>Owner Name (Optional)</Text>
-                      <TextInput
-                        style={styles.formInput}
-                        placeholder="Add now or before deal close"
-                        value={formOwnerName}
-                        onChangeText={setFormOwnerName}
-                        placeholderTextColor="#9CA3AF"
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.formLabel}>Owner Phone (Optional)</Text>
-                      <TextInput
-                        style={styles.formInput}
-                        placeholder="Optional until deal close"
-                        value={formOwnerPhone}
-                        onChangeText={setFormOwnerPhone}
-                        keyboardType="phone-pad"
-                        placeholderTextColor="#9CA3AF"
-                      />
-                    </View>
-                  </View>
-                )}
-
-                {/* Tenant Policy Chips */}
-                <Text style={styles.formLabel}>Tenant Policy / Preference</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                  {['Family Only', 'Bachelors OK', 'Company Lease', 'Any'].map((pol) => (
-                    <TouchableOpacity
-                      key={pol}
-                      style={[
-                        styles.chipOption,
-                        formTenantType === pol && styles.chipOptionActive,
-                      ]}
-                      onPress={() => setFormTenantType(pol)}
-                    >
-                      <Text
-                        style={[
-                          styles.chipOptionText,
-                          formTenantType === pol && styles.chipOptionTextActive,
-                        ]}
-                      >
-                        {pol}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <View style={{ marginTop: 6, marginBottom: 10 }}>
-                  <DateTimePickerField
-                    mode="date"
-                    label="Available / Possession Date (Optional)"
-                    value={formAvailableDate}
-                    onChangeValue={setFormAvailableDate}
-                    placeholder="Select possession date from calendar..."
-                  />
-                </View>
-
-                <Text style={styles.formLabel}>Internal Notes / Features</Text>
-                <TextInput
-                  style={[styles.formInput, { height: 60 }]}
-                  placeholder="Corner unit, morning sunlight, key with security gate..."
-                  value={formNotes}
-                  onChangeText={setFormNotes}
-                  multiline
-                  placeholderTextColor="#9CA3AF"
-                />
-
-                <Text style={styles.formLabel}>Floor</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="e.g. 4th Floor, Ground, Top"
-                  value={formFloor}
-                  onChangeText={setFormFloor}
-                  placeholderTextColor="#9CA3AF"
-                />
-
-                <Text style={styles.formLabel}>Built-up Area (Sq.ft)</Text>
-                <TextInput
-                  style={styles.formInput}
-                  placeholder="e.g. 1450"
-                  keyboardType="numeric"
-                  value={formAreaSqft}
-                  onChangeText={setFormAreaSqft}
-                  placeholderTextColor="#9CA3AF"
-                />
 
                 <Text style={styles.formLabel}>Furnishing * (Multi-Select)</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
@@ -1403,28 +1447,86 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   })}
                 </View>
 
-                {!(defaultIsExternal || statusFilter === 'External') && (
+                {/* Tenant Policy Chips (Multi-Select) */}
+                {formTransaction === 'rent' && (
                   <>
-                    <Text style={styles.formLabel}>Generated Via (Lead Source)</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                      <View style={{ flexDirection: 'row', gap: 6 }}>
-                        {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
+                    <Text style={styles.formLabel}>Tenant Policy * (Multi-Select)</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                      {['Family', 'Bachelors', 'Live-in Couple', 'Any'].map((pol) => {
+                        const isSel = formTenantTypes.includes(pol);
+                        return (
                           <TouchableOpacity
-                            key={src}
-                            style={[styles.chipOption, formGeneratedVia === src && styles.chipOptionActive]}
-                            onPress={() => setFormGeneratedVia(src)}
+                            key={pol}
+                            style={[styles.chipOption, isSel && styles.chipOptionActive]}
+                            onPress={() => {
+                              setFormTenantTypes((prev) => {
+                                if (pol === 'Any') return ['Any'];
+                                const withoutAny = prev.filter((x) => x !== 'Any');
+                                const exists = withoutAny.includes(pol);
+                                if (exists && withoutAny.length === 1) return withoutAny;
+                                return exists ? withoutAny.filter((x) => x !== pol) : [...withoutAny, pol];
+                              });
+                            }}
                           >
-                            <Text style={[styles.chipOptionText, formGeneratedVia === src && styles.chipOptionTextActive]}>{src}</Text>
+                            <Text style={[styles.chipOptionText, isSel && styles.chipOptionTextActive]}>
+                              {pol}
+                            </Text>
                           </TouchableOpacity>
-                        ))}
-                      </View>
-                    </ScrollView>
+                        );
+                      })}
+                    </View>
+                  </>
+                )}
 
-                    {formGeneratedVia === 'Other' && (
-                      <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6, marginBottom: 10 }}>
-                        <TextInput style={styles.formInput} placeholder="Source / Person Name *" value={formGeneratedViaOtherName} onChangeText={setFormGeneratedViaOtherName} />
-                        <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={formGeneratedViaOtherPhone} onChangeText={setFormGeneratedViaOtherPhone} />
-                        <TextInput style={styles.formInput} placeholder="Full Details" value={formGeneratedViaOtherDetails} onChangeText={setFormGeneratedViaOtherDetails} />
+                <View style={{ marginTop: 6, marginBottom: 10 }}>
+                  <DateTimePickerField
+                    mode="date"
+                    label="Available / Possession Date (Optional)"
+                    value={formAvailableDate}
+                    onChangeValue={setFormAvailableDate}
+                    placeholder="Select possession date from calendar..."
+                  />
+                </View>
+
+                <Text style={styles.formLabel}>Internal Notes / Features</Text>
+                <TextInput
+                  style={[styles.formInput, { height: 60 }]}
+                  placeholder="Corner unit, morning sunlight, key with security gate..."
+                  value={formNotes}
+                  onChangeText={setFormNotes}
+                  multiline
+                  placeholderTextColor="#9CA3AF"
+                />
+
+                {formPropertyVia === 'owner' && (
+                  <>
+                    <View style={{ marginBottom: 10 }}>
+                      <SearchableSelectDropdown
+                        label="Generated Via (Lead Source)"
+                        placeholder="Select lead source..."
+                        value={formGeneratedVia}
+                        options={[
+                          'Facebook Marketplace',
+                          'Facebook Page',
+                          'Insta',
+                          'Phone Call',
+                          'WhatsApp',
+                          'Forum NBH',
+                          'Forum MyGate',
+                          '99acres',
+                          'YouTube',
+                          'Reference',
+                        ].map((src) => ({ value: src, label: src }))}
+                        onSelect={(src) => setFormGeneratedVia(src)}
+                      />
+                    </View>
+
+                    {formGeneratedVia === 'Reference' && (
+                      <View style={{ padding: 10, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', gap: 6, marginBottom: 10 }}>
+                        <Text style={styles.formLabel}>Reference Details</Text>
+                        <TextInput style={styles.formInput} placeholder="Reference Name *" value={formGeneratedViaOtherName} onChangeText={setFormGeneratedViaOtherName} placeholderTextColor="#9CA3AF" />
+                        <TextInput style={styles.formInput} placeholder="Contact Number" keyboardType="phone-pad" value={formGeneratedViaOtherPhone} onChangeText={setFormGeneratedViaOtherPhone} placeholderTextColor="#9CA3AF" />
+                        <TextInput style={styles.formInput} placeholder="Full Details / Notes" value={formGeneratedViaOtherDetails} onChangeText={setFormGeneratedViaOtherDetails} placeholderTextColor="#9CA3AF" />
                       </View>
                     )}
 
@@ -1480,7 +1582,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                       <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
                       <Text style={styles.modalSubmitBtnText} numberOfLines={1}>
-                        {defaultIsExternal || statusFilter === 'External' ? 'Add External Property' : 'Add Property Unit'}
+                        {formPropertyVia === 'broker' ? 'Add Broker Property' : 'Add Property Unit'}
                       </Text>
                     </View>
                   )}
@@ -1616,21 +1718,50 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#F8FAFC' }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <ScreenHeader title="Add Additional Charge" onBack={() => setShowAddChargeModal(false)} />
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-              <Text style={styles.formLabel}>Charge Name *</Text>
-              <TextInput
-                style={styles.formInput}
-                placeholder="e.g. Club Membership, Car Parking"
-                value={newChargeName}
-                onChangeText={setNewChargeName}
-                placeholderTextColor="#9CA3AF"
-              />
+              <Text style={styles.formLabel}>Select Charge Type *</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                {(['Move-in', 'Document', 'Club Charge', 'Other'] as const).map((opt) => {
+                  const hasVal = Boolean(chargeDrafts[opt].amount.trim());
+                  return (
+                    <TouchableOpacity
+                      key={opt}
+                      style={[styles.chipOption, newChargeType === opt && styles.chipOptionActive]}
+                      onPress={() => setNewChargeType(opt)}
+                    >
+                      <Text style={[styles.chipOptionText, newChargeType === opt && styles.chipOptionTextActive]}>
+                        {opt}{hasVal ? ' ✓' : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
-              <Text style={styles.formLabel}>Charge Amount (₹) *</Text>
+              {newChargeType === 'Other' && (
+                <>
+                  <Text style={styles.formLabel}>Custom Charge Name *</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="e.g. Car Parking, Painting"
+                    value={chargeDrafts['Other'].name}
+                    onChangeText={(t) =>
+                      setChargeDrafts((p) => ({ ...p, Other: { ...p.Other, name: t } }))
+                    }
+                    placeholderTextColor="#9CA3AF"
+                  />
+                </>
+              )}
+
+              <Text style={styles.formLabel}>{newChargeType} Amount (₹) *</Text>
               <TextInput
                 style={styles.formInput}
                 placeholder="e.g. 1500"
-                value={newChargeAmount}
-                onChangeText={setNewChargeAmount}
+                value={chargeDrafts[newChargeType].amount}
+                onChangeText={(t) =>
+                  setChargeDrafts((p) => ({
+                    ...p,
+                    [newChargeType]: { ...p[newChargeType], amount: t.replace(/[^0-9.]/g, '') },
+                  }))
+                }
                 keyboardType="numeric"
                 placeholderTextColor="#9CA3AF"
               />
@@ -1638,18 +1769,28 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <Text style={styles.formLabel}>Frequency</Text>
               <View style={styles.segmentRow}>
                 <TouchableOpacity
-                  style={[styles.segmentBtn, newChargeFrequency === 'monthly' && styles.segmentBtnActive]}
-                  onPress={() => setNewChargeFrequency('monthly')}
+                  style={[styles.segmentBtn, chargeDrafts[newChargeType].frequency === 'monthly' && styles.segmentBtnActive]}
+                  onPress={() =>
+                    setChargeDrafts((p) => ({
+                      ...p,
+                      [newChargeType]: { ...p[newChargeType], frequency: 'monthly' },
+                    }))
+                  }
                 >
-                  <Text style={[styles.segmentBtnText, newChargeFrequency === 'monthly' && styles.segmentBtnTextActive]}>
-                    Monthly
+                  <Text style={[styles.segmentBtnText, chargeDrafts[newChargeType].frequency === 'monthly' && styles.segmentBtnTextActive]}>
+                    Per Month
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.segmentBtn, newChargeFrequency === 'one_time' && styles.segmentBtnActive]}
-                  onPress={() => setNewChargeFrequency('one_time')}
+                  style={[styles.segmentBtn, chargeDrafts[newChargeType].frequency === 'one_time' && styles.segmentBtnActive]}
+                  onPress={() =>
+                    setChargeDrafts((p) => ({
+                      ...p,
+                      [newChargeType]: { ...p[newChargeType], frequency: 'one_time' },
+                    }))
+                  }
                 >
-                  <Text style={[styles.segmentBtnText, newChargeFrequency === 'one_time' && styles.segmentBtnTextActive]}>
+                  <Text style={[styles.segmentBtnText, chargeDrafts[newChargeType].frequency === 'one_time' && styles.segmentBtnTextActive]}>
                     One-Time
                   </Text>
                 </TouchableOpacity>
@@ -1741,10 +1882,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   })}
                 </View>
 
-                {/* 4. Transaction Type */}
               </ScrollView>
 
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
                 <TouchableOpacity
                   style={[styles.modalCancelBtn, { flex: 1 }]}
                   onPress={() => {
@@ -2207,19 +2347,21 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   formLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     color: themeTokens.colors.textSecondary,
-    marginTop: 8,
-    marginBottom: 4,
+    marginTop: 10,
+    marginBottom: 5,
   },
   formInput: {
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontSize: 13,
+    backgroundColor: '#FFFFFF',
+    marginBottom: 6,
     color: themeTokens.colors.textPrimary,
   },
   segmentRow: {

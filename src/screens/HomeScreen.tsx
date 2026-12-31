@@ -31,6 +31,8 @@ interface HomeScreenProps {
   onOpenQuickAction: (action: string) => void;
   onOpenTasks?: (taskId?: string, taskObj?: MobileTask) => void;
   onOpenMeetings?: () => void;
+  onOpenProperty?: (propertyId: string, initialTab?: 'specs' | 'owner' | 'followups' | 'verification' | 'timeline') => void;
+  onOpenEnquiry?: (enquiryId: string, initialTab?: 'requirements' | 'visits' | 'meetings' | 'notes' | 'timeline') => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -39,6 +41,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenQuickAction,
   onOpenTasks,
   onOpenMeetings,
+  onOpenProperty,
+  onOpenEnquiry,
 }) => {
   const userName = currentUser?.full_name || 'Agent';
   const userRole = (currentUser?.role || 'executive').toLowerCase();
@@ -80,13 +84,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [fieldCompletedCount, setFieldCompletedCount] = useState(0);
   const [todayTasks, setTodayTasks] = useState<MobileTask[]>([]);
   const [previousPendingTasks, setPreviousPendingTasks] = useState<MobileTask[]>([]);
+  const [todayFollowups, setTodayFollowups] = useState<MobileFollowUp[]>([]);
+  const [overdueFollowups, setOverdueFollowups] = useState<MobileFollowUp[]>([]);
   const [customer360Id, setCustomer360Id] = useState<string | null>(null);
   const hasScheduledInitialRemindersRef = React.useRef(false);
 
   const fetchDashboardData = async () => {
     try {
       const todayStr = formatLocalDate(new Date());
-      const [availPropsRes, negPropsRes, resPropsRes, rentedPropsRes, soldPropsRes, enqRes, visitsRes, allVisitsRes, meetingsRes, followupsRes, tasksRes, fieldPoolRes, fieldMyRes] = await Promise.all([
+      const [availPropsRes, negPropsRes, resPropsRes, rentedPropsRes, soldPropsRes, enqRes, visitsRes, allVisitsRes, meetingsRes, followupsRes, todayFollowupsRes, tasksRes, fieldPoolRes, fieldMyRes] = await Promise.all([
         isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'available', undefined, false, 100).catch(() => ({ items: [], total: 0 })),
         isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'under_negotiation', undefined, false, 100).catch(() => ({ items: [], total: 0 })),
         isFieldSales ? Promise.resolve({ items: [], total: 0 }) : mobileApi.getProperties(undefined, undefined, 'reserved', undefined, false, 100).catch(() => ({ items: [], total: 0 })),
@@ -97,6 +103,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getVisits({ status: 'all' }).catch(() => ({ items: [] })),
         isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getMeetings().catch(() => ({ items: [] })),
         isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getFollowUps({ range: 'all', entity_type: 'enquiry' }).catch(() => ({ items: [] })),
+        isFieldSales ? Promise.resolve({ items: [] }) : mobileApi.getFollowUps({ range: 'all' }).catch(() => ({ items: [] })),
         mobileApi.getTasks({}).catch(() => ({ items: [], total: 0 })),
         isFieldSales ? mobileApi.getVisits({ open_claims_only: true }).catch(() => ({ items: [], total: 0 })) : Promise.resolve({ items: [], total: 0 }),
         isFieldSales ? mobileApi.getVisits({ my_visits: true }).catch(() => ({ items: [], total: 0 })) : Promise.resolve({ items: [], total: 0 }),
@@ -243,11 +250,58 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setTodayTasks(todays);
       setPreviousPendingTasks(previous);
 
+      const myClaimedEnqIds = new Set(
+        enqItems
+          .filter((e: any) => isAssignedToMe(e))
+          .map((e: any) => String(e.enquiry_id || '').trim())
+      );
+      const pendingReminders = ((todayFollowupsRes as any)?.items || []).filter((f: any) => {
+        const st = String(f.status || '').toLowerCase();
+        if (st !== 'scheduled' && st !== 'due') return false;
+        if (f.completed_at) return false;
+        if (currentUserId) {
+          const resp = String(f.responsible_employee || '').trim();
+          const creator = String(f.created_by || '').trim();
+          if (resp !== currentUserId && creator !== currentUserId) return false;
+        }
+        const isPropFu =
+          String(f.entity_type || '').toLowerCase() === 'property' ||
+          Boolean(f.property_id) ||
+          String(f.enquiry_id || '').toUpperCase().startsWith('PROP') ||
+          String(f.customer_id || '').toUpperCase().startsWith('OWNER-');
+        if (!isSuperOrAdmin) {
+          if (isPropFu) return false;
+          const eid = String(f.enquiry_id || '').trim();
+          if (eid && !myClaimedEnqIds.has(eid)) return false;
+        }
+        if (!f.scheduled_at) return false;
+        const schedDate = parseUtcDate(f.scheduled_at);
+        if (f.created_at) {
+          const createdDate = parseUtcDate(f.created_at);
+          if (Math.abs(schedDate.getTime() - createdDate.getTime()) <= 30000) return false;
+        }
+        return true;
+      });
+      const nowMs = Date.now();
+      const activeTodayFollowups = pendingReminders.filter((f: any) => {
+        const schedDate = parseUtcDate(f.scheduled_at);
+        return formatLocalDate(schedDate) === todayStr && schedDate.getTime() >= nowMs;
+      });
+      const activeOverdueFollowups = pendingReminders.filter((f: any) => {
+        const schedDate = parseUtcDate(f.scheduled_at);
+        return schedDate.getTime() < nowMs;
+      });
+      setTodayFollowups(activeTodayFollowups);
+      setOverdueFollowups(activeOverdueFollowups);
+
       // Schedule local notification reminders once per session (deduplicated by notifications.ts)
       if (!hasScheduledInitialRemindersRef.current) {
         hasScheduledInitialRemindersRef.current = true;
         activeVisits.forEach((v) => {
           scheduleActivityReminder('visit', v.visit_id, v.customer_name, v.scheduled_at, v.property_society);
+        });
+        activeTodayFollowups.forEach((f: any) => {
+          scheduleActivityReminder('followup', f.followup_id || f.id, f.customer_name || 'Follow-up', f.scheduled_at, f.customer_phone);
         });
       }
     } catch {
@@ -271,7 +325,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     });
     const timer = setInterval(() => {
       fetchDashboardDataRef.current();
-    }, 15000);
+    }, 5000);
     return () => {
       unsubMutation();
       sub.remove();
@@ -475,7 +529,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
               <TouchableOpacity
                 style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}
-                onPress={() => onNavigateTab('Visits', 'history')}
+                onPress={() => onNavigateTab('Visits', 'completed')}
                 activeOpacity={0.82}
               >
                 <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
@@ -487,6 +541,130 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </View>
           )}
         </FadeSlideIn>
+
+        {/* Overdue Follow-up Reminders (Shown ONLY when overdue follow-ups exist) */}
+        {overdueFollowups.length > 0 && (
+          <View style={{ marginBottom: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#DC2626' }} />
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Overdue Follow-ups</Text>
+              </View>
+            </View>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#FECACA', overflow: 'hidden' }}>
+              {overdueFollowups.map((fu: any, idx: number) => {
+                const rawPropId = fu.property_id || (String(fu.enquiry_id || '').toUpperCase().startsWith('PROP') ? fu.enquiry_id : '') || (String(fu.customer_id || '').toUpperCase().startsWith('OWNER-') ? String(fu.customer_id).replace(/^OWNER-/i, '') : '');
+                const isPropFollowup = Boolean(rawPropId);
+                return (
+                  <TouchableOpacity
+                    key={fu.followup_id || fu.id || idx}
+                    onPress={() => {
+                      if (isPropFollowup && rawPropId) {
+                        if (onOpenProperty) onOpenProperty(String(rawPropId), 'followups');
+                        else onNavigateTab('Inventory');
+                      } else if (fu.enquiry_id || fu.customer_id) {
+                        if (onOpenEnquiry) onOpenEnquiry(String(fu.enquiry_id || fu.customer_id), 'notes');
+                        else onNavigateTab('Enquiries');
+                      }
+                    }}
+                    style={{
+                      padding: 14,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      borderBottomWidth: idx < overdueFollowups.length - 1 ? 1 : 0,
+                      borderBottomColor: '#FEE2E2',
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>
+                          {isPropFollowup ? `Inventory #${rawPropId}` : `Enquiry #${fu.enquiry_id || fu.customer_id}`}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#991B1B' }}>
+                          • {formatDateTime(fu.scheduled_at)}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A', marginTop: 2 }} numberOfLines={1}>
+                        {fu.customer_name || (isPropFollowup ? 'Property Owner' : 'Client')}
+                      </Text>
+                      {fu.notes ? (
+                        <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }} numberOfLines={2}>
+                          {fu.notes}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* Today's Follow-up Reminders (Shown ONLY when follow-ups are due today) */}
+        {todayFollowups.length > 0 && (
+          <View style={{ marginBottom: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#7C3AED' }} />
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Today&apos;s Follow-ups</Text>
+              </View>
+            </View>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
+              {todayFollowups.map((fu: any, idx: number) => {
+                const rawPropId = fu.property_id || (String(fu.enquiry_id || '').toUpperCase().startsWith('PROP') ? fu.enquiry_id : '') || (String(fu.customer_id || '').toUpperCase().startsWith('OWNER-') ? String(fu.customer_id).replace(/^OWNER-/i, '') : '');
+                const isPropFollowup = Boolean(rawPropId);
+                return (
+                  <TouchableOpacity
+                    key={fu.followup_id || fu.id || idx}
+                    onPress={() => {
+                      if (isPropFollowup && rawPropId) {
+                        if (onOpenProperty) onOpenProperty(String(rawPropId), 'followups');
+                        else onNavigateTab('Inventory');
+                      } else if (fu.enquiry_id || fu.customer_id) {
+                        if (onOpenEnquiry) onOpenEnquiry(String(fu.enquiry_id || fu.customer_id), 'notes');
+                        else onNavigateTab('Enquiries');
+                      }
+                    }}
+                    style={{
+                      padding: 14,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      borderBottomWidth: idx < todayFollowups.length - 1 ? 1 : 0,
+                      borderBottomColor: '#E2E8F0',
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: isPropFollowup ? '#059669' : '#7C3AED' }}>
+                          {isPropFollowup ? `Inventory #${rawPropId}` : `Enquiry #${fu.enquiry_id || fu.customer_id}`}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#64748B' }}>
+                          • {formatTime(fu.scheduled_at)}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A', marginTop: 2 }} numberOfLines={1}>
+                        {fu.customer_name || (isPropFollowup ? 'Property Owner' : 'Client')}
+                      </Text>
+                      {fu.notes ? (
+                        <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }} numberOfLines={2}>
+                          {fu.notes}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         {/* Overdue Tasks (Stitch Hairline-Divided Container) */}
         {previousPendingTasks.length > 0 && (

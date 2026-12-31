@@ -15,6 +15,7 @@ import {
   Platform,
   StatusBar as RNStatusBar,
   KeyboardAvoidingView,
+  Switch,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -26,13 +27,17 @@ const STATUSBAR_HEIGHT = SAFE_TOP_PADDING;
 import { mobileApi, MobileProperty, onDataMutated } from '../services/api';
 import { DateTimePickerField } from '../components/DateTimePickerModal';
 import { AutocompleteIdInput } from '../components/AutocompleteIdInput';
-import { formatDateTime } from '../utils/dateUtils';
+import { formatDateTime, parseUtcDate } from '../utils/dateUtils';
+import { formatActivityEvent } from '../utils/activityFormatter';
+import { scheduleActivityReminder } from '../services/notifications';
 import { useLockRootTabSwipe } from '../utils/useTabSwipe';
 import { FadeSlideIn } from '../components/FadeSlideIn';
+import { SkeletonDetail } from '../components/ui/Skeleton';
 
 interface PropertyDetailScreenProps {
   propertyId: string;
   initialProperty?: MobileProperty;
+  initialTab?: 'specs' | 'owner' | 'followups' | 'verification' | 'timeline';
   onClose: () => void;
   onScheduleVisit?: (propertyId: string) => void;
   onPropertyUpdated?: (updated: MobileProperty) => void;
@@ -42,6 +47,7 @@ interface PropertyDetailScreenProps {
 export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   propertyId,
   initialProperty,
+  initialTab,
   onClose,
   onScheduleVisit,
   onPropertyUpdated,
@@ -50,7 +56,11 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const [property, setProperty] = useState<MobileProperty | null>(initialProperty || null);
   const [loading, setLoading] = useState(!initialProperty);
   const [copiedId, setCopiedId] = useState(false);
-  const [activeDetailTab, setActiveDetailTab] = useState<'specs' | 'owner' | 'verification' | 'timeline'>('specs');
+  const [activeDetailTab, setActiveDetailTab] = useState<'specs' | 'owner' | 'followups' | 'verification' | 'timeline'>(initialTab || 'specs');
+  useEffect(() => {
+    if (initialTab) setActiveDetailTab(initialTab);
+  }, [initialTab]);
+  const [ownerReminders, setOwnerReminders] = useState<any[]>([]);
   useLockRootTabSwipe(true);
 
   // Status Change State
@@ -61,8 +71,9 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   // Log Owner Note / Follow-up State
   const [ownerNoteModalVisible, setOwnerNoteModalVisible] = useState(false);
   const [ownerNoteText, setOwnerNoteText] = useState('');
-  const [ownerNoteCategory, setOwnerNoteCategory] = useState('Owner Call');
+  const [ownerNoteCategory, setOwnerNoteCategory] = useState('General Note');
   const [ownerNextCallDate, setOwnerNextCallDate] = useState('');
+  const [editingNoteIndex, setEditingNoteIndex] = useState<number | null>(null);
   const [savingOwnerNote, setSavingOwnerNote] = useState(false);
 
   const [propTimeline, setPropTimeline] = useState<any[]>([]);
@@ -85,6 +96,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const [editTxType, setEditTxType] = useState<'rent' | 'sale'>('rent');
   const [editPropertyTypes, setEditPropertyTypes] = useState<string[]>([]);
   const [editFloor, setEditFloor] = useState('');
+  const [editTower, setEditTower] = useState('');
   const [editFurnishingOpts, setEditFurnishingOpts] = useState<string[]>([]);
   const [editAreaSqft, setEditAreaSqft] = useState('');
   const [editSocietyName, setEditSocietyName] = useState('');
@@ -112,6 +124,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       : property.property_type ? [property.property_type] : [];
     setEditPropertyTypes(existingTypes);
     setEditFloor(p.floor || '');
+    setEditTower(p.tower || '');
     const existingFurn = Array.isArray(p.furnishing_options) && p.furnishing_options.length > 0
       ? p.furnishing_options
       : p.furnishing ? [p.furnishing] : [];
@@ -136,12 +149,12 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   const handleSaveFullEdit = async () => {
     if (!property) return;
     if (!editSocietyName.trim() || !editLocation.trim() || !editOwnerName.trim()) {
-      showToast('Validation Error', 'Society, Location, and Owner Name are required.', 'error');
+      showToast('Missing Details', 'Society, Location, and Owner Name are required.', 'error');
       return;
     }
     const amt = Number(editExpectedAmount);
     if (!Number.isFinite(amt) || amt <= 0) {
-      showToast('Validation Error', 'Please enter a valid expected amount.', 'error');
+      showToast('Invalid Amount', 'Please enter a valid expected amount.', 'error');
       return;
     }
     setSavingEdit(true);
@@ -150,6 +163,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
         transaction_type: editTxType,
         property_type: editPropertyTypes[0] || property.property_type || '2 BHK',
         floor: editFloor.trim() || null,
+        tower: editTower.trim() || null,
         furnishing: editFurnishingOpts[0] || (property as any).furnishing || null,
         furnishing_options: editFurnishingOpts,
         area_sqft: editAreaSqft.trim() ? Number(editAreaSqft) : null,
@@ -197,10 +211,28 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
   };
 
   useEffect(() => {
+    const loadOwnerReminders = () => {
+      const pid = String(propertyId || '').toUpperCase();
+      mobileApi.getFollowUps({ range: 'all', property_id: pid }).then((fuRes: any) => {
+        const items = (fuRes?.items || []).filter((f: any) => {
+          const st = String(f.status || '').toLowerCase();
+          if (st !== 'scheduled' && st !== 'due') return false;
+          return (
+            String(f.property_id || '').toUpperCase() === pid ||
+            String(f.enquiry_id || '').toUpperCase() === pid ||
+            String(f.customer_id || '').toUpperCase() === `OWNER-${pid}`
+          );
+        });
+        items.sort((a: any, b: any) => parseUtcDate(b.created_at || b.scheduled_at).getTime() - parseUtcDate(a.created_at || a.scheduled_at).getTime());
+        setOwnerReminders(items.slice(0, 1));
+      }).catch(() => { });
+    };
     fetchPropertyData();
     mobileApi.getPropertyTimeline(propertyId).then((res: any) => setPropTimeline(res.events || res.items || [])).catch(() => { });
+    loadOwnerReminders();
     const unsubMutation = onDataMutated(() => {
       fetchPropertyData();
+      loadOwnerReminders();
     });
     return () => unsubMutation();
   }, [propertyId]);
@@ -286,9 +318,15 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       showToast('Notice', 'No owner phone number provided.', 'info');
       return;
     }
-    Linking.openURL(`tel:${property.owner_phone}`).catch(() => {
-      showToast('Notice', 'Could not open phone dialer.', 'info');
-    });
+    Linking.openURL(`tel:${property.owner_phone}`)
+      .then(() => {
+        if (isAdminOrSuper) {
+          setTimeout(() => setOwnerNoteModalVisible(true), 400);
+        }
+      })
+      .catch(() => {
+        showToast('Notice', 'Could not open phone dialer.', 'info');
+      });
   };
 
   const handleCallAgent = () => {
@@ -309,21 +347,39 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
     }
     setSavingOwnerNote(true);
     try {
-      const updated = await mobileApi.addPropertyNote(property.property_id, {
-        notes: ownerNoteText.trim(),
-        category: ownerNoteCategory,
-        scheduled_call_at: ownerNextCallDate || undefined,
-      });
+      const updated = editingNoteIndex !== null
+        ? await mobileApi.editPropertyNote(property.property_id, editingNoteIndex, {
+            notes: ownerNoteText.trim(),
+            category: ownerNoteCategory,
+            scheduled_call_at: ownerNextCallDate || undefined,
+          })
+        : await mobileApi.addPropertyNote(property.property_id, {
+            notes: ownerNoteText.trim(),
+            category: ownerNoteCategory,
+            scheduled_call_at: ownerNextCallDate || undefined,
+          });
       setProperty(updated);
       if (onPropertyUpdated) onPropertyUpdated(updated);
+      if (ownerNextCallDate) {
+        scheduleActivityReminder(
+          'followup',
+          `OWNER-${property.property_id}`,
+          property.owner_name || property.society_name || 'Property Owner',
+          ownerNextCallDate,
+          property.owner_phone
+        );
+      }
+      const wasEdit = editingNoteIndex !== null;
       setOwnerNoteModalVisible(false);
+      setEditingNoteIndex(null);
       setOwnerNoteText('');
       setOwnerNextCallDate('');
+      setOwnerNoteCategory('General Note');
       showToast(
-        'Saved',
-        ownerNextCallDate
-          ? 'Owner note saved and follow-up scheduled.'
-          : 'Owner note saved.',
+        wasEdit ? 'Updated' : 'Saved',
+        wasEdit
+          ? 'Owner follow-up updated.'
+          : (ownerNextCallDate ? 'Owner note saved and follow-up scheduled.' : 'Owner note saved.'),
         'success'
       );
     } catch (err: any) {
@@ -335,9 +391,8 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
   if (loading && !property) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1D4ED8" />
-        <Text style={styles.loadingText}>Loading Property Detail #{propertyId}...</Text>
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC', paddingTop: STATUSBAR_HEIGHT }}>
+        <SkeletonDetail />
       </SafeAreaView>
     );
   }
@@ -459,15 +514,32 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               />
             </TouchableOpacity>
 
-            {/* Interactive Status Changer Pill */}
+            {/* Interactive Status Changer Pill (Owner/Broker | Status | 15D) */}
             <TouchableOpacity
-              style={[styles.statusPillBtn, { backgroundColor: statusBg }]}
+              style={[styles.statusPillBtn, { backgroundColor: statusBg, flexShrink: 1 }]}
               onPress={() => setStatusModalVisible(true)}
               activeOpacity={0.8}
             >
               <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-              <Text style={[styles.statusPillText, { color: statusColor, textTransform: 'capitalize' }]}>
-                {property.status.replace('_', ' ')}
+              <Text style={[styles.statusPillText, { color: statusColor }]} numberOfLines={1}>
+                {[
+                  (property as any).is_external ? 'Broker' : 'Owner',
+                  property.status === 'archived' || property.status === 'unavailable'
+                    ? 'Unavailable'
+                    : property.status === 'rented' || property.status === 'sold'
+                      ? 'Rent Out / Closed'
+                      : property.status === 'reserved'
+                        ? 'Deal in Progress'
+                        : property.status === 'under_negotiation'
+                          ? 'Under Negotiation'
+                          : 'Available',
+                  !(property as any).is_external &&
+                  ((property as any).policy_plan === '15_days' || Boolean((property as any).policy_15_day))
+                    ? '15D'
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' | ')}
               </Text>
               <Ionicons name="chevron-down" size={12} color={statusColor} style={{ marginLeft: 3 }} />
             </TouchableOpacity>
@@ -514,7 +586,10 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
               <Ionicons name="business" size={16} color="#1D4ED8" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.societyName}>{property.society_name}</Text>
+              <Text style={styles.societyName}>
+                {property.society_name}
+                {(property as any).tower ? ` · Tower - ${(property as any).tower}` : ''}
+              </Text>
               <Text style={styles.locationAddress}>{property.location}</Text>
             </View>
           </View>
@@ -539,6 +614,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
             {[
               { id: 'specs', label: 'Property Details', icon: 'home-outline' },
               { id: 'owner', label: 'Owner & Agent', icon: 'person-outline' },
+              { id: 'followups', label: 'Follow-ups', icon: 'chatbubbles-outline' },
               ...(!(property as any).is_external
                 ? [{ id: 'verification', label: 'Documents & Verification', icon: 'shield-checkmark-outline' }]
                 : []),
@@ -587,7 +663,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   <View style={styles.specsGrid}>
                     <View style={styles.specItem}>
                       <Ionicons name="home-outline" size={16} color="#1D4ED8" />
-                      <View>
+                      <View style={{ flex: 1 }}>
                         <Text style={styles.specLabel}>BHK / Configuration</Text>
                         <Text style={styles.specValue}>
                           {Array.isArray((property as any).property_types) && (property as any).property_types.length > 0
@@ -597,38 +673,54 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                       </View>
                     </View>
 
-                    <View style={styles.specItem}>
-                      <Ionicons name="layers-outline" size={16} color="#1D4ED8" />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.specLabel}>Floor</Text>
-                        <Text style={styles.specValue}>{(property as any).floor || 'Not specified'}</Text>
+                    {Boolean((property as any).floor) && (
+                      <View style={styles.specItem}>
+                        <Ionicons name="layers-outline" size={16} color="#1D4ED8" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.specLabel}>Floor</Text>
+                          <Text style={styles.specValue}>{(property as any).floor}</Text>
+                        </View>
                       </View>
-                    </View>
+                    )}
 
-                    <View style={styles.specItem}>
-                      <Ionicons name="resize-outline" size={16} color="#1D4ED8" />
-                      <View>
-                        <Text style={styles.specLabel}>Built-up Area</Text>
-                        <Text style={styles.specValue}>{(property as any).area_sqft ? `${(property as any).area_sqft} sq.ft` : 'Not specified'}</Text>
+                    {Boolean((property as any).tower) && (
+                      <View style={styles.specItem}>
+                        <Ionicons name="business-outline" size={16} color="#1D4ED8" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.specLabel}>Tower</Text>
+                          <Text style={styles.specValue}>{(property as any).tower}</Text>
+                        </View>
                       </View>
-                    </View>
+                    )}
 
-                    <View style={styles.specItem}>
-                      <Ionicons name="bed-outline" size={16} color="#1D4ED8" />
-                      <View>
-                        <Text style={styles.specLabel}>Furnishing Status</Text>
-                        <Text style={styles.specValue}>
-                          {Array.isArray((property as any).furnishing_options) && (property as any).furnishing_options.length > 0
-                            ? (property as any).furnishing_options.join(', ')
-                            : (property as any).furnishing || 'Not specified'}
-                        </Text>
+                    {Boolean((property as any).area_sqft) && (
+                      <View style={styles.specItem}>
+                        <Ionicons name="resize-outline" size={16} color="#1D4ED8" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.specLabel}>Built-up Area</Text>
+                          <Text style={styles.specValue}>{(property as any).area_sqft} sq.ft</Text>
+                        </View>
                       </View>
-                    </View>
+                    )}
+
+                    {( (Array.isArray((property as any).furnishing_options) && (property as any).furnishing_options.length > 0) || Boolean((property as any).furnishing) ) && (
+                      <View style={styles.specItem}>
+                        <Ionicons name="bed-outline" size={16} color="#1D4ED8" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.specLabel}>Furnishing Status</Text>
+                          <Text style={styles.specValue}>
+                            {Array.isArray((property as any).furnishing_options) && (property as any).furnishing_options.length > 0
+                              ? (property as any).furnishing_options.join(', ')
+                              : (property as any).furnishing}
+                          </Text>
+                        </View>
+                      </View>
+                    )}
 
                     {!(property as any).is_external && (
                       <View style={styles.specItem}>
                         <Ionicons name="megaphone-outline" size={16} color="#1D4ED8" />
-                        <View>
+                        <View style={{ flex: 1 }}>
                           <Text style={styles.specLabel}>Added Through</Text>
                           <Text style={styles.specValue}>{(property as any).generated_via || 'Direct'}</Text>
                         </View>
@@ -652,7 +744,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     {!(property as any).is_external && (
                       <View style={styles.specItem}>
                         <Ionicons name="cash-outline" size={16} color="#16A34A" />
-                        <View>
+                        <View style={{ flex: 1 }}>
                           <Text style={styles.specLabel}>Owner&apos;s Brokerage</Text>
                           <Text style={styles.specValue}>{(property as any).owner_giving_brokerage !== false ? 'Yes' : 'No'}</Text>
                         </View>
@@ -662,7 +754,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     {property.additional_rooms && property.additional_rooms.length > 0 && (
                       <View style={styles.specItem}>
                         <Ionicons name="layers-outline" size={16} color="#1D4ED8" />
-                        <View>
+                        <View style={{ flex: 1 }}>
                           <Text style={styles.specLabel}>Extra Rooms</Text>
                           <Text style={styles.specValue}>{property.additional_rooms.join(', ')}</Text>
                         </View>
@@ -692,27 +784,6 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                         </View>
                       </View>
                     )}
-
-                    <View style={styles.specItem}>
-                      <Ionicons name="shield-checkmark-outline" size={16} color="#1D4ED8" />
-                      <View>
-                        <Text style={styles.specLabel}>Listing Status</Text>
-                        <Text style={[styles.specValue, { color: statusColor, textTransform: 'capitalize' }]}>
-                          {property.status.replace('_', ' ')}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Tenant Preferences & Notes */}
-                  <View style={styles.notesSection}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                      <Ionicons name="information-circle-outline" size={16} color="#1D4ED8" />
-                      <Text style={styles.notesSectionTitle}>Visit & Tenant Instructions</Text>
-                    </View>
-                    <Text style={styles.notesBody}>
-                      {property.notes || 'Standard visit guidelines apply. Please confirm 2 hours before the visit.'}
-                    </Text>
                   </View>
                 </View>
 
@@ -770,119 +841,323 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     )}
                   </View>
                 </View>
+
+                {(() => {
+                  const additionalNotes = String(property.notes || '')
+                    .split(/\n+/)
+                    .map((line) =>
+                      line
+                        .replace(/\s*\|\s*Available From:[^|\n]*/gi, '')
+                        .replace(/^Available From:[^|\n]*/gi, '')
+                        .trim()
+                    )
+                    .filter((line) => Boolean(line) && !/^\[[^\]]+\]:\s*/.test(line));
+                  if (additionalNotes.length === 0) return null;
+                  return (
+                    <View style={styles.tabContentCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                        <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
+                          <Ionicons name="document-text-outline" size={14} color="#1D4ED8" />
+                        </View>
+                        <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>ADDITIONAL PROPERTY NOTES</Text>
+                      </View>
+                      <View style={{ gap: 6 }}>
+                        {additionalNotes.map((line, idx) => (
+                          <Text key={idx} style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
+                            {line}
+                          </Text>
+                        ))}
+                      </View>
+                    </View>
+                  );
+                })()}
               </>
             )}
 
             {/* TAB 2: OWNER, AGENT & FOLLOW-UP LOGS */}
-            {activeDetailTab === 'owner' && (
-              <View style={styles.tabContentCard}>
-                <Text style={styles.sectionHeading}>OWNER INFORMATION</Text>
-                <View style={styles.contactCard}>
-                  <View style={styles.contactHeaderRow}>
-                    <View style={styles.contactAvatar}>
-                      <Text style={styles.contactAvatarText}>
-                        {property.owner_name ? property.owner_name.charAt(0).toUpperCase() : 'O'}
-                      </Text>
+            {activeDetailTab === 'owner' && (() => {
+              const isBrokerProp = Boolean((property as any).is_external);
+              const hasOwnerInfo = Boolean(property.owner_name?.trim() || property.owner_phone?.trim());
+              const hasBrokerInfo = Boolean(property.agent_name?.trim() || property.agent_phone?.trim());
+              const showOwnerSection = !isBrokerProp || hasOwnerInfo;
+              const showBrokerSection = isBrokerProp && hasBrokerInfo;
+              const canSeeOwnerPhone = userRole !== 'field_executive' || Boolean((property as any).allow_owner_mobile ?? true);
+
+              return (
+                <View style={styles.tabContentCard}>
+                  {showOwnerSection && (
+                    <>
+                      <Text style={styles.sectionHeading}>OWNER INFORMATION</Text>
+                      <View style={[styles.contactCard, { borderRadius: 14, padding: 14, borderColor: '#E2E8F0' }]}>
+                        <View style={styles.contactHeaderRow}>
+                          <View style={[styles.contactAvatar, { width: 44, height: 44, borderRadius: 12, backgroundColor: '#EFF6FF' }]}>
+                            <Text style={[styles.contactAvatarText, { color: '#1D4ED8', fontSize: 17 }]}>
+                              {property.owner_name ? property.owner_name.charAt(0).toUpperCase() : 'O'}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={[styles.contactName, { fontSize: 15 }]}>{property.owner_name || 'Property Owner'}</Text>
+                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: '#DBEAFE' }}>
+                                <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#1D4ED8' }}>OWNER</Text>
+                              </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 }}>
+                              <Ionicons name={canSeeOwnerPhone ? 'call-outline' : 'lock-closed-outline'} size={12} color={canSeeOwnerPhone ? '#475569' : '#94A3B8'} />
+                              <Text style={[styles.contactPhone, { marginTop: 0, color: canSeeOwnerPhone ? '#475569' : '#94A3B8' }]}>
+                                {canSeeOwnerPhone ? (property.owner_phone || 'No mobile added') : 'Hidden by Admin'}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        {canSeeOwnerPhone && Boolean(property.owner_phone) && (
+                          <View style={[styles.contactActionsRow, { marginTop: 12, gap: 8 }]}>
+                            <TouchableOpacity style={[styles.callContactBtn, { flex: 1, paddingVertical: 10, borderRadius: 10 }]} onPress={handleCallOwner}>
+                              <Ionicons name="call" size={14} color="#059669" />
+                              <Text style={styles.callContactBtnText}>Call Owner</Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                      </View>
+                    </>
+                  )}
+
+                  {showBrokerSection && (
+                    <View style={{ marginTop: showOwnerSection ? 16 : 0 }}>
+                      <Text style={styles.sectionHeading}>BROKER / AGENT INFORMATION</Text>
+                      <View style={[styles.contactCard, { borderRadius: 14, padding: 14, borderColor: '#E2E8F0' }]}>
+                        <View style={styles.contactHeaderRow}>
+                          <View style={[styles.contactAvatar, { width: 44, height: 44, borderRadius: 12, backgroundColor: '#F3E8FF' }]}>
+                            <Text style={[styles.contactAvatarText, { color: '#7C3AED', fontSize: 17 }]}>
+                              {property.agent_name ? property.agent_name.charAt(0).toUpperCase() : 'B'}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={[styles.contactName, { fontSize: 15 }]}>{property.agent_name || 'Broker / Agent'}</Text>
+                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: '#F3E8FF' }}>
+                                <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#7C3AED' }}>BROKER</Text>
+                              </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 }}>
+                              <Ionicons name="call-outline" size={12} color="#475569" />
+                              <Text style={[styles.contactPhone, { marginTop: 0, color: '#475569' }]}>
+                                {property.agent_phone || 'No phone provided'}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        {Boolean(property.agent_phone) && (
+                          <View style={[styles.contactActionsRow, { marginTop: 12, gap: 8 }]}>
+                            <TouchableOpacity style={[styles.callContactBtn, { flex: 1, paddingVertical: 10, borderRadius: 10 }]} onPress={handleCallAgent}>
+                              <Ionicons name="call" size={14} color="#059669" />
+                              <Text style={styles.callContactBtnText}>Call Broker</Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.contactName}>{property.owner_name}</Text>
-                      <Text style={styles.contactPhone}>{property.owner_phone}</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.contactActionsRow}>
-                    <TouchableOpacity style={styles.callContactBtn} onPress={handleCallOwner}>
-                      <Ionicons name="call" size={14} color="#059669" />
-                      <Text style={styles.callContactBtnText}>Call Owner</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.waContactBtn} onPress={handleWhatsAppShare}>
-                      <Ionicons name="logo-whatsapp" size={14} color="#FFFFFF" />
-                      <Text style={styles.waContactBtnText}>WhatsApp</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Log Owner Note / Follow-up Button */}
-                  <TouchableOpacity
-                    style={styles.logOwnerNoteBtn}
-                    onPress={() => setOwnerNoteModalVisible(true)}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="document-text-outline" size={15} color="#1D4ED8" style={{ marginRight: 6 }} />
-                    <Text style={styles.logOwnerNoteBtnText}>Log Owner Note / Follow-up</Text>
-                  </TouchableOpacity>
-
-                  {isAdminOrSuper && (
-                    <TouchableOpacity
-                      onPress={async () => {
-                        const prevProp = property;
-                        const nextVal = !((property as any).allow_owner_mobile ?? true);
-                        const optimistic = { ...property, allow_owner_mobile: nextVal } as any;
-                        setProperty(optimistic);
-                        if (onPropertyUpdated) onPropertyUpdated(optimistic);
-                        try {
-                          const updated = await mobileApi.updatePropertyMobileVisibility(property.property_id, nextVal);
-                          setProperty(updated);
-                          if (onPropertyUpdated) onPropertyUpdated(updated);
-                        } catch (err: any) {
-                          setProperty(prevProp);
-                          if (onPropertyUpdated) onPropertyUpdated(prevProp);
-                          showToast('Error', err?.message || 'Could not update mobile visibility', 'error');
-                        }
-                      }}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, padding: 8, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}
-                    >
-                      <Ionicons name={((property as any).allow_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={18} color="#16A34A" />
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>Show Owner Mobile to Field Executive</Text>
-                    </TouchableOpacity>
                   )}
                 </View>
+              );
+            })()}
 
-                {/* Owner Conversation & Key Highlights */}
-                {property.notes ? (
-                  <View style={styles.ownerNotesHistoryCard}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Ionicons name="document-text" size={14} color="#1D4ED8" />
-                        <Text style={styles.ownerNotesHistoryTitle}>Owner Remarks & History</Text>
-                      </View>
-                      <TouchableOpacity onPress={() => setOwnerNoteModalVisible(true)}>
-                        <Text style={styles.addOwnerNoteLink}>+ Add</Text>
+            {/* TAB 2b: FOLLOW-UPS (Exact match to Enquiry Follow-ups Tab) */}
+            {activeDetailTab === 'followups' && (() => {
+              const noteEntries = property.notes
+                ? String(property.notes)
+                    .split(/\n+/)
+                    .map((line) => line.trim())
+                    .filter((line) => /^\[([^\]]+)\]:\s*(.+)$/.test(line))
+                : [];
+              const activeRem = ownerReminders[0] || null;
+              const activeRemOverdue = activeRem?.scheduled_at
+                ? parseUtcDate(activeRem.scheduled_at).getTime() < Date.now()
+                : false;
+              const totalCount = noteEntries.length > 0 ? noteEntries.length : (activeRem ? 1 : 0);
+
+              return (
+                <View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>
+                      Follow-up Notes ({totalCount})
+                    </Text>
+                    {isAdminOrSuper && (
+                      <TouchableOpacity
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
+                          backgroundColor: '#1D4ED8',
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 10,
+                        }}
+                        onPress={() => {
+                          setEditingNoteIndex(null);
+                          setOwnerNoteCategory('General Note');
+                          setOwnerNoteText('');
+                          setOwnerNextCallDate('');
+                          setOwnerNoteModalVisible(true);
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="add-circle-outline" size={16} color="#FFFFFF" />
+                        <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>Add Follow-up</Text>
                       </TouchableOpacity>
-                    </View>
-                    <Text style={styles.ownerNotesHistoryText}>{property.notes}</Text>
+                    )}
                   </View>
-                ) : null}
 
-                {property.agent_name ? (
-                  <View style={{ marginTop: 16 }}>
-                    <Text style={styles.sectionHeading}>BROKER / AGENT INFORMATION</Text>
-                    <View style={styles.contactCard}>
-                      <View style={styles.contactHeaderRow}>
-                        <View style={[styles.contactAvatar, { backgroundColor: '#F3E8FF' }]}>
-                          <Text style={[styles.contactAvatarText, { color: '#7C3AED' }]}>
-                            {property.agent_name.charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.contactName}>{property.agent_name}</Text>
-                          <Text style={styles.contactPhone}>{property.agent_phone || 'No phone provided'}</Text>
-                        </View>
-                      </View>
-
-                      {property.agent_phone && (
-                        <View style={styles.contactActionsRow}>
-                          <TouchableOpacity style={styles.callContactBtn} onPress={handleCallAgent}>
-                            <Ionicons name="call" size={14} color="#059669" />
-                            <Text style={styles.callContactBtnText}>Call Agent</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
+                  {totalCount === 0 ? (
+                    <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', paddingVertical: 28, paddingHorizontal: 16, alignItems: 'center' }}>
+                      <Ionicons name="chatbubbles-outline" size={32} color={themeTokens.colors.textSecondary} />
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A', marginTop: 8 }}>No follow-up notes yet</Text>
+                      <Text style={{ fontSize: 12, color: '#64748B', marginTop: 4, textAlign: 'center' }}>
+                        Tap Add Follow-up above to log your owner call or remarks.
+                      </Text>
                     </View>
-                  </View>
-                ) : null}
-              </View>
-            )}
+                  ) : (
+                    <View style={{ gap: 10 }}>
+                      {noteEntries.length === 0 && activeRem ? (
+                        <View
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: '#E2E8F0',
+                            padding: 12,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8 }}>
+                            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#1D4ED8' }} numberOfLines={1}>
+                                General Note
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>
+                              {formatDateTime(activeRem.created_at || activeRem.scheduled_at)}
+                            </Text>
+                          </View>
+                          {activeRem.notes ? (
+                            <Text style={[styles.ownerNotesHistoryText, { lineHeight: 19 }]}>
+                              {String(activeRem.notes).replace(/^\[(Owner Call|Owner Follow-up|General Note)\]\s*/i, '')}
+                            </Text>
+                          ) : null}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 8, backgroundColor: activeRemOverdue ? '#FEF2F2' : '#F5F3FF', borderWidth: 1, borderColor: activeRemOverdue ? '#FECACA' : '#DDD6FE', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, alignSelf: 'flex-start' }}>
+                            {activeRemOverdue ? (
+                              <View style={{ backgroundColor: '#DC2626', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#FFFFFF' }}>OVERDUE</Text>
+                              </View>
+                            ) : (
+                              <Ionicons name="alarm-outline" size={13} color="#7C3AED" />
+                            )}
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: activeRemOverdue ? '#991B1B' : '#6D28D9' }}>
+                              {activeRemOverdue ? `Next was ${formatDateTime(activeRem.scheduled_at)}` : `Next Schedule: ${formatDateTime(activeRem.scheduled_at)}`}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                            <Ionicons name="person-circle-outline" size={14} color="#64748B" />
+                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }} numberOfLines={1}>
+                              Done by {activeRem.responsible_name || 'Team Member'}
+                            </Text>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      {noteEntries.map((noteLine, nIdx) => {
+                        const m = noteLine.match(/^\[([^\]]+)\]:\s*(.+)$/);
+                        const rawHeader = m ? m[1] : '';
+                        const catMatch = rawHeader.match(/\(([^)]+)\)\s*$/);
+                        const rawCat = catMatch ? catMatch[1].trim() : '';
+                        const reasonLabel =
+                          rawCat && !['owner call', 'owner follow-up'].includes(rawCat.toLowerCase())
+                            ? rawCat
+                            : 'General Note';
+                        const cleanHeader = rawHeader.replace(/\s*\([^)]+\)\s*$/, '');
+                        const headerParts = cleanHeader.split('•').map((s) => s.trim());
+                        const dateText = headerParts[0] || '';
+                        const authorText = headerParts[1] || 'Team Member';
+                        const bodyText = m ? m[2] : noteLine;
+                        const showRemOnThisCard = nIdx === 0 && !!activeRem?.scheduled_at;
+
+                        return (
+                          <View
+                            key={nIdx}
+                            style={{
+                              backgroundColor: '#FFFFFF',
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              borderColor: '#E2E8F0',
+                              padding: 12,
+                            }}
+                          >
+                            {/* Top Row: Reason (Left) + Date & Time & Edit (Right) */}
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8 }}>
+                              <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#1D4ED8' }} numberOfLines={1}>
+                                  {reasonLabel}
+                                </Text>
+                              </View>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                {dateText ? (
+                                  <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>
+                                    {dateText}
+                                  </Text>
+                                ) : null}
+                                {isAdminOrSuper ? (
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      setEditingNoteIndex(nIdx);
+                                      setOwnerNoteCategory(reasonLabel);
+                                      setOwnerNoteText(bodyText);
+                                      setOwnerNextCallDate(showRemOnThisCard && activeRem?.scheduled_at ? activeRem.scheduled_at : '');
+                                      setOwnerNoteModalVisible(true);
+                                    }}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                  >
+                                    <Ionicons name="create-outline" size={16} color="#1D4ED8" />
+                                  </TouchableOpacity>
+                                ) : null}
+                              </View>
+                            </View>
+
+                            {/* Middle: Notes */}
+                            <Text style={[styles.ownerNotesHistoryText, { lineHeight: 19 }]}>
+                              {bodyText}
+                            </Text>
+
+                            {showRemOnThisCard ? (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 8, backgroundColor: activeRemOverdue ? '#FEF2F2' : '#F5F3FF', borderWidth: 1, borderColor: activeRemOverdue ? '#FECACA' : '#DDD6FE', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, alignSelf: 'flex-start' }}>
+                                {activeRemOverdue ? (
+                                  <View style={{ backgroundColor: '#DC2626', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                                    <Text style={{ fontSize: 10, fontWeight: '800', color: '#FFFFFF' }}>OVERDUE</Text>
+                                  </View>
+                                ) : (
+                                  <Ionicons name="alarm-outline" size={13} color="#7C3AED" />
+                                )}
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: activeRemOverdue ? '#991B1B' : '#6D28D9' }}>
+                                  {activeRemOverdue ? `Next was ${formatDateTime(activeRem.scheduled_at)}` : `Next Schedule: ${formatDateTime(activeRem.scheduled_at)}`}
+                                </Text>
+                              </View>
+                            ) : null}
+
+                            {/* Bottom: Done by whom */}
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                              <Ionicons name="person-circle-outline" size={14} color="#64748B" />
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }} numberOfLines={1}>
+                                Done by {authorText}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              );
+            })()}
 
             {/* TAB 3: VERIFICATION CHECKLIST */}
             {!(property as any).is_external && activeDetailTab === 'verification' && (() => {
@@ -912,33 +1187,6 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                           </TouchableOpacity>
                         )}
                       </View>
-
-                      {userRole !== 'field_executive' && (
-                        <View style={{ backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DCFCE7', marginBottom: 8, gap: 6 }}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Optional Media Links</Text>
-                          <TextInput
-                            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                            placeholder="Property Photos / Documents Link (optional)..."
-                            value={driveLinkInput}
-                            onChangeText={setDriveLinkInput}
-                            autoCapitalize="none"
-                          />
-                          <TextInput
-                            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                            placeholder="Property Video Link (optional)..."
-                            value={youtubeLinkInput}
-                            onChangeText={setYoutubeLinkInput}
-                            autoCapitalize="none"
-                          />
-                          <TextInput
-                            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
-                            placeholder="Instagram Video Link (optional)..."
-                            value={instagramLinkInput}
-                            onChangeText={setInstagramLinkInput}
-                            autoCapitalize="none"
-                          />
-                        </View>
-                      )}
 
                       {[
                         { key: 'photos_collected', label: 'Photos Collected' },
@@ -997,42 +1245,82 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                           </TouchableOpacity>
                         );
                       })}
+
+                      {userRole !== 'field_executive' && (
+                        <View style={{ backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#DCFCE7', marginTop: 8, gap: 6 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Optional Media Links</Text>
+                          <TextInput
+                            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                            placeholder="Property Photos / Documents Link (optional)..."
+                            value={driveLinkInput}
+                            onChangeText={setDriveLinkInput}
+                            autoCapitalize="none"
+                          />
+                          <TextInput
+                            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                            placeholder="Property Video Link (optional)..."
+                            value={youtubeLinkInput}
+                            onChangeText={setYoutubeLinkInput}
+                            autoCapitalize="none"
+                          />
+                          <TextInput
+                            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12 }}
+                            placeholder="Instagram Video Link (optional)..."
+                            value={instagramLinkInput}
+                            onChangeText={setInstagramLinkInput}
+                            autoCapitalize="none"
+                          />
+                        </View>
+                      )}
                     </View>
                   </View>
 
-                  {(isAdminOrSuper || userRole === 'executive') && (
+                  {isAdminOrSuper && (
                     <View style={styles.tabContentCard}>
                       <View style={{ padding: 12, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE' }}>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E40AF' }}>
-                            15-DAY POLICY
-                          </Text>
-                          <TouchableOpacity
-                            style={{
-                              paddingHorizontal: 10,
-                              paddingVertical: 4,
-                              borderRadius: 99,
-                              backgroundColor: (property as any).policy_plan === '15_days' ? '#1D4ED8' : '#E2E8F0',
-                            }}
-                            onPress={async () => {
-                              const nextPlan = (property as any).policy_plan === '15_days' ? 'none' : '15_days';
-                              try {
-                                const updated = await mobileApi.updatePropertyPolicy(property.property_id, {
-                                  policy_plan: nextPlan,
-                                  policy_agreement_signed: nextPlan === '15_days' ? Boolean((property as any).policy_agreement_signed) : false,
-                                });
-                                setProperty(updated);
-                                if (onPropertyUpdated) onPropertyUpdated(updated);
-                                showToast('15-Day Policy', nextPlan === '15_days' ? '15-Day Policy enabled.' : '15-Day Policy turned off.', 'success');
-                              } catch (err: any) {
-                                showToast('Policy Error', err?.message || 'Could not update 15-Day Policy.', 'error');
-                              }
-                            }}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: (property as any).policy_plan === '15_days' ? '#FFFFFF' : '#475569' }}>
-                              {(property as any).policy_plan === '15_days' ? 'Active' : 'Off'}
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1E40AF' }}>
+                              15-DAY GUARANTEE POLICY
                             </Text>
-                          </TouchableOpacity>
+                            <Text style={{ fontSize: 11, color: '#475569', marginTop: 1 }}>
+                              {(property as any).policy_plan === '15_days' ? 'Enabled — Priority listing active' : 'Off — Standard listing'}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: (property as any).policy_plan === '15_days' ? '#1D4ED8' : '#64748B' }}>
+                              {(property as any).policy_plan === '15_days' ? 'ON' : 'OFF'}
+                            </Text>
+                            <Switch
+                              value={(property as any).policy_plan === '15_days'}
+                              trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                              thumbColor={(property as any).policy_plan === '15_days' ? '#1D4ED8' : '#F8FAFC'}
+                              onValueChange={async (val) => {
+                                const prevProp = property;
+                                const nextPlan = val ? '15_days' : 'none';
+                                const optimistic = {
+                                  ...property,
+                                  policy_plan: nextPlan,
+                                  policy_agreement_signed: val ? Boolean((property as any).policy_agreement_signed) : false,
+                                } as any;
+                                setProperty(optimistic);
+                                if (onPropertyUpdated) onPropertyUpdated(optimistic);
+                                try {
+                                  const updated = await mobileApi.updatePropertyPolicy(property.property_id, {
+                                    policy_plan: nextPlan,
+                                    policy_agreement_signed: val ? Boolean((property as any).policy_agreement_signed) : false,
+                                  });
+                                  setProperty(updated);
+                                  if (onPropertyUpdated) onPropertyUpdated(updated);
+                                  showToast('15-Day Policy', val ? '15-Day Policy turned ON.' : '15-Day Policy turned OFF.', 'success');
+                                } catch (err: any) {
+                                  setProperty(prevProp);
+                                  if (onPropertyUpdated) onPropertyUpdated(prevProp);
+                                  showToast('Policy Error', err?.message || 'Could not update 15-Day Policy.', 'error');
+                                }
+                              }}
+                            />
+                          </View>
                         </View>
                         {(property as any).policy_plan === '15_days' && (
                           <>
@@ -1062,9 +1350,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                               </Text>
                             </TouchableOpacity>
                             {[
-                              { key: 'photos_collected', label: '1. Photos Collected' },
-                              { key: 'video_collected', label: '2. Property Video Collected' },
-                              { key: 'posted_listed', label: '3. Posted / Listed (15-Day Urgent)' },
+                              { key: 'posted_listed', label: 'Posted / Listed (15-Day Urgent)' },
                             ].map((todo) => {
                               const entry = checklist[todo.key] || {};
                               return (
@@ -1120,68 +1406,128 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                       </View>
                     </View>
                   )}
+
+                  {isAdminOrSuper && (
+                    <View style={styles.tabContentCard}>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          const prevProp = property;
+                          const nextVal = !((property as any).allow_owner_mobile ?? true);
+                          const optimistic = { ...property, allow_owner_mobile: nextVal } as any;
+                          setProperty(optimistic);
+                          if (onPropertyUpdated) onPropertyUpdated(optimistic);
+                          try {
+                            const updated = await mobileApi.updatePropertyMobileVisibility(property.property_id, nextVal);
+                            setProperty(updated);
+                            if (onPropertyUpdated) onPropertyUpdated(updated);
+                            showToast('Visibility Updated', `Owner mobile is now ${nextVal ? 'visible' : 'hidden'} for Field Executives.`, 'success');
+                          } catch (err: any) {
+                            setProperty(prevProp);
+                            if (onPropertyUpdated) onPropertyUpdated(prevProp);
+                            showToast('Error', err?.message || 'Could not update mobile visibility', 'error');
+                          }
+                        }}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name={((property as any).allow_owner_mobile ?? true) ? 'checkbox' : 'square-outline'} size={20} color="#16A34A" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>
+                            Show Owner Mobile to Field Executive
+                          </Text>
+                          <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                            When unchecked, Field Executives cannot view or call the owner's phone number.
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
               );
             })()}
 
             {/* TAB 4: PROPERTY TIMELINE */}
             {activeDetailTab === 'timeline' && (
-              <View style={[styles.tabContentCard, { padding: 12 }]}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B' }}>
-                    PROPERTY TIMELINE
-                  </Text>
+              <View style={[styles.tabContentCard, { padding: 14 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="time-outline" size={15} color="#4338CA" />
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+                        Activity History
+                      </Text>
+                      <Text style={{ fontSize: 10.5, color: '#64748B' }}>
+                        {propTimeline.length} {propTimeline.length === 1 ? 'update' : 'updates'} recorded
+                      </Text>
+                    </View>
+                  </View>
                 </View>
                 {propTimeline.length === 0 ? (
-                  <Text style={{ fontSize: 11, color: '#94A3B8', textAlign: 'center', paddingVertical: 8 }}>
-                    No activity timeline logged yet.
-                  </Text>
+                  <View style={{ paddingVertical: 18, alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="document-text-outline" size={24} color="#CBD5E1" />
+                    <Text style={{ fontSize: 12, color: '#94A3B8', textAlign: 'center' }}>
+                      No activity logged for this property yet.
+                    </Text>
+                  </View>
                 ) : (
                   propTimeline.map((ev, idx) => {
-                    const evType = String(ev.event_type || '');
+                    const evType = String(ev.event_type || '').toLowerCase();
                     const isVisit = evType.startsWith('visit');
                     const isMeeting = evType.startsWith('meeting');
                     const isVerify = evType.includes('verify') || evType.includes('verification');
-                    const borderColor = isVisit ? '#16A34A' : isMeeting ? '#2563EB' : isVerify ? '#D97706' : '#4338CA';
-                    const bgColor = isVisit ? '#F0FDF4' : isMeeting ? '#EFF6FF' : isVerify ? '#FFFBEB' : '#F8FAFC';
+                    const isDeal = evType.startsWith('deal');
+                    const dotColor = isVisit ? '#16A34A' : isMeeting ? '#2563EB' : isVerify ? '#D97706' : isDeal ? '#7C3AED' : '#4338CA';
+                    const badgeBg = isVisit ? '#DCFCE7' : isMeeting ? '#DBEAFE' : isVerify ? '#FEF3C7' : isDeal ? '#F3E8FF' : '#EEF2FF';
                     const ts = ev.timestamp || ev.created_at;
-                    const detailText =
-                      ev.description ||
-                      ev.details?.message ||
-                      ev.details?.remarks ||
-                      ev.details?.notes ||
-                      ev.details?.reason ||
-                      ev.details?.reschedule_reason ||
-                      ev.details?.outcome ||
-                      '';
-                    const eventTitle = ev.title || evType.replace(/[._]/g, ' ');
+                    const formatted = formatActivityEvent(ev);
+                    const roleText = ev.actor_role
+                      ? String(ev.actor_role).replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())
+                      : '';
                     return (
-                      <View
-                        key={ev.id || idx}
-                        style={{
-                          padding: 8,
-                          backgroundColor: bgColor,
-                          borderLeftWidth: 3,
-                          borderLeftColor: borderColor,
-                          borderRadius: 6,
-                          marginBottom: 6,
-                        }}
-                      >
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B', flex: 1 }}>
-                            {eventTitle}
-                          </Text>
-                          <Text style={{ fontSize: 9, color: '#64748B' }}>
-                            {ts ? new Date(ts).toLocaleString() : ''}
-                          </Text>
+                      <View key={ev.id || idx} style={{ flexDirection: 'row', gap: 10 }}>
+                        {/* Timeline Rail */}
+                        <View style={{ alignItems: 'center', width: 16 }}>
+                          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: dotColor, marginTop: 6 }} />
+                          {idx < propTimeline.length - 1 && (
+                            <View style={{ width: 2, flex: 1, backgroundColor: '#E2E8F0', marginVertical: 4 }} />
+                          )}
                         </View>
-                        {detailText ? (
-                          <Text style={{ fontSize: 11, color: '#334155', marginTop: 2 }}>{detailText}</Text>
-                        ) : null}
-                        <Text style={{ fontSize: 10, color: '#64748B', marginTop: 3 }}>
-                          By: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{ev.actor_name || 'System'}</Text>
-                          {ev.actor_role ? ` (${ev.actor_role.replace('_', ' ')})` : ''}
-                        </Text>
+
+                        {/* Event Card */}
+                        <View
+                          style={{
+                            flex: 1,
+                            padding: 11,
+                            backgroundColor: '#F8FAFC',
+                            borderWidth: 1,
+                            borderColor: '#E2E8F0',
+                            borderRadius: 12,
+                            marginBottom: 10,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1 }}>
+                              {formatted.title}
+                            </Text>
+                            <Text style={{ fontSize: 10, color: '#64748B', fontWeight: '500' }}>
+                              {ts ? formatDateTime(ts) : ''}
+                            </Text>
+                          </View>
+                          {formatted.description ? (
+                            <Text style={{ fontSize: 12, color: '#334155', marginTop: 4, lineHeight: 17 }}>
+                              {formatted.description}
+                            </Text>
+                          ) : null}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 7 }}>
+                            <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: badgeBg }}>
+                              <Text style={{ fontSize: 10, fontWeight: '700', color: dotColor }}>
+                                {formatted.actorText}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
                       </View>
                     );
                   })
@@ -1209,22 +1555,6 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
           >
             <Ionicons name="calendar-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
             <Text style={styles.bottomScheduleBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Schedule Visit</Text>
-          </TouchableOpacity>
-        )}
-
-        {userRole !== 'field_executive' && property.status !== 'rented' && property.status !== 'sold' && (
-          <TouchableOpacity
-            style={[styles.bottomScheduleBtn, { backgroundColor: '#2563EB' }]}
-            onPress={() => {
-              setMeetingEnquiryId('');
-              setMeetingScheduledAt('');
-              setMeetingNotes('');
-              setMeetingModalVisible(true);
-            }}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="briefcase-outline" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
-            <Text style={styles.bottomScheduleBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>Schedule Meeting</Text>
           </TouchableOpacity>
         )}
 
@@ -1443,10 +1773,10 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 </View>
                 <Text style={styles.formLabel}>Reason for Marking Unavailable *</Text>
                 <TextInput
-                  style={[styles.modalInput, { height: 120, textAlignVertical: 'top', paddingTop: 12 }]}
+                  style={[styles.modalInput, { height: 120, textAlignVertical: 'top', paddingTop: 12, color: '#0F172A' }]}
                   multiline
                   placeholder="e.g. Rented out by another broker, owner decided not to sell..."
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#475569"
                   value={archiveReason}
                   onChangeText={setArchiveReason}
                 />
@@ -1487,18 +1817,18 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
       )}
       {/* Modal: Log Owner Conversation & Follow-up */}
       {ownerNoteModalVisible && (
-        <Modal visible={ownerNoteModalVisible} animationType="slide" transparent onRequestClose={() => setOwnerNoteModalVisible(false)}>
+        <Modal visible={ownerNoteModalVisible} animationType="slide" transparent onRequestClose={() => { setOwnerNoteModalVisible(false); setEditingNoteIndex(null); }}>
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <View style={styles.modalOverlay}>
               <View style={styles.modalContent}>
                 <View style={styles.modalHeader}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.modalTitle}>Log Owner Follow-up</Text>
+                    <Text style={styles.modalTitle}>{editingNoteIndex !== null ? 'Edit Owner Follow-up' : 'Log Owner Follow-up'}</Text>
                     <Text style={{ fontSize: 11, color: themeTokens.colors.textSecondary, marginTop: 2 }}>
                       Unit #{property.property_id} • Owner: {property.owner_name}
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={() => setOwnerNoteModalVisible(false)}>
+                  <TouchableOpacity onPress={() => { setOwnerNoteModalVisible(false); setEditingNoteIndex(null); }}>
                     <Ionicons name="close" size={20} color="#374151" />
                   </TouchableOpacity>
                 </View>
@@ -1508,7 +1838,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   <Text style={styles.formLabel}>Conversation Category</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
                     {[
-                      'Owner Call',
+                      'General Note',
                       'Rent / Price Talk',
                       'Key / Access',
                       'Availability Update',
@@ -1548,11 +1878,11 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                   {/* Schedule Next Call with Owner */}
                   <View style={{ marginVertical: 10 }}>
                     <DateTimePickerField
-                      label="Schedule Next Owner Call (Optional)"
+                      label="Next Follow-up Reminder (Optional)"
                       value={ownerNextCallDate}
                       onChangeValue={setOwnerNextCallDate}
-                      placeholder="Pick date & time from calendar & clock..."
-                      helperText="If set, this will appear in your Daily Schedule as an owner callback."
+                      placeholder="Pick date & time if owner asked to follow up next..."
+                      helperText="Optional: set when they want a next follow-up so you get notified."
                     />
                   </View>
                 </ScrollView>
@@ -1560,7 +1890,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                 <View style={styles.modalActionsRow}>
                   <TouchableOpacity
                     style={styles.modalCancelBtn}
-                    onPress={() => setOwnerNoteModalVisible(false)}
+                    onPress={() => { setOwnerNoteModalVisible(false); setEditingNoteIndex(null); }}
                   >
                     <Text style={styles.modalCancelBtnText} numberOfLines={1}>Cancel</Text>
                   </TouchableOpacity>
@@ -1575,7 +1905,7 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
                     ) : (
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                         <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
-                        <Text style={styles.modalSubmitBtnText} numberOfLines={1}>Save Owner Note</Text>
+                        <Text style={styles.modalSubmitBtnText} numberOfLines={1}>{editingNoteIndex !== null ? 'Update Follow-up' : 'Save Owner Note'}</Text>
                       </View>
                     )}
                   </TouchableOpacity>
@@ -1652,6 +1982,9 @@ export const PropertyDetailScreen: React.FC<PropertyDetailScreenProps> = ({
 
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Floor</Text>
               <TextInput style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13, marginBottom: 10 }} value={editFloor} onChangeText={setEditFloor} placeholder="e.g., 4th Floor, Ground, Top" />
+
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Tower</Text>
+              <TextInput style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13, marginBottom: 10 }} value={editTower} onChangeText={setEditTower} placeholder="e.g., A, B1, Tower 3" />
 
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Built-up Area (sq.ft)</Text>
               <TextInput style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13, marginBottom: 10 }} value={editAreaSqft} onChangeText={setEditAreaSqft} keyboardType="numeric" placeholder="e.g., 1250" />
@@ -1858,7 +2191,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    gap: 8,
+    marginBottom: 10,
   },
   idBadgeBox: {
     flexDirection: 'row',
@@ -1897,7 +2231,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    paddingTop: 4,
+    gap: 10,
+    paddingTop: 6,
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',

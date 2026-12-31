@@ -11,7 +11,7 @@ import Constants from 'expo-constants';
 //   • Custom IP entered by user at runtime via the Login diagnostic UI
 // ---------------------------------------------------------------------------
 
-export const KNOWN_PC_LAN_IP = '192.168.1.5';
+export const KNOWN_PC_LAN_IP = '192.168.1.15';
 export const PROD_API_URL = 'https://api.crm.thesspartners.com/api/v1';
 export const API_PORT = 8000;
 
@@ -189,7 +189,7 @@ export async function pingServer(): Promise<{
       const data = await res.json().catch(() => ({}));
       return { ok: true, status: res.status, url: testUrl, database: data.database, latencyMs };
     }
-    return { ok: false, status: res.status, url: testUrl, error: `HTTP ${res.status}`, latencyMs };
+    return { ok: false, status: res.status, url: testUrl, error: res.status >= 500 ? 'Server error' : 'Unable to connect', latencyMs };
   } catch (err: any) {
     clearTimeout(timeoutId);
     const latencyMs = Date.now() - startTime;
@@ -239,9 +239,17 @@ function toFriendlyErrorMessage(raw: string, statusCode?: number, endpoint?: str
     (statusCode && statusCode >= 500) ||
     lower.includes('integrityerror') ||
     lower.includes('internal server error') ||
-    lower.includes('request failed with status code')
+    lower.includes('request failed with status code') ||
+    lower.includes('traceback') ||
+    lower.includes('pymongo') ||
+    lower.includes('keyerror') ||
+    lower.includes('valueerror') ||
+    lower.includes('objectid')
   ) {
     return 'Something went wrong on our server. Please try again in a moment.';
+  }
+  if (lower.includes('not authenticated') || lower.includes('could not validate credentials')) {
+    return 'Your session has expired. Please log in again.';
   }
   if (lower.includes('json') || lower.includes('syntaxerror') || lower.includes('unexpected token')) {
     return 'Could not load data right now. Please try again.';
@@ -309,16 +317,42 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
         first_party_phone: '1st Party Mobile',
         second_party_phone: '2nd Party Mobile',
         customer_phone: 'Client Mobile Number',
+        primary_phone: 'Primary Mobile Number',
+        whatsapp_phone: 'WhatsApp Number',
         customer_name: 'Client Name',
+        full_name: 'Full Name',
+        email: 'Email Address',
+        password: 'Password',
         looking_for: 'Property Configuration (BHK)',
         budget_min: 'Minimum Budget',
         budget_max: 'Maximum Budget',
         society_name: 'Society Name',
         expected_amount: 'Expected Price / Rent',
+        security_deposit: 'Security Deposit',
+        maintenance_charges: 'Maintenance Charges',
         location: 'Location',
+        preferred_locations: 'Preferred Locations',
+        floor: 'Floor',
+        area_sqft: 'Area (sq. ft.)',
         owner_name: 'Owner Name',
         owner_phone: 'Owner Mobile Number',
         agent_phone: 'Agent Mobile Number',
+        property_id: 'Property',
+        enquiry_id: 'Enquiry',
+        visit_id: 'Visit',
+        meeting_id: 'Meeting',
+        task_id: 'Task',
+        title: 'Title',
+        description: 'Description',
+        deal_amount: 'Deal Amount',
+        token_amount: 'Token Amount',
+        final_price: 'Final Price',
+        tenure_months: 'Tenure (Months)',
+        lock_in_months: 'Lock-in (Months)',
+        agreement_start_date: 'Agreement Start Date',
+        external_property_address: 'Property Address',
+        external_source_name: 'Source Name',
+        external_source_phone: 'Source Mobile Number',
         scheduled_at: 'Date & Time',
         new_scheduled_at: 'New Date & Time',
         new_password: 'New Password',
@@ -330,15 +364,22 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       msg = rawDetail
         .map((e: any) => {
           const rawKey = String((e?.loc || []).slice(-1)[0] || '');
-          const label = fieldMap[rawKey] || (rawKey ? rawKey.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()) : 'This field');
+          const label = fieldMap[rawKey] || (rawKey && rawKey !== 'body' ? rawKey.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()) : 'This field');
           const rawMsg = String(e?.msg || '').replace(/^Value error,\s*/i, '').trim();
           const low = rawMsg.toLowerCase();
           if (low === 'field required') return `Please enter ${label}.`;
           if (low.includes('at least 1 character')) return `Please select or enter ${label}.`;
           const minMatch = low.match(/at least (\d+) character/);
           if (minMatch) return `${label} must be at least ${minMatch[1]} characters.`;
+          const maxMatch = low.match(/at most (\d+) character/);
+          if (maxMatch) return `${label} must be ${maxMatch[1]} characters or less.`;
+          if (low.includes('greater than 0')) return `${label} must be greater than 0.`;
+          if (low.includes('greater than or equal to 0')) return `${label} cannot be negative.`;
+          if (low.includes('valid email')) return `Please enter a valid email address.`;
           if (low.includes('valid number') || low.includes('valid integer') || low.includes('valid float')) return `Please enter a valid number for ${label}.`;
           if (low.includes('valid datetime') || low.includes('valid date')) return `Please choose a valid ${label}.`;
+          if (low.includes('valid string')) return `Please enter valid text for ${label}.`;
+          if (low.includes('valid list')) return `Please select at least one option for ${label}.`;
           return rawMsg ? `${label}: ${rawMsg}` : `Please check ${label}.`;
         })
         .join(' ');
@@ -388,6 +429,7 @@ export interface MobileProperty {
   property_types?: string[];
   bhk?: string;
   floor?: string;
+  tower?: string;
   furnishing_options?: string[];
   additional_rooms: string[];
   society_id: string;
@@ -712,6 +754,15 @@ export const mobileApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  editPropertyNote: (
+    propertyId: string,
+    noteIndex: number,
+    data: { notes: string; category?: string; scheduled_call_at?: string }
+  ) =>
+    request<MobileProperty>(`/properties/${encodeURIComponent(propertyId)}/notes/${noteIndex}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
   // Master Data & Societies
   getSocieties: () => request<MobileSociety[]>('/societies?is_active=true'),
   createSociety: (name: string, location?: string) =>
@@ -962,7 +1013,7 @@ export const mobileApi = {
     entity_type?: 'enquiry' | 'property';
     enquiry_id?: string;
     property_id?: string;
-    scheduled_at: string;
+    scheduled_at?: string;
     notes: string;
   }) => request<MobileFollowUp>('/followups', { method: 'POST', body: JSON.stringify(data) }),
   completeFollowUp: (

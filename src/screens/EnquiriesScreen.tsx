@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { themeTokens } from '../theme/tokens';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { ToastHost } from '../components/ToastHost';
+import { SkeletonCardList } from '../components/ui/Skeleton';
 import { showToast } from '../utils/toast';
 import { EmptyState } from '../components/ui/EmptyState';
 import {
@@ -53,6 +54,7 @@ interface EnquiriesScreenProps {
   targetCustomerId?: string;
   onClearTargetCustomerId?: () => void;
   targetEnquiryId?: string;
+  targetEnquiryTab?: 'requirements' | 'visits' | 'meetings' | 'notes' | 'timeline';
   onClearTargetEnquiryId?: () => void;
   userRole?: string;
   currentUserId?: string;
@@ -67,6 +69,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   targetCustomerId,
   onClearTargetCustomerId,
   targetEnquiryId,
+  targetEnquiryTab,
   onClearTargetEnquiryId,
   userRole,
   currentUserId,
@@ -89,6 +92,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
   // Customer 360 Full Screen & Duplicate Checker State
   const [customer360Id, setCustomer360Id] = useState<string | null>(null);
+  const [pendingDetailTab, setPendingDetailTab] = useState<'requirements' | 'visits' | 'meetings' | 'notes' | 'timeline' | undefined>(undefined);
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<(MobileCustomer & { enquiriesList: MobileEnquiry[] }) | null>(null);
   const [selectedEnquiry, setSelectedEnquiry] = useState<MobileEnquiry | null>(null);
@@ -168,24 +172,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
   useEffect(() => {
     if (targetEnquiryId) {
-      const found = enquiries.find((e) => e.enquiry_id === targetEnquiryId || e.id === targetEnquiryId);
-      if (found) {
-        setSelectedEnquiry(found);
-      } else {
-        mobileApi.getEnquiry(targetEnquiryId).then((enq) => {
-          if (enq) setSelectedEnquiry(enq);
-        }).catch(() => {
-          for (const c of customers as any[]) {
-            const matched = c.enquiriesList?.find((e: any) => e.enquiry_id === targetEnquiryId || e.id === targetEnquiryId);
-            if (matched) {
-              setSelectedEnquiry(matched);
-              break;
-            }
-          }
-        });
-      }
+      setPendingDetailTab(targetEnquiryTab);
+      setCustomer360Id(targetEnquiryId);
+      if (onClearTargetEnquiryId) onClearTargetEnquiryId();
     }
-  }, [targetEnquiryId, enquiries, customers]);
+  }, [targetEnquiryId]);
 
   // Customer Fields
   const [custName, setCustName] = useState('');
@@ -207,9 +198,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const [preferredSocietyId, setPreferredSocietyId] = useState('OTHER');
   const [preferredSocietyName, setPreferredSocietyName] = useState('Other');
   const [preferredLoc, setPreferredLoc] = useState('');
+  const [preferredLocTags, setPreferredLocTags] = useState<string[]>([]);
+  const [customAreaTagInput, setCustomAreaTagInput] = useState('');
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
-  const [tenantPreference, setTenantPreference] = useState('Family Only');
+  const [tenantPreference, setTenantPreference] = useState('Family');
   const [expectedMoveInDate, setExpectedMoveInDate] = useState('');
   const [enqNotes, setEnqNotes] = useState('');
   const [savingEnq, setSavingEnq] = useState(false);
@@ -234,7 +227,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       const res = await mobileApi.getEnquiryMatches(enquiry.enquiry_id);
       setMatchesList(res.matches || []);
     } catch (err: any) {
-      Alert.alert('Match Engine Error', err.message || 'Could not fetch matching properties.');
+      showToast('Match Engine Error', err.message || 'Could not fetch matching properties.', 'error');
     } finally {
       setLoadingMatches(false);
     }
@@ -353,7 +346,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       const res = await mobileApi.getEnquiryTimeline(selectedEnquiry.enquiry_id);
       setEnquiryTimeline(res.events || []);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not save follow-up note.');
+      showToast('Error', err.message || 'Could not save follow-up note.', 'error');
     } finally {
       setSavingTimelineNote(false);
     }
@@ -362,7 +355,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const handleConfirmCloseDeal = async () => {
     if (!selectedEnquiry) return;
     if (!dealPropId.trim()) {
-      Alert.alert('Required', 'Please enter the Property ID being closed.');
+      showToast('Required', 'Please enter the Property ID being closed.', 'error');
       return;
     }
     setSavingDeal(true);
@@ -389,7 +382,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       setDealRemarks('');
       fetchDirectory();
     } catch (err: any) {
-      Alert.alert('Close Deal Failed', err.message || 'Could not close deal.');
+      showToast('Close Deal Failed', err.message || 'Could not close deal.', 'error');
     } finally {
       setSavingDeal(false);
     }
@@ -398,7 +391,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
   const handleConfirmAbort = async () => {
     if (!selectedEnquiry) return;
     if (!abortReason.trim()) {
-      Alert.alert('Required', 'Please provide a reason for aborting this enquiry.');
+      showToast('Required', 'Please provide a reason for aborting this enquiry.', 'error');
       return;
     }
     setSavingAbort(true);
@@ -412,7 +405,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       setAbortReason('');
       fetchDirectory();
     } catch (err: any) {
-      Alert.alert('Drop Failed', err.message || 'Could not drop enquiry.');
+      showToast('Drop Failed', err.message || 'Could not drop enquiry.', 'error');
     } finally {
       setSavingAbort(false);
     }
@@ -435,7 +428,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     });
     const timer = setInterval(() => {
       fetchDirectoryRef.current();
-    }, 15000);
+    }, 5000);
     return () => {
       unsubMutation();
       sub.remove();
@@ -467,28 +460,28 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
     const cleanCustPhone = custPhone.trim();
 
     if (!cleanCustName || cleanCustName.length < 2) {
-      Alert.alert('Required Field', 'Customer Name is compulsory (min 2 characters).');
+      showToast('Required Field', 'Customer Name is compulsory (min 2 characters).', 'error');
       return;
     }
 
     const phoneVal = validateMobileNumber(cleanCustPhone, 'Customer Mobile Number');
     if (!phoneVal.valid) {
-      Alert.alert('Compulsory Mobile Number', phoneVal.error);
+      showToast('Compulsory Mobile Number', phoneVal.error, 'error');
       return;
     }
 
     if (custAltPhone.trim()) {
       const altVal = validateMobileNumber(custAltPhone.trim(), 'Alternate Phone');
       if (!altVal.valid) {
-        Alert.alert('Invalid Alternate Phone', altVal.error);
+        showToast('Invalid Alternate Phone', altVal.error, 'error');
         return;
       }
     }
 
     setSavingEnq(true);
     try {
-      const finalLeadSource = leadSource === 'Referral' && referralSource.trim()
-        ? `Referral (${referralSource.trim()})`
+      const finalLeadSource = leadSource === 'Reference' && referralSource.trim()
+        ? `Reference (${referralSource.trim()})`
         : leadSource;
 
       let finalEnqNotes = enqNotes.trim();
@@ -501,7 +494,14 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         finalEnqNotes = finalEnqNotes ? `${finalEnqNotes} | Target Move-in: ${moveInStr}` : `Target Move-in: ${moveInStr}`;
       }
 
-      const finalLoc = preferredLoc === 'Other' ? preferredLocOther.trim() : preferredLoc.trim();
+      const finalLocList = Array.from(
+        new Set([
+          ...preferredLocTags.map((t) => t.trim()).filter(Boolean),
+          ...(preferredLoc && preferredLoc !== 'Other' ? [preferredLoc.trim()] : []),
+          ...(preferredLocOther.trim() ? [preferredLocOther.trim()] : []),
+        ])
+      );
+      const finalLoc = finalLocList[0] || '';
       const finalSoc = preferredSocietyId === 'OTHER'
         ? (preferredSocietyOther.trim() || 'Other')
         : preferredSocietyName;
@@ -526,10 +526,15 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
           setSocieties(Array.isArray(refreshedSocs) ? refreshedSocs : ((refreshedSocs as any)?.items || []));
         } catch {}
       }
-      if (preferredLoc === 'Other' && preferredLocOther.trim()) {
-        try {
-          await mobileApi.createMasterDataOption('location', preferredLocOther.trim());
-        } catch {}
+      const knownLocSet = new Set(masterLocations.map((m: any) => String(m.value || '').trim().toLowerCase()));
+      for (const tag of finalLocList) {
+        if (!knownLocSet.has(tag.toLowerCase())) {
+          try {
+            await mobileApi.createMasterDataOption('location', tag);
+          } catch {}
+        }
+      }
+      if (finalLocList.length > 0) {
         try {
           const refreshedLocs = await mobileApi.getMasterData('location');
           if (Array.isArray(refreshedLocs)) setMasterLocations(refreshedLocs);
@@ -548,7 +553,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         configurations: selectedConfigurations.length > 0 ? selectedConfigurations : (lookingFor.trim() ? [lookingFor.trim()] : []),
         budget_min: budgetMin ? parseFloat(budgetMin) : 0,
         budget_max: budgetMax ? parseFloat(budgetMax) : 0,
-        preferred_locations: finalLoc ? [finalLoc] : undefined,
+        preferred_locations: finalLocList.length > 0 ? finalLocList : undefined,
         preferred_societies: finalSoc ? [finalSoc] : undefined,
         tenant_type: tenantPreference,
         furnishing: finalFurnishing,
@@ -557,11 +562,12 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         move_in_by: expectedMoveInDate.trim() || undefined,
         priority: custPriority,
         lead_source: finalLeadSource,
-        lead_source_other: leadSource === 'Other' ? {
+        lead_source_other: leadSource === 'Reference' ? {
+          reference_by: referralSource.trim() || undefined,
           name: leadSourceOtherName.trim() || undefined,
           phone: leadSourceOtherPhone.trim() || undefined,
           details: leadSourceOtherDetails.trim() || undefined,
-        } : undefined,
+        } as any : undefined,
         responsible_employee_id: assignExecId || undefined,
         notes: finalEnqNotes || undefined,
       });
@@ -587,18 +593,24 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
       setPreferredSocietyOther('');
       setPreferredLoc('');
       setPreferredLocOther('');
+      setPreferredLocTags([]);
+      setCustomAreaTagInput('');
       setBudgetMin('');
       setBudgetMax('');
+      setTenantPreference('Family');
       setExpectedMoveInDate('');
       setEnqNotes('');
-      setLeadSource('Walk-in');
+      setLeadSource('Phone Call');
       setReferralSource('');
+      setLeadSourceOtherName('');
+      setLeadSourceOtherPhone('');
+      setLeadSourceOtherDetails('');
       setDuplicateWarning(null);
       setSharedReason('');
       setForceSeparateProfile(false);
       fetchDirectory();
     } catch (err: any) {
-      Alert.alert('Registration Failed', err.message || 'Could not create enquiry.');
+      showToast('Registration Failed', err.message || 'Could not create enquiry.', 'error');
     } finally {
       setSavingEnq(false);
     }
@@ -915,10 +927,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
 
       {/* Customer Directory List */}
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={themeTokens.colors.primaryDark} />
-          <Text style={styles.loadingText}>Loading enquiries...</Text>
-        </View>
+        <SkeletonCardList count={4} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.cardsScroll}
@@ -996,7 +1005,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
               return (
                 <TouchableOpacity
                   key={cust.id || cust.customer_id}
-                  style={[styles.customerCard, { padding: 10, paddingTop: 11, marginBottom: 9 }]}
+                  style={[styles.customerCard, { paddingHorizontal: 13, paddingBottom: 12, paddingTop: 22, marginBottom: 10 }]}
                   onPress={() => setCustomer360Id(cust.customer_id)}
                   activeOpacity={0.88}
                 >
@@ -1043,7 +1052,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   </View>
 
                   {/* Row 2: Client Name + Mobile Number */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 3, gap: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, gap: 8 }}>
                     <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A', flex: 1 }} numberOfLines={1}>
                       {cust.name}
                     </Text>
@@ -1055,7 +1064,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   </View>
 
                   {/* Row 3: Requirement Config & Locations */}
-                  <Text style={{ fontSize: 11.5, color: '#475569', fontWeight: '600', marginTop: 1.5 }} numberOfLines={1}>
+                  <Text style={{ fontSize: 12, lineHeight: 16, color: '#475569', fontWeight: '600', marginTop: 4 }} numberOfLines={1}>
                     {configLine}
                   </Text>
 
@@ -1202,18 +1211,22 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Claim</Text>
                         </TouchableOpacity>
                       )}
-                      <TouchableOpacity
-                        onPress={() => Linking.openURL(`tel:${cust.primary_phone}`).catch(() => { })}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name="call-outline" size={17} color={themeTokens.colors.primaryDark} />
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() => Linking.openURL(`https://wa.me/${cust.primary_phone.replace(/\D/g, '')}`).catch(() => { })}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name="logo-whatsapp" size={17} color="#25D366" />
-                      </TouchableOpacity>
+                      {!isUnclaimed && (
+                        <>
+                          <TouchableOpacity
+                            onPress={() => Linking.openURL(`tel:${cust.primary_phone}`).catch(() => { })}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Ionicons name="call-outline" size={17} color={themeTokens.colors.primaryDark} />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => Linking.openURL(`https://wa.me/${cust.primary_phone.replace(/\D/g, '')}`).catch(() => { })}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Ionicons name="logo-whatsapp" size={17} color="#25D366" />
+                          </TouchableOpacity>
+                        </>
+                      )}
                       <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Details →</Text>
                     </View>
                   </View>
@@ -1341,46 +1354,69 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </TouchableOpacity>
                   </View>
 
-                  {/* Lead Source */}
-                  <Text style={styles.formLabel}>Lead Source *</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                    {['Facebook Marketplace', 'Facebook Page', 'Insta', 'Phone Call', 'WhatsApp', 'Forum NBH', 'Forum MyGate', 'Reference', 'Other'].map((src) => (
-                      <TouchableOpacity
-                        key={src}
-                        style={[styles.chipOption, leadSource === src && styles.chipOptionActive]}
-                        onPress={() => {
-                          setLeadSource(src);
-                          if (src !== 'Reference') {
-                            setReferralSource('');
-                          }
-                        }}
-                      >
-                        <Text style={[styles.chipOptionText, leadSource === src && styles.chipOptionTextActive]}>
-                          {src}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                  {/* Lead Source (Generated Via) Dropdown */}
+                  <View style={{ marginBottom: 12 }}>
+                    <SearchableSelectDropdown
+                      label="Generated Via (Lead Source) *"
+                      placeholder="Select lead source..."
+                      value={leadSource}
+                      options={[
+                        'Facebook Marketplace',
+                        'Facebook Page',
+                        'Insta',
+                        'Phone Call',
+                        'WhatsApp',
+                        'Forum NBH',
+                        'Forum MyGate',
+                        '99acres',
+                        'YouTube',
+                        'Reference',
+                      ].map((src) => ({ value: src, label: src }))}
+                      onSelect={(src) => {
+                        setLeadSource(src);
+                        if (src !== 'Reference') {
+                          setReferralSource('');
+                          setLeadSourceOtherName('');
+                          setLeadSourceOtherPhone('');
+                          setLeadSourceOtherDetails('');
+                        }
+                      }}
+                    />
                   </View>
 
                   {leadSource === 'Reference' && (
-                    <View style={{ marginBottom: 12 }}>
-                      <Text style={styles.formLabel}>Referred By / Reference Details *</Text>
+                    <View style={{ marginBottom: 12, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+                      <Text style={styles.formLabel}>Reference Details</Text>
                       <TextInput
                         style={styles.formInput}
-                        placeholder="e.g. Existing Client Rohit, Agent Amit"
+                        placeholder="Reference By * (e.g. Client, Friend, Broker)"
                         value={referralSource}
                         onChangeText={setReferralSource}
                         placeholderTextColor="#9CA3AF"
                       />
-                    </View>
-                  )}
-
-                  {leadSource === 'Other' && (
-                    <View style={{ marginBottom: 12, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 8, gap: 6 }}>
-                      <Text style={styles.formLabel}>Other Source Details *</Text>
-                      <TextInput style={styles.formInput} placeholder="Name *" value={leadSourceOtherName} onChangeText={setLeadSourceOtherName} placeholderTextColor="#9CA3AF" />
-                      <TextInput style={styles.formInput} placeholder="Phone Number" keyboardType="phone-pad" value={leadSourceOtherPhone} onChangeText={setLeadSourceOtherPhone} placeholderTextColor="#9CA3AF" />
-                      <TextInput style={styles.formInput} placeholder="Full Details" value={leadSourceOtherDetails} onChangeText={setLeadSourceOtherDetails} placeholderTextColor="#9CA3AF" />
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="Name"
+                        value={leadSourceOtherName}
+                        onChangeText={setLeadSourceOtherName}
+                        placeholderTextColor="#9CA3AF"
+                      />
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="Contact"
+                        keyboardType="phone-pad"
+                        value={leadSourceOtherPhone}
+                        onChangeText={setLeadSourceOtherPhone}
+                        placeholderTextColor="#9CA3AF"
+                      />
+                      <TextInput
+                        style={[styles.formInput, { minHeight: 56, textAlignVertical: 'top' }]}
+                        placeholder="Notes"
+                        multiline
+                        value={leadSourceOtherDetails}
+                        onChangeText={setLeadSourceOtherDetails}
+                        placeholderTextColor="#9CA3AF"
+                      />
                     </View>
                   )}
 
@@ -1498,30 +1534,33 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       />
                     </View>
                   )}
-                  <Text style={styles.formLabel}>Preferred Sector / Area</Text>
+                  <Text style={styles.formLabel}>Preferred Area (Optional)</Text>
+                  {preferredLocTags.length > 0 && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                      {preferredLocTags.map((tag) => (
+                        <View key={tag} style={[styles.chipOption, styles.chipOptionActive, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                          <Text style={[styles.chipOptionText, styles.chipOptionTextActive]}>{tag}</Text>
+                          <TouchableOpacity onPress={() => setPreferredLocTags((prev) => prev.filter((t) => t !== tag))} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                            <Ionicons name="close-circle" size={14} color="#1D4ED8" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                   <TouchableOpacity
                     style={styles.dropdownSelectorBtn}
-                    onPress={() => { setLocationSearch(''); setLocationModalVisible(true); }}
+                    onPress={() => { setLocationSearch(''); setCustomAreaTagInput(''); setLocationModalVisible(true); }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                       <Ionicons name="location-outline" size={16} color="#1D4ED8" />
                       <Text style={styles.dropdownSelectorText}>
-                        {preferredLoc === 'Other' && preferredLocOther.trim()
-                          ? `Other: ${preferredLocOther.trim()}`
-                          : (preferredLoc || 'Select Area / Location')}
+                        {preferredLocTags.length > 0
+                          ? `Add / Edit Area Tags (${preferredLocTags.length})`
+                          : 'Select or Add Area Tags (Optional)'}
                       </Text>
                     </View>
                     <Ionicons name="chevron-down" size={16} color="#9CA3AF" />
                   </TouchableOpacity>
-                  {preferredLoc === 'Other' && (
-                    <TextInput
-                      style={[styles.formInput, { marginTop: 6 }]}
-                      placeholder="Enter custom area / sector..."
-                      value={preferredLocOther}
-                      onChangeText={setPreferredLocOther}
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  )}
 
                   {/* Budget Range */}
                   <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -1554,7 +1593,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     <>
                       <Text style={styles.formLabel}>Tenant Type</Text>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                        {['Family Only', 'Bachelor', 'Family + Bachelor'].map((pref) => (
+                        {['Family', 'Bachelor', 'Live-in Couple'].map((pref) => (
                           <TouchableOpacity
                             key={pref}
                             style={[styles.chipOption, tenantPreference === pref && styles.chipOptionActive]}
@@ -1575,10 +1614,10 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   <View style={{ marginBottom: 10 }}>
                     <DateTimePickerField
                       mode="date"
-                      label="Last Move-In Date (Planning to Move In By)"
+                      label="Shifting / Move-in Date"
                       value={expectedMoveInDate}
                       onChangeValue={setExpectedMoveInDate}
-                      placeholder="Select move-in date from calendar..."
+                      placeholder="Select shifting / move-in date from calendar..."
                     />
                   </View>
 
@@ -1707,60 +1746,67 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
             <View style={styles.modalOverlay}>
               <View style={[styles.modalContent, { maxHeight: 400 }]}>
                 <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Select Preferred Area / Location</Text>
+                  <Text style={styles.modalTitle}>Preferred Area Tags (Optional)</Text>
                   <TouchableOpacity onPress={() => setLocationModalVisible(false)}>
                     <Ionicons name="close" size={20} color={themeTokens.colors.textPrimary} />
                   </TouchableOpacity>
                 </View>
+                <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                  <TextInput
+                    style={[styles.formInput, { flex: 1, marginBottom: 0 }]}
+                    placeholder="Type custom area tag..."
+                    value={customAreaTagInput}
+                    onChangeText={setCustomAreaTagInput}
+                    placeholderTextColor="#9CA3AF"
+                  />
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#1D4ED8', borderRadius: 10, paddingHorizontal: 14, justifyContent: 'center' }}
+                    onPress={() => {
+                      const val = customAreaTagInput.trim();
+                      if (!val) return;
+                      setPreferredLocTags((prev) => prev.some((x) => x.toLowerCase() === val.toLowerCase()) ? prev : [...prev, val]);
+                      setCustomAreaTagInput('');
+                    }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>+ Add Tag</Text>
+                  </TouchableOpacity>
+                </View>
                 <TextInput
                   style={[styles.formInput, { marginTop: 8, marginBottom: 4 }]}
-                  placeholder="Search area / location..."
+                  placeholder="Search saved area / location..."
                   value={locationSearch}
                   onChangeText={setLocationSearch}
                   placeholderTextColor="#9CA3AF"
                 />
-                <ScrollView style={{ maxHeight: 240, marginTop: 4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
-                  <TouchableOpacity
-                    style={[
-                      styles.societyListItem,
-                      preferredLoc === 'Other' && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
-                    ]}
-                    onPress={() => {
-                      setPreferredLoc('Other');
-                      setLocationModalVisible(false);
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.societyItemTitle, preferredLoc === 'Other' && { color: '#1D4ED8', fontWeight: '800' }]}>
-                        Other (Enter Manually)
-                      </Text>
-                      <Text style={styles.societyItemSub}>Type any custom area or sector</Text>
-                    </View>
-                    <Ionicons name={preferredLoc === 'Other' ? 'checkmark-circle' : 'chevron-forward'} size={18} color={preferredLoc === 'Other' ? '#1D4ED8' : '#9CA3AF'} />
-                  </TouchableOpacity>
-
+                <ScrollView style={{ maxHeight: 220, marginTop: 4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                   {masterLocations
                     .filter((loc: any) => !locationSearch.trim() || String(loc.value || '').toLowerCase().includes(locationSearch.trim().toLowerCase()))
-                    .map((loc: any) => (
-                      <TouchableOpacity
-                        key={loc.id || loc.value}
-                        style={[
-                          styles.societyListItem,
-                          preferredLoc === loc.value && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
-                        ]}
-                        onPress={() => {
-                          setPreferredLoc(loc.value);
-                          setLocationModalVisible(false);
-                        }}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.societyItemTitle, preferredLoc === loc.value && { color: '#1D4ED8', fontWeight: '800' }]}>
-                            {loc.value}
-                          </Text>
-                        </View>
-                        <Ionicons name={preferredLoc === loc.value ? 'checkmark-circle' : 'chevron-forward'} size={18} color={preferredLoc === loc.value ? '#1D4ED8' : '#9CA3AF'} />
-                      </TouchableOpacity>
-                    ))}
+                    .map((loc: any) => {
+                      const isSelectedTag = preferredLocTags.some((t) => t.toLowerCase() === String(loc.value || '').toLowerCase());
+                      return (
+                        <TouchableOpacity
+                          key={loc.id || loc.value}
+                          style={[
+                            styles.societyListItem,
+                            isSelectedTag && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
+                          ]}
+                          onPress={() => {
+                            setPreferredLocTags((prev) =>
+                              isSelectedTag
+                                ? prev.filter((t) => t.toLowerCase() !== String(loc.value || '').toLowerCase())
+                                : [...prev, loc.value]
+                            );
+                          }}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.societyItemTitle, isSelectedTag && { color: '#1D4ED8', fontWeight: '800' }]}>
+                              {loc.value}
+                            </Text>
+                          </View>
+                          <Ionicons name={isSelectedTag ? 'checkbox' : 'square-outline'} size={18} color={isSelectedTag ? '#1D4ED8' : '#9CA3AF'} />
+                        </TouchableOpacity>
+                      );
+                    })}
                 </ScrollView>
               </View>
             </View>
@@ -1942,9 +1988,11 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
         <Modal visible={!!customer360Id} animationType="slide" onRequestClose={() => setCustomer360Id(null)}>
           <CustomerDetailScreen
             customerId={customer360Id}
+            initialTab={pendingDetailTab || targetEnquiryTab}
             userRole={userRole}
             onClose={() => {
               setCustomer360Id(null);
+              setPendingDetailTab(undefined);
               if (onClearTargetCustomerId) onClearTargetCustomerId();
               fetchDirectory();
             }}
@@ -2109,7 +2157,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={{ fontSize: 12, color: '#64748B' }}>Last Move-In Date:</Text>
+                    <Text style={{ fontSize: 12, color: '#64748B' }}>Shifting / Move-in Date:</Text>
                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
                       {(selectedEnquiry as any).move_in_by || (selectedEnquiry as any).move_in_date || 'Flexible'}
                     </Text>
@@ -2191,9 +2239,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                           const nextVal = !((selectedEnquiry as any).allow_customer_mobile ?? true);
                           const updated = await mobileApi.updateEnquiryMobileVisibility(selectedEnquiry.enquiry_id, nextVal);
                           setSelectedEnquiry(updated);
-                          fetchDirectory();
+                          setEnquiries((prev) => prev.map((enq: any) => enq.enquiry_id === selectedEnquiry.enquiry_id ? { ...enq, allow_customer_mobile: nextVal } : enq));
                         } catch (err: any) {
-                          Alert.alert('Error', err?.message || 'Could not update mobile visibility');
+                          showToast('Error', err?.message || 'Could not update mobile visibility', 'error');
                         }
                       }}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10, padding: 8, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}
@@ -2231,7 +2279,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                                     Alert.alert('Assigned', `Lead assigned to ${ex.full_name || ex.email}.`);
                                     fetchDirectory();
                                   } catch (err: any) {
-                                    Alert.alert('Error', err?.message || 'Failed to assign lead');
+                                    showToast('Error', err?.message || 'Failed to assign lead', 'error');
                                   }
                                 }}
                               >
@@ -2398,8 +2446,9 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                 <View style={{ gap: 8, paddingVertical: 10 }}>
                   <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Reason for Dropping *</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { color: '#0F172A' }]}
                     placeholder="Client bought elsewhere / Budget mismatch / Not reachable"
+                    placeholderTextColor="#475569"
                     value={abortReason}
                     onChangeText={setAbortReason}
                   />
@@ -2473,7 +2522,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                   style={[styles.modalSubmitBtn, { marginTop: 10, backgroundColor: '#1D4ED8' }]}
                   onPress={async () => {
                     if (!meetingPropId.trim()) {
-                      Alert.alert('Required', 'Please enter Property ID');
+                      showToast('Required', 'Please enter Property ID', 'error');
                       return;
                     }
                     const dt = meetingDate.trim() ? new Date(meetingDate.trim()) : new Date(Date.now() + 2 * 3600 * 1000);
@@ -2490,7 +2539,7 @@ export const EnquiriesScreen: React.FC<EnquiriesScreenProps> = ({
                       const res = await mobileApi.getMeetings({ enquiry_id: selectedEnquiry.enquiry_id });
                       setEnqMeetings(res.items || []);
                     } catch (err: any) {
-                      Alert.alert('Schedule Failed', err.message || 'Could not schedule meeting');
+                      showToast('Schedule Failed', err.message || 'Could not schedule meeting', 'error');
                     }
                   }}
                 >
@@ -2797,12 +2846,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
-    paddingTop: 4,
-    paddingBottom: 12,
+    paddingVertical: 10,
   },
   filterScroll: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     gap: 8,
+    alignItems: 'center',
   },
   filterChip: {
     paddingHorizontal: 14,
@@ -2882,8 +2931,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   cardsScroll: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingHorizontal: 14,
+    paddingTop: 12,
     paddingBottom: 105,
   },
   customerCard: {
@@ -3188,19 +3237,21 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   formLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     color: themeTokens.colors.textSecondary,
-    marginTop: 8,
-    marginBottom: 4,
+    marginTop: 10,
+    marginBottom: 5,
   },
   formInput: {
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontSize: 13,
+    backgroundColor: '#FFFFFF',
+    marginBottom: 6,
     color: themeTokens.colors.textPrimary,
   },
   chipOption: {
